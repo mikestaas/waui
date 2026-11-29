@@ -15,6 +15,7 @@
 <html>
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>waui — __WAUI_NAME__</title>
     <style>
       body {
@@ -161,6 +162,17 @@
       }
       .waui-cursor-pointer {
         cursor: pointer;
+        /* A touch on a pointer node is a press, not the start of a scroll or
+           a pinch. Without this the gesture is cancelled (pointercancel)
+           before the release is delivered, and the press never ends. */
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      /* The press affordance for a pointer node, added by the host while a
+         press is in progress (a touch screen has no hover to carry it). */
+      .waui-cursor-pointer.waui-pressed {
+        background: rgb(122 162 247 / 0.16);
       }
       .waui-cursor-grab {
         cursor: grab;

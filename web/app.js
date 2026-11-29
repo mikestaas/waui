@@ -599,6 +599,9 @@ document.addEventListener('pointerdown', (e) => {
   const api = apiOf(surface);
   if (!api) return;
   press = { surface, id: Number(el.dataset.id), el, x: e.clientX, y: e.clientY };
+  // The press affordance: a pointer node shows its fill while pressed (a
+  // touch screen has no hover to carry it). Dropped on release or cancel.
+  if (el.classList.contains('waui-cursor-pointer')) el.classList.add('waui-pressed');
   api.pointerDown(press.id, e.clientX, e.clientY);
   // The capture keeps the moves flowing here (and on, so the delegation
   // sees them) even over other windows or outside the app; without it, a
@@ -619,6 +622,7 @@ document.addEventListener('pointerup', (e) => {
   if (!press) return;
   const { surface, id, el, x, y } = press;
   press = null;
+  el?.classList.remove('waui-pressed');
   const api = apiOf(surface);
   if (!api) return;
   api.pointerUp(e.clientX, e.clientY);
@@ -647,6 +651,18 @@ document.addEventListener('pointerup', (e) => {
     }
     lastClick = { id, x: e.clientX, y: e.clientY, t: Date.now() };
   }
+  refresh(surface);
+});
+
+// A cancel (a scroll or a pinch the browser took over): the press never
+// released, so no click. End the press — tell the component the pointer is
+// up (it ends any drag) — but synthesize no activation.
+document.addEventListener('pointercancel', (e) => {
+  if (!press) return;
+  const { surface, el } = press;
+  press = null;
+  el?.classList.remove('waui-pressed');
+  apiOf(surface)?.pointerUp(e.clientX, e.clientY);
   refresh(surface);
 });
 
