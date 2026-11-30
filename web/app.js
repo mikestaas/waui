@@ -77,8 +77,11 @@ function wake() {
 // scoped to one component's tree. The main app and each panel run one.
 
 // One element for one node, its children attached (the pre-order list makes
-// a subtree a contiguous run; `childrenOf` groups it).
-function elFor(n, childrenOf, elements) {
+// a subtree a contiguous run; `childrenOf` groups it). `inWindow` is whether
+// the node sits in a window (a positioned container, or a panel's tree — a
+// panel is a window's content), so a tile (a cursor-pointer node) can tell
+// the grid's tab stops from a window's chrome.
+function elFor(n, childrenOf, elements, inWindow = false) {
   let el;
   if (n.kind === 'container') {
     el = document.createElement('div');
@@ -127,6 +130,13 @@ function elFor(n, childrenOf, elements) {
     const mainIsWidth = n.direction === 'row';
     if ((mainIsWidth ? n.w > 0 : n.h > 0) && (n.stretch === 'main' || n.stretch === 'both')) {
       el.style.flexGrow = '0';
+    }
+    // A tile (a cursor-pointer node with an id, on a registry host, not a
+    // window's chrome) is a tab stop: the browser cycles through them with
+    // tab, and enter/space opens it (the keydown handler). Only the desktop
+    // draws such containers, so the grid's tiles are the only stops.
+    if (registry.length > 0 && n.cursor === 'pointer' && n.id !== null && !inWindow) {
+      el.tabIndex = 0;
     }
   } else if (n.kind === 'button') {
     el = document.createElement('button');
@@ -189,16 +199,19 @@ function elFor(n, childrenOf, elements) {
   // identity note.
   if (n.id !== null) el.dataset.id = n.id;
   for (const child of childrenOf.get(n.id) ?? []) {
-    el.appendChild(elFor(child, childrenOf, elements));
+    // A positioned container (a window) and everything under it is in a
+    // window, so its cursor-pointer nodes are chrome, not grid tiles.
+    el.appendChild(elFor(child, childrenOf, elements, inWindow || n.positioned));
   }
   return el;
 }
 
 // A renderer for one component's tree, mounted into `mount()` (a function,
 // so a panel's — the opening component's content slot, recreated by its
-// rebuilds — is resolved at render time, not captured).
-function makeTreeRenderer(api, mount) {
-  // The retained node list, as the diff protocol maintains it: a full
+// rebuilds — is resolved at render time, not captured). `inWindow` marks a
+// panel's tree (a window's content): its cursor-pointer nodes are not the
+// grid's tab stops.
+function makeTreeRenderer(api, mount, inWindow = false) {
   // The retained node list: a snapshot from `view()`, re-queried whenever
   // the component reports a structural change (the diff cannot carry
   // id-less nodes, so the snapshot is the source of truth), and kept
@@ -234,7 +247,7 @@ function makeTreeRenderer(api, mount) {
     }
     const roots = retained
       .filter((n) => n.parent === null)
-      .map((n) => elFor(n, childrenOf, elements));
+      .map((n) => elFor(n, childrenOf, elements, inWindow));
     if (roots.length === 0) {
       top = document.createElement('div');
     } else if (roots.length === 1) {
@@ -480,7 +493,7 @@ function openWindow(name, x, y, w, h) {
   panels.set(handle, {
     api,
     fallback,
-    renderer: makeTreeRenderer(api, () => slotEl(handle) ?? fallback),
+    renderer: makeTreeRenderer(api, () => slotEl(handle) ?? fallback, true),
     stop: () => {
       if (timer) clearInterval(timer);
     },
@@ -725,8 +738,36 @@ document.addEventListener('input', (e) => {
 // A key: the host's name for it. Keys typed into a text input go to
 // `on-text` (the input event), not here. The contract's windowing keys are
 // `"Escape"`, `"Tab"`, and `"Shift+Tab"` (the host's convention).
+//
+// A focused tile (a tab stop) is the host's, not the component's: enter and
+// space open it (a synthesized double-click, as a double-activation would),
+// and tab moves focus natively, so neither is forwarded to `on-key` (a tab on
+// a tile is focus movement, not a window raise). Activation is guarded on the
+// tile being the target: a focusable nested in a tile (a button) keeps its
+// own enter and space.
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  const tile =
+    e.target instanceof Element ? e.target.closest('[data-id].waui-cursor-pointer') : null;
+  if (tile && e.target === tile && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    const id = Number(tile.dataset.id);
+    const before = new Set(panels.keys());
+    app.doubleClick(id);
+    refreshMain();
+    // Move focus into the opened window's first focusable (so the keyboard
+    // user is inside it, as the TUI host does); when the open found no new
+    // window, focus stays on the tile.
+    const handle = [...panels.keys()].find((h) => !before.has(h));
+    if (handle) {
+      const p = panels.get(handle);
+      (slotEl(handle) ?? p.fallback)
+        ?.querySelector('button[data-id], input[data-id], [tabindex]')
+        ?.focus();
+    }
+    return;
+  }
+  if (tile && e.key === 'Tab') return; // native focus movement, not a window raise
   const name = e.key === 'Tab' && e.shiftKey ? 'Shift+Tab' : e.key;
   app.key(name);
   refreshMain();

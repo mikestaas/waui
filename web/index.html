@@ -174,6 +174,13 @@
       .waui-cursor-pointer.waui-pressed {
         background: rgb(122 162 247 / 0.16);
       }
+      /* A tile's keyboard focus (a tab stop): the accent, as an inset shadow
+         so it never shifts the layout, matching the click-selection ring
+         (`.waui-border-ring`). `:focus-visible` shows it for keyboard focus
+         only, so a mouse click keeps the selection ring, not a focus ring. */
+      .waui-cursor-pointer:focus-visible {
+        box-shadow: inset 0 0 0 2px #7aa2f7;
+      }
       .waui-cursor-grab {
         cursor: grab;
       }

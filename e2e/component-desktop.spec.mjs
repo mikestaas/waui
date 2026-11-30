@@ -135,6 +135,60 @@ function defineDesktopTests(url) {
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
   });
 
+  // The keyboard tab stops: the grid's tiles (the cursor-pointer nodes).
+  // The menu bar's link precedes them in tab order.
+  test('tab focuses the tiles in order, and shift+tab goes back', async ({ page }) => {
+    const tiles = page.locator('#app .waui-cursor-pointer');
+    await page.keyboard.press('Tab'); // the menu bar's link
+    await expect(page.locator('#app a.waui-link')).toBeFocused();
+    await page.keyboard.press('Tab'); // the first tile
+    await expect(tiles.nth(0)).toBeFocused();
+    await page.keyboard.press('Tab'); // the second
+    await expect(tiles.nth(1)).toBeFocused();
+    await page.keyboard.press('Shift+Tab'); // back to the first
+    await expect(tiles.nth(0)).toBeFocused();
+    // A tab on a tile is focus movement, not a window raise.
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
+  });
+
+  test('enter on a focused tile opens its window', async ({ page }) => {
+    const tiles = page.locator('#app .waui-cursor-pointer');
+    await page.keyboard.press('Tab'); // the menu bar's link
+    await page.keyboard.press('Tab'); // the first tile (counter)
+    await expect(tiles.nth(0)).toBeFocused();
+    await page.keyboard.press('Enter');
+    const w = win(page, 10000);
+    await expect(w).toHaveCount(1);
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
+    // Focus moved into the opened window's first focusable (the counter's
+    // "+" button), so the keyboard user is inside it.
+    await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
+  });
+
+  test('space on a focused tile opens its window', async ({ page }) => {
+    const tiles = page.locator('#app .waui-cursor-pointer');
+    await page.keyboard.press('Tab'); // the menu bar's link
+    await page.keyboard.press('Tab'); // the first tile (counter)
+    await expect(tiles.nth(0)).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(win(page, 10000)).toHaveCount(1);
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
+  });
+
+  test('escape from a tile closes the frontmost window', async ({ page }) => {
+    const tiles = page.locator('#app .waui-cursor-pointer');
+    await tiles.nth(0).dblclick();
+    await tiles.nth(3).dblclick();
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('2 windows');
+    // A focused tile is a tab stop; Escape is the component's key (a window
+    // manager closes its frontmost), not the ring's, so it is forwarded.
+    await tiles.nth(0).focus();
+    await expect(tiles.nth(0)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
+  });
+
   test('drag moves the window', async ({ page }) => {
     await page.locator('#app .waui-cursor-pointer').nth(0).dblclick();
     const w = win(page, 10000);

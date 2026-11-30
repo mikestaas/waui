@@ -42,10 +42,12 @@
 //! `on-pointer-move` / `on-pointer-up`) and double-activations
 //! (`on-double-click`).
 //!
-//! This host has no keyboard channel (iced has no raw key event), so it
-//! never emits `on-key`; windowing a component binds to keys (a close on
-//! Escape) is available only on hosts with a keyboard (the TUI, the web
-//! page).
+//! Keys iced reports (a key no focused widget consumed, so a key into a
+//! text input stays the input's) are emitted as `on-key`, the host's key
+//! name, so a component that windowing binds to keys (a close on Escape)
+//! works here, as on the TUI and the web page. A focused tile is host-local:
+//! tab moves a ring over the grid's tiles, and enter or space opens it (a
+//! synthesized double-activation); those keys are not forwarded.
 //!
 //! `--dump <file.png>` renders one frame to a PNG and exits, headless: the
 //! window's own render path with the surface replaced by iced's software
@@ -388,6 +390,10 @@ pub struct State {
     /// over, and the press position (a release within a few pixels of it is
     /// a click; the held movement drives `on-pointer-move`).
     pub press: Option<(Surface, u32, f32, f32)>,
+    /// The focused tile (the host's keyboard ring): its id, `None` until a
+    /// tab. The ring is host-local (iced's widget focus is not used), so a
+    /// `--dump` frame (no keys) never shows it.
+    pub tile_focus: Option<u32>,
 }
 
 /// Which surface an event landed on: the main app, or a panel (by handle).
@@ -418,6 +424,14 @@ pub enum Message {
     /// A link was activated: the host opens `href`. The host owns the
     /// opening, so the component is not told (no `on-click`).
     OpenUrl(String),
+    /// A key no focused widget consumed (from `iced::keyboard::listen`):
+    /// the key, and the modifiers held. The tile ring owns tab and
+    /// enter/space on a focused tile; the rest is emitted as `on-key`.
+    Key(iced::keyboard::Key, iced::keyboard::Modifiers),
+    /// A key a focused widget consumed, with no host action: the input's
+    /// enter (a submit this host has no chrome for). Consumed, so the tile
+    /// ring and `on-key` never see it.
+    Noop,
     Tick,
 }
 
@@ -457,6 +471,51 @@ pub fn canvas_size(has_registry: bool) -> iced::Size {
 /// non-empty registry): a standalone app's containers are not tiles.
 fn is_tile(style: &ContainerStyle) -> bool {
     style.cursor == WCursor::Pointer
+}
+
+/// The ids of the tree's tiles, in pre-order: the keyboard ring's tab
+/// stops. A tile is a container the host makes double-clickable (see
+/// [`is_tile`]) that the component gave an id. A positioned container and
+/// everything under it is a window (its chrome, and a seated panel's
+/// content), not a grid tile, so the walk skips it.
+fn tile_focusables(node: &Tree, has_registry: bool, in_window: bool, out: &mut Vec<u32>) {
+    match node {
+        Tree::Row(id, _, style, children) | Tree::Column(id, _, style, children) => {
+            if has_registry && !in_window && is_tile(style) {
+                if let Some(id) = id {
+                    out.push(*id);
+                }
+            }
+            let in_window = in_window || style.positioned;
+            for child in children {
+                tile_focusables(child, has_registry, in_window, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The ring's next target: the neighbor of `focused` in `tiles` (wrapping;
+/// `shift` goes back), or the first tile (or the last, with shift) when the
+/// ring is not on one of them (a stale focus is dropped with it). `None`
+/// when there are no tiles.
+fn ring_next(tiles: &[u32], focused: Option<u32>, shift: bool) -> Option<u32> {
+    if tiles.is_empty() {
+        return None;
+    }
+    match focused.and_then(|f| tiles.iter().position(|t| *t == f)) {
+        Some(i) => {
+            let n = tiles.len();
+            Some(tiles[(i + if shift { n - 1 } else { 1 }) % n])
+        }
+        None => {
+            if shift {
+                tiles.last().copied()
+            } else {
+                tiles.first().copied()
+            }
+        }
+    }
 }
 
 /// Whether a node is a positioned container (a window).
@@ -524,6 +583,7 @@ pub fn new_state(
         pending: injected,
         pointer_pos: (0.0, 0.0),
         press: None,
+        tile_focus: None,
     }
 }
 
@@ -780,7 +840,55 @@ fn drive_app(state: &mut State, surface: Surface, drive: impl Fn(&mut App, &mut 
     }
 }
 
-pub fn update(state: &mut State, message: Message) {
+/// A key as the world's `on-key` takes it (the host's key name): the TUI
+/// host's names, so a component sees the same key from both. An empty
+/// string for a key the host has no name for, which is dropped.
+fn key_name(key: iced::keyboard::Key, modifiers: iced::keyboard::Modifiers) -> String {
+    use iced::keyboard::key::Named;
+    let shift = modifiers.contains(iced::keyboard::Modifiers::SHIFT);
+    match key.as_ref() {
+        iced::keyboard::Key::Named(named) => {
+            let name = match named {
+                Named::Escape => "Escape",
+                Named::Enter => "Enter",
+                Named::Backspace => "Backspace",
+                Named::Tab => return if shift { "Shift+Tab" } else { "Tab" }.to_string(),
+                Named::ArrowUp => "ArrowUp",
+                Named::ArrowDown => "ArrowDown",
+                Named::ArrowLeft => "ArrowLeft",
+                Named::ArrowRight => "ArrowRight",
+                Named::Delete => "Delete",
+                Named::Insert => "Insert",
+                Named::Home => "Home",
+                Named::End => "End",
+                Named::PageUp => "PageUp",
+                Named::PageDown => "PageDown",
+                Named::Space => " ",
+                _ => return String::new(),
+            };
+            name.to_string()
+        }
+        iced::keyboard::Key::Character(c) => {
+            let c = c.chars().next().unwrap_or_default();
+            let c = if shift && c.is_ascii() {
+                c.to_ascii_uppercase()
+            } else {
+                c
+            };
+            c.to_string()
+        }
+        iced::keyboard::Key::Unidentified => String::new(),
+    }
+}
+
+/// An iced widget id that matches no widget: the host assigns no iced
+/// ids, so a `focus` to it unfocuses every focusable widget (the
+/// operation's contract for a non-matching target). A moved ring leaves
+/// any iced focus (a clicked input): a key follows the ring, not a stale
+/// caret.
+const RING_CLEAR_ID: &str = "waui:tile-ring";
+
+pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
     // `--click`, `--double-click`, and `--close` injections take the same
     // path as the pointer: applied on the first tick.
     apply_pending(state);
@@ -790,6 +898,7 @@ pub fn update(state: &mut State, message: Message) {
     // iced's own clock is coarse (50ms), so the gate, not the timer, sets
     // the cadence.
     let mut main_woke = false;
+    let mut task = iced::Task::none();
     match message {
         Message::Click(surface, id) => {
             drive_app(state, surface, |app, store| {
@@ -872,6 +981,56 @@ pub fn update(state: &mut State, message: Message) {
         Message::OpenUrl(url) => {
             open_url(&url);
         }
+        // A key no focused widget consumed (`listen` filters it): a key
+        // into a text input is the input's, so it never gets here.
+        Message::Key(key, modifiers) => {
+            use iced::keyboard::key::Named;
+            let shift = modifiers.contains(iced::keyboard::Modifiers::SHIFT);
+            let is_tab = matches!(key.as_ref(), iced::keyboard::Key::Named(Named::Tab));
+            let is_activate = matches!(
+                key.as_ref(),
+                iced::keyboard::Key::Named(Named::Enter | Named::Space)
+            );
+            let mut tiles = Vec::new();
+            let has_registry = !state.store.data().entries.is_empty();
+            tile_focusables(&state.tree, has_registry, false, &mut tiles);
+            let focused = state.tile_focus;
+            // A focused tile still in the tree: the ring owns the key (tab
+            // moves it, enter/space opens it); it is not forwarded.
+            let in_ring = focused.is_some_and(|f| tiles.contains(&f));
+            if is_tab && !tiles.is_empty() {
+                // Move the ring (wrapping; shift goes back), or start it
+                // when it is not on a tile yet (a stale focus is dropped
+                // with it).
+                state.tile_focus = ring_next(&tiles, focused, shift);
+                task = iced::widget::operation::focus(RING_CLEAR_ID);
+            } else if is_activate && in_ring {
+                // Open the focused tile: a double-activation, as the
+                // pointer's double-click.
+                state
+                    .app
+                    .call_on_double_click(&mut state.store, focused.unwrap())
+                    .expect("on-double-click() failed");
+                main_woke = true;
+            } else {
+                // The component's key (a window manager closes on Escape,
+                // and a tab with no tiles raises its frontmost window, as
+                // the web host forwards it); a key the host has no name
+                // for is dropped.
+                state.tile_focus = None;
+                let name = key_name(key, modifiers);
+                if !name.is_empty() {
+                    state
+                        .app
+                        .call_on_key(&mut state.store, &name)
+                        .expect("on-key() failed");
+                    main_woke = true;
+                }
+            }
+        }
+        // A consumed key with no host action (a focused input's enter):
+        // no wake, no diff.
+        Message::Noop => {}
         Message::Tick => {
             let mut w = state.wake.lock().unwrap();
             let due = w.rate_ms > 0 && now_ms() >= w.last_wake_ms + w.rate_ms;
@@ -904,6 +1063,7 @@ pub fn update(state: &mut State, message: Message) {
         diff_main(state);
     }
     diff_panels(state);
+    task
 }
 
 /// Whether the main app's tree has a content slot for `handle` (a container
@@ -924,18 +1084,21 @@ pub fn view(state: &State) -> iced::Element<'_, Message> {
         !host.entries.is_empty(),
         &host.panels,
         &host.assets,
+        state.tile_focus,
     )
 }
 
 /// The canvas for one component tree, independent of the app's state: the
-/// tree, the registry flag (the tile rule), the panels, and the image
-/// assets. `view` feeds it the state's copies; the cursor test feeds it a
-/// hand-built tree.
+/// tree, the registry flag (the tile rule), the panels, the image assets,
+/// and the focused tile (the keyboard ring; `None` for a panel's tree — a
+/// panel runs a demo, not a multi-component app). `view` feeds it the
+/// state's copies; the cursor test feeds it a hand-built tree.
 fn view_tree<'a>(
     tree: &'a Tree,
     has_registry: bool,
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
+    focus: Option<u32>,
 ) -> iced::Element<'a, Message> {
     use iced::alignment;
     use iced::widget;
@@ -945,11 +1108,18 @@ fn view_tree<'a>(
     // committed goldens were drawn at. A multi-component app has no padding:
     // its canvas is the component's drawing area whole, so `viewport` (the
     // canvas) is what the component's clamping math expects.
-    let mut main = widget::container(map_tree(tree, Surface::Main, has_registry, panels, assets))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(alignment::Horizontal::Center)
-        .align_y(alignment::Vertical::Center);
+    let mut main = widget::container(map_tree(
+        tree,
+        Surface::Main,
+        has_registry,
+        panels,
+        assets,
+        focus,
+    ))
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(alignment::Horizontal::Center)
+    .align_y(alignment::Vertical::Center);
     if !has_registry {
         main = main.padding(32.0);
     }
@@ -972,6 +1142,7 @@ fn view_tree<'a>(
                 false,
                 &EMPTY_PANELS,
                 assets,
+                None,
             ))
             .width(Length::Fill)
             .height(Length::Fill)
@@ -1116,11 +1287,21 @@ where
     }
 }
 
-/// iced's `time::every` takes a fixed period, so the host keeps a coarse
-/// 50ms clock; the component's requested period gates the wake (see the
-/// tick arm of `update`).
+/// The host's subscriptions: the coarse 50ms clock (the component's
+/// requested period gates the wake; see the tick arm of `update`), and the
+/// keys no focused widget consumed (the tile ring and `on-key`).
 pub fn subscription(_state: &State) -> iced::Subscription<Message> {
-    iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick)
+    iced::Subscription::batch([
+        iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick),
+        iced::keyboard::listen().filter_map(|event| match event {
+            iced::keyboard::Event::KeyPressed { key, modifiers, .. } => {
+                Some(Message::Key(key, modifiers))
+            }
+            // A key a focused widget consumed (a key into a text input) is
+            // the widget's, not the host's.
+            _ => None,
+        }),
+    ])
 }
 
 /// A semantic color in this host's palette (the web page's Tokyo Night
@@ -1764,6 +1945,7 @@ fn map_container<'a>(
     row: bool,
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
+    focus: Option<u32>,
 ) -> iced::Element<'a, Message> {
     use iced::widget;
     let style = match node {
@@ -1795,6 +1977,7 @@ fn map_container<'a>(
                 false,
                 &EMPTY_PANELS,
                 assets,
+                None,
             )],
             vec![&panel.tree],
         )
@@ -1802,7 +1985,7 @@ fn map_container<'a>(
         let nodes: Vec<&Tree> = children.iter().filter(|c| !is_positioned(c)).collect();
         let els = nodes
             .iter()
-            .map(|c| map_tree(c, surface, has_registry, panels, assets))
+            .map(|c| map_tree(c, surface, has_registry, panels, assets, focus))
             .collect();
         (els, nodes)
     };
@@ -1821,6 +2004,17 @@ fn map_container<'a>(
         .map(|c| (child_fills(c, true), child_fills(c, false)))
         .collect();
 
+    // The chrome, with the keyboard ring over it: a focused tile takes the
+    // accent ring (the selection's border) in place of its own.
+    let mut iced_style = container_style(&style);
+    if has_registry && is_tile(&style) && id_of(node) == focus {
+        iced_style.border = iced::Border {
+            color: iced::Color::from_rgb8(0x7a, 0xa2, 0xf7),
+            width: 2.0,
+            radius: iced_radius(style.radius),
+        };
+    }
+
     let mut base: iced::Element<'_, Message> = iced::Element::new(Box {
         row,
         children: in_flow,
@@ -1831,7 +2025,7 @@ fn map_container<'a>(
         height: h_len,
         align_x: column_align(align),
         align_y: row_align(align),
-        style: container_style(&style),
+        style: iced_style,
     });
 
     // A node with an id is addressable: a press over it is reported
@@ -1873,6 +2067,7 @@ fn map_container<'a>(
             has_registry,
             panels,
             assets,
+            focus,
         )));
     }
     widget::stack(layers).into()
@@ -1887,13 +2082,22 @@ fn positioned_element<'a>(
     has_registry: bool,
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
+    focus: Option<u32>,
 ) -> iced::Element<'a, Message> {
     let (x, y) = match node {
         Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) => (s.x as f32, s.y as f32),
         _ => (0.0, 0.0),
     };
     iced::Element::new(PanelWidget {
-        content: map_container(node, surface, has_registry, is_row(node), panels, assets),
+        content: map_container(
+            node,
+            surface,
+            has_registry,
+            is_row(node),
+            panels,
+            assets,
+            focus,
+        ),
         x,
         y,
     })
@@ -1930,14 +2134,16 @@ fn image_placeholder(w: f32, h: f32) -> iced::Element<'static, Message> {
 }
 
 /// Map the tree onto iced widgets. `surface` names the component a node
-/// belongs to (the main app's and a panel's id spaces overlap), and `panels`
-/// seats a panel whose handle is a content slot's id.
+/// belongs to (the main app's and a panel's id spaces overlap), `panels`
+/// seats a panel whose handle is a content slot's id, and `focus` is the
+/// focused tile (the keyboard ring; `None` for a panel's tree).
 fn map_tree<'a>(
     node: &'a Tree,
     surface: Surface,
     has_registry: bool,
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
+    focus: Option<u32>,
 ) -> iced::Element<'a, Message> {
     use iced::widget;
     match node {
@@ -1998,7 +2204,13 @@ fn map_tree<'a>(
             // with no id is unaddressable (the WIT identity note), so that
             // is exactly the right rendering for it.
             if let Some(id) = id {
-                input = input.on_input(move |text| Message::Text(surface, *id, text));
+                input = input
+                    .on_input(move |text| Message::Text(surface, *id, text))
+                    // Enter on a focused field: iced captures it (a
+                    // submit) and never delivers it, so the tile ring and
+                    // `on-key` stay out of it — a field's enter is not a
+                    // tile's.
+                    .on_submit(Message::Noop);
             }
             input.into()
         }
@@ -2053,9 +2265,17 @@ fn map_tree<'a>(
         // host's fixed-position widget at its `(x, y)`.
         Tree::Row(..) | Tree::Column(..) => {
             if is_positioned(node) {
-                positioned_element(node, surface, has_registry, panels, assets)
+                positioned_element(node, surface, has_registry, panels, assets, focus)
             } else {
-                map_container(node, surface, has_registry, is_row(node), panels, assets)
+                map_container(
+                    node,
+                    surface,
+                    has_registry,
+                    is_row(node),
+                    panels,
+                    assets,
+                    focus,
+                )
             }
         }
     }
@@ -2174,7 +2394,7 @@ mod cursor_tests {
         let mut renderer = create_headless_renderer().expect("no headless renderer");
         let size = iced::Size::new(960.0, 600.0);
         let assets = BTreeMap::new();
-        let element = view_tree(tree, true, &[], &assets);
+        let element = view_tree(tree, true, &[], &assets, None);
         let mut ui = iced_runtime::user_interface::UserInterface::build(
             element,
             size,
@@ -2217,5 +2437,112 @@ mod cursor_tests {
             interaction_at(&tree, 340, 340),
             mouse::Interaction::ResizingDiagonallyDown
         );
+    }
+}
+
+#[cfg(test)]
+mod focus_tests {
+    //! The keyboard ring: the tiles as tab stops, the ring's movement, and
+    //! the key names the host reports.
+
+    use super::*;
+    use host_shared::waui::ui::widget::{Align as WAlign, Cursor as WCursor, Style as WStyle};
+
+    /// A tile: a pointer container with an id.
+    fn tile(id: u32) -> Tree {
+        Tree::Column(
+            Some(id),
+            WAlign::Center,
+            ContainerStyle {
+                cursor: WCursor::Pointer,
+                ..ContainerStyle::default()
+            },
+            vec![Tree::Text(
+                "tile".to_string(),
+                WStyle {
+                    color: WColor::Neutral,
+                    size: WSize::Medium,
+                },
+            )],
+        )
+    }
+
+    #[test]
+    fn tiles_are_the_tab_stops() {
+        // A window (positioned) holding a pointer container (chrome, not a
+        // stop) and an id-less pointer container (unaddressable, not a
+        // stop), after two grid tiles.
+        let window = Tree::Column(
+            Some(10_000),
+            WAlign::Start,
+            ContainerStyle {
+                positioned: true,
+                ..ContainerStyle::default()
+            },
+            vec![
+                tile(77),
+                Tree::Column(
+                    None,
+                    WAlign::Start,
+                    ContainerStyle {
+                        cursor: WCursor::Pointer,
+                        ..ContainerStyle::default()
+                    },
+                    Vec::new(),
+                ),
+            ],
+        );
+        let tree = Tree::Column(
+            Some(1),
+            WAlign::Start,
+            ContainerStyle::default(),
+            vec![tile(100), tile(101), window],
+        );
+        let mut stops = Vec::new();
+        tile_focusables(&tree, true, false, &mut stops);
+        assert_eq!(stops, vec![100, 101]);
+        // A standalone host has no tiles.
+        let mut stops = Vec::new();
+        tile_focusables(&tree, false, false, &mut stops);
+        assert!(stops.is_empty());
+    }
+
+    #[test]
+    fn the_ring_moves_wraps_and_starts() {
+        let tiles = vec![1, 2, 3];
+        assert_eq!(ring_next(&tiles, None, false), Some(1));
+        assert_eq!(ring_next(&tiles, None, true), Some(3));
+        assert_eq!(ring_next(&tiles, Some(1), false), Some(2));
+        assert_eq!(ring_next(&tiles, Some(3), false), Some(1));
+        assert_eq!(ring_next(&tiles, Some(3), true), Some(2));
+        assert_eq!(ring_next(&tiles, Some(1), true), Some(3));
+        // A stale focus (a tile a diff removed) starts the ring.
+        assert_eq!(ring_next(&tiles, Some(99), false), Some(1));
+        assert_eq!(ring_next(&tiles, Some(99), true), Some(3));
+        // No tiles: nowhere to move.
+        assert_eq!(ring_next(&[], None, false), None);
+        assert_eq!(ring_next(&[], Some(1), true), None);
+    }
+
+    #[test]
+    fn key_names_match_the_tui_host() {
+        use iced::keyboard::key::Named;
+        let none = iced::keyboard::Modifiers::NONE;
+        let shift = iced::keyboard::Modifiers::SHIFT;
+        let named = |n: Named| iced::keyboard::Key::Named(n);
+        assert_eq!(key_name(named(Named::Escape), none), "Escape");
+        assert_eq!(key_name(named(Named::Enter), none), "Enter");
+        assert_eq!(key_name(named(Named::Tab), none), "Tab");
+        assert_eq!(key_name(named(Named::Tab), shift), "Shift+Tab");
+        assert_eq!(key_name(named(Named::Space), none), " ");
+        assert_eq!(
+            key_name(iced::keyboard::Key::Character("a".into()), none),
+            "a"
+        );
+        assert_eq!(
+            key_name(iced::keyboard::Key::Character("a".into()), shift),
+            "A"
+        );
+        assert_eq!(key_name(iced::keyboard::Key::Unidentified, none), "");
     }
 }

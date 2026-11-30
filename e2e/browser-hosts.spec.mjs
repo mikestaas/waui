@@ -330,6 +330,56 @@ test('iced host: desktop (rust) opens a window', async ({ page }) => {
   await expect.poll(countContent).toBeGreaterThan(0);
 });
 
+test('iced host: desktop (rust) keyboard opens and closes a window', async ({ page }) => {
+  await page.goto('/iced/index.html?demo=desktop&producer=rust');
+  const canvas = page.locator('canvas');
+  await canvas.waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  // A key only lands once the canvas has focus: click the wallpaper (the
+  // cascade slot, background before any open). The app's 960x600 scales to
+  // the 1280x720 viewport, so app (30, 200) is (40, 240).
+  const box = await canvas.boundingBox();
+  await page.mouse.click(box.x + 40, box.y + 240);
+  // The window's cascade slot: background before, the window's body after.
+  const countContent = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      const s = c.width / window.innerWidth;
+      const tmp = document.createElement('canvas');
+      tmp.width = c.width;
+      tmp.height = c.height;
+      const ctx = tmp.getContext('2d');
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(
+        Math.floor(30 * s),
+        Math.floor(200 * s),
+        Math.floor(40 * s),
+        Math.floor(120 * s),
+      ).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        if (
+          Math.abs(d[i] - 26) > 15 ||
+          Math.abs(d[i + 1] - 27) > 15 ||
+          Math.abs(d[i + 2] - 38) > 15
+        ) {
+          n++;
+        }
+      }
+      return n;
+    });
+  expect(await countContent(), 'the probe box should be background before the open').toBe(0);
+  // Tab starts the ring on the first tile; Enter opens it (a synthesized
+  // double-activation, as on the web host).
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect.poll(countContent).toBeGreaterThan(0);
+  // Escape closes the frontmost (a key the ring does not own).
+  await page.keyboard.press('Escape');
+  await expect.poll(countContent).toBe(0);
+});
+
 test('iced host: desktop (rust) drop shadow stays stable while mousing inside a window', async ({
   page,
 }) => {
