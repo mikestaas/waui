@@ -192,7 +192,7 @@ export const desktop = {
     'container{id:3,parent:2,dir:row,align:center,stretch:main}',
     'text{id:4,parent:2,content:"0 windows",style:dim:small}',
     'text{id:null,parent:2,content:"double-click an icon to open",style:dim:small}',
-    'link{id:null,parent:2,label:"GitHub",href:"https://github.com/mikestaas/waui",style:accent:small}',
+    'link{id:5,parent:2,label:"GitHub",href:"https://github.com/mikestaas/waui",style:accent:small}',
     'container{id:6,parent:1,dir:row,align:center,stretch:both}',
     'container{id:7,parent:6,dir:column,align:center,gap:28,stretch:cross}',
   ],

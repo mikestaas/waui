@@ -30,8 +30,8 @@ use wasmtime::{Engine, Store};
 
 use crate::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, input_content, now_ms, report_input, reseat, reseat_active, Host, Surface,
-    Wake,
+    focus_newest_window, input_content, link_href, now_ms, open_url, report_input, reseat,
+    reseat_active, Host, Surface, Wake,
 };
 
 // --------------------------------------------------------------------------
@@ -418,7 +418,7 @@ impl WebHost {
         // The app's ring target (the ring is unified), from the last
         // re-seat: it decides what the key does (a 'q' typed into the input
         // types; only outside it quits).
-        let (t_id, t_is_input, t_is_tile, _t_owner) =
+        let (t_id, t_is_input, t_is_tile, t_is_link, _t_owner) =
             active_target(&mut self.store, &mut self.app_surf, self.active);
         match key {
             // Escape: the host quits only when there are no windows (a page
@@ -446,11 +446,17 @@ impl WebHost {
             }
             // Enter/space activates the focused widget: a tile opens its
             // entry (a synthesized double-activation, the host's input model
-            // has no double-click), a button is clicked; an input has no
-            // activation.
+            // has no double-click), a button is clicked, a link opens its
+            // URL (the host owns the opening); an input has no activation.
             "Enter" | " " => {
                 if t_is_tile {
                     self.double_click_pending = true;
+                } else if t_is_link {
+                    if let Some(href) =
+                        link_href(active_tree(&self.store, &self.tree, self.active), t_id)
+                    {
+                        open_url(href);
+                    }
                 } else if !t_is_input {
                     self.click_pending = true;
                 }
@@ -487,11 +493,13 @@ impl WebHost {
             _ => {}
         }
         // Forward the key to the component (`on-key`), unless a text input is
-        // focused (its keys go to `on-text`, per the WIT) or the host is
+        // focused (its keys go to `on-text`, per the WIT), a link consumed
+        // it (enter/space open the URL, the host's action), or the host is
         // quitting. It always routes to the main component: the window
         // manager on a multi-window host, the demo itself standalone. A
         // component that manages no key-driven UI ignores it.
-        if !self.quit && !t_is_input {
+        let consumed = t_is_input || (t_is_link && (key == "Enter" || key == " "));
+        if !self.quit && !consumed {
             let name = if key == "Tab" && shift {
                 "Shift+Tab"
             } else {
@@ -571,7 +579,7 @@ impl WebHost {
             }
         }
         {
-            let (n, t_id, t_is_input, t_is_tile) = {
+            let (n, t_id, t_is_input, t_is_tile, t_is_link) = {
                 let surf = active_surface(&mut self.store, &mut self.app_surf, self.active);
                 (
                     surf.targets.len(),
@@ -583,6 +591,10 @@ impl WebHost {
                     surf.targets
                         .get(surf.focus_idx)
                         .map(|t| t.is_tile)
+                        .unwrap_or(false),
+                    surf.targets
+                        .get(surf.focus_idx)
+                        .map(|t| t.is_link)
                         .unwrap_or(false),
                 )
             };
@@ -599,8 +611,9 @@ impl WebHost {
                 }
                 if self.click_pending {
                     self.click_pending = false;
-                    // An input has no activation; only a button is clicked.
-                    if !t_is_input {
+                    // An input has no activation (a link's is the host's
+                    // URL opening); only a button is clicked.
+                    if !t_is_input && !t_is_link {
                         let (a, s) = active_app(&mut self.store, &self.app, self.active);
                         a.call_on_click(s, t_id).expect("on-click() failed");
                         self.pending = true;

@@ -138,11 +138,11 @@ fn assert_desktop_roundtrip(app: &mut App, mut store: &mut Store<Host>) {
     // The initial view: the menu bar (0 windows) and the 3x3 grid.
     let nodes = app.call_view(&mut store).expect("view failed");
     let summaries: Vec<String> = nodes.iter().map(node_summary).collect();
-    // The menu bar: "waui", "0 windows", and the repo link (id-less, so it
-    // is in the view but never in a diff).
+    // The menu bar: "waui", "0 windows", and the repo link (id 5: the
+    // hosts' handle for it as a keyboard stop).
     assert!(summaries.iter().any(|s| s == "text:None:waui"));
     assert!(summaries.iter().any(|s| s == "text:Some(4):0 windows"));
-    assert!(summaries.iter().any(|s| s == "link:None:GitHub"));
+    assert!(summaries.iter().any(|s| s == "link:Some(5):GitHub"));
     // The nine tiles, each an image + label + lang (the manifest's
     // presentation), the icon the manifest's canonical path.
     assert!(summaries

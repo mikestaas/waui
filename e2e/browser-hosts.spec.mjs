@@ -254,11 +254,30 @@ test('tui host: desktop (rust) opens a window', async ({ page }) => {
     timeout: 30_000,
   });
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  // The ring starts on the first tile; Enter on a tile synthesizes the
-  // double-click that opens its entry.
+  // The ring starts on the menu bar's link (the first stop); down moves it
+  // to the first tile, and Enter on a tile synthesizes the double-click that
+  // opens its entry.
+  await press(page, 'ArrowDown');
   await press(page, 'Enter');
   // The menu bar counts the open window.
   await expect.poll(() => terminalText(page)).toContain('1 window');
+});
+
+test('tui host: desktop (rust) enter on the close marker closes the window', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
+    timeout: 30_000,
+  });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await press(page, 'ArrowDown'); // the link -> the first tile
+  await press(page, 'Enter'); // open the counter
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  // After the open, the ring is on the window's first content stop (the
+  // counter's "+"); up moves it to the close marker (window chrome), and
+  // Enter closes (a single click — the marker is not a tile).
+  await press(page, 'ArrowUp');
+  await press(page, 'Enter');
+  await expect.poll(() => terminalText(page)).toContain('0 windows');
 });
 
 test('iced host: desktop (rust) opens a window', async ({ page }) => {
@@ -370,13 +389,62 @@ test('iced host: desktop (rust) keyboard opens and closes a window', async ({ pa
       return n;
     });
   expect(await countContent(), 'the probe box should be background before the open').toBe(0);
-  // Tab starts the ring on the first tile; Enter opens it (a synthesized
+  // Tab starts the ring on the menu bar's link (the first stop); tab again
+  // moves it to the first tile, and Enter opens it (a synthesized
   // double-activation, as on the web host).
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect.poll(countContent).toBeGreaterThan(0);
   // Escape closes the frontmost (a key the ring does not own).
   await page.keyboard.press('Escape');
+  await expect.poll(countContent).toBe(0);
+});
+
+test('iced host: desktop (rust) enter on the close marker closes the window', async ({ page }) => {
+  await page.goto('/iced/index.html?demo=desktop&producer=rust');
+  const canvas = page.locator('canvas');
+  await canvas.waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  const box = await canvas.boundingBox();
+  await page.mouse.click(box.x + 40, box.y + 240); // focus the canvas
+  const countContent = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      const s = c.width / window.innerWidth;
+      const tmp = document.createElement('canvas');
+      tmp.width = c.width;
+      tmp.height = c.height;
+      const ctx = tmp.getContext('2d');
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(
+        Math.floor(30 * s),
+        Math.floor(200 * s),
+        Math.floor(40 * s),
+        Math.floor(120 * s),
+      ).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        if (
+          Math.abs(d[i] - 26) > 15 ||
+          Math.abs(d[i + 1] - 27) > 15 ||
+          Math.abs(d[i + 2] - 38) > 15
+        ) {
+          n++;
+        }
+      }
+      return n;
+    });
+  await page.keyboard.press('Tab'); // the menu bar's link
+  await page.keyboard.press('Tab'); // the first tile
+  await page.keyboard.press('Enter'); // open the counter
+  await expect.poll(countContent).toBeGreaterThan(0);
+  // After the open, the ring is on the window's first content stop (the
+  // counter's "+"); shift+tab moves it to the close marker (window chrome),
+  // and Enter closes (a single click — the marker is not a tile).
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
   await expect.poll(countContent).toBe(0);
 });
 

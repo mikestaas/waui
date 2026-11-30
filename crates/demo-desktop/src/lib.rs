@@ -348,7 +348,9 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
 }
 
 /// The menu bar: the name, a spacer, the window count, a hint, and the repo
-/// link. The id-less nodes never diff, so only the count (id 4) does.
+/// link. The id-less nodes never diff, so only the count (id 4) and the
+/// link (id 5) do. The link's id is the hosts' handle for it: a keyboard
+/// stop (the WIT's "may omit its id" is for a link the hosts do not reach).
 fn menubar(n_open: usize) -> Tree {
     let (count, plural) = (n_open.to_string(), if n_open == 1 { "" } else { "s" });
     Tree::row(vec![
@@ -368,7 +370,8 @@ fn menubar(n_open: usize) -> Tree {
             "GitHub",
             "https://github.com/mikestaas/waui",
             Style::new(Color::Accent, Size::Small),
-        ),
+        )
+        .id(5),
     ])
     .id(2)
     .align(Align::Center)

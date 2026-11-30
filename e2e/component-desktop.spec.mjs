@@ -56,8 +56,8 @@ function defineDesktopTests(url) {
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
   });
 
-  // The menu bar's repo link: id-less, so the host's marker class is its
-  // address. The host owns the opening (a new tab); the component is never
+  // The menu bar's repo link (id 5: the hosts' handle for it — a keyboard
+  // stop). The host owns the opening (a new tab); the component is never
   // told (the WIT), so the link is out of the component's pointer model.
   test('the menu bar carries the repo link', async ({ page }) => {
     const link = page.locator('#app a.waui-link');
@@ -66,6 +66,15 @@ function defineDesktopTests(url) {
     await expect(link).toHaveAttribute('href', 'https://github.com/mikestaas/waui');
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', 'noopener');
+  });
+
+  // Enter on the focused link opens its URL: a new tab (the host owns the
+  // opening), and the component is never told.
+  test('enter on the menu bar link opens its URL', async ({ page }) => {
+    await page.keyboard.press('Tab'); // the first stop: the menu bar's link
+    await expect(page.locator('#app a.waui-link')).toBeFocused();
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')]);
+    expect(popup.url()).toContain('github.com/mikestaas/waui');
   });
 
   test('double-click opens a window with the embedded demo', async ({ page }) => {
@@ -174,6 +183,33 @@ function defineDesktopTests(url) {
     await page.keyboard.press('Space');
     await expect(win(page, 10000)).toHaveCount(1);
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
+  });
+
+  // The window's close marker is a stop (a cursor-pointer node in a window):
+  // enter/space on it is a single click (a close), not a tile's
+  // double-activation.
+  test('tab moves among the window stops; enter on the close marker closes it', async ({
+    page,
+  }) => {
+    const tiles = page.locator('#app .waui-cursor-pointer');
+    await page.keyboard.press('Tab'); // the menu bar's link
+    await page.keyboard.press('Tab'); // the first tile (counter)
+    await page.keyboard.press('Enter'); // open
+    const w = win(page, 10000);
+    await expect(w).toHaveCount(1);
+    // Focus jumped into the window's first content stop (the counter's "+").
+    await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
+    // Shift+tab moves it to the close marker (window chrome); tab moves it
+    // back into the content.
+    await page.keyboard.press('Shift+Tab');
+    await expect(w.locator('[data-id="410000"]')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
+    // Enter on the close marker closes the window.
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    await expect(w).toHaveCount(0);
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
   });
 
   test('escape from a tile closes the frontmost window', async ({ page }) => {

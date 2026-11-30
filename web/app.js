@@ -131,12 +131,15 @@ function elFor(n, childrenOf, elements, inWindow = false) {
     if ((mainIsWidth ? n.w > 0 : n.h > 0) && (n.stretch === 'main' || n.stretch === 'both')) {
       el.style.flexGrow = '0';
     }
-    // A tile (a cursor-pointer node with an id, on a registry host, not a
-    // window's chrome) is a tab stop: the browser cycles through them with
-    // tab, and enter/space opens it (the keydown handler). Only the desktop
-    // draws such containers, so the grid's tiles are the only stops.
-    if (registry.length > 0 && n.cursor === 'pointer' && n.id !== null && !inWindow) {
+    // A cursor-pointer node with an id, on a registry host, is a tab stop:
+    // the browser cycles through them with tab, and enter/space activates it
+    // (the keydown handler). Outside a window it is a grid tile (a
+    // double-activation, an open); in a window it is the window's chrome (its
+    // close marker — a single click, a close). `inWindow` is in the dataset
+    // so the handler can tell the two apart.
+    if (registry.length > 0 && n.cursor === 'pointer' && n.id !== null) {
       el.tabIndex = 0;
+      if (inWindow) el.dataset.inWindow = '1';
     }
   } else if (n.kind === 'button') {
     el = document.createElement('button');
@@ -209,8 +212,8 @@ function elFor(n, childrenOf, elements, inWindow = false) {
 // A renderer for one component's tree, mounted into `mount()` (a function,
 // so a panel's — the opening component's content slot, recreated by its
 // rebuilds — is resolved at render time, not captured). `inWindow` marks a
-// panel's tree (a window's content): its cursor-pointer nodes are not the
-// grid's tab stops.
+// panel's tree (a window's content): its cursor-pointer nodes are window
+// chrome (a close), not grid tiles.
 function makeTreeRenderer(api, mount, inWindow = false) {
   // The retained node list: a snapshot from `view()`, re-queried whenever
   // the component reports a structural change (the diff cannot carry
@@ -739,19 +742,28 @@ document.addEventListener('input', (e) => {
 // `on-text` (the input event), not here. The contract's windowing keys are
 // `"Escape"`, `"Tab"`, and `"Shift+Tab"` (the host's convention).
 //
-// A focused tile (a tab stop) is the host's, not the component's: enter and
-// space open it (a synthesized double-click, as a double-activation would),
+// A focused stop (a tab stop) is the host's, not the component's: enter and
+// space activate it (a tile opens — a synthesized double-click, as a
+// double-activation would; a window's close marker closes — a single click),
 // and tab moves focus natively, so neither is forwarded to `on-key` (a tab on
-// a tile is focus movement, not a window raise). Activation is guarded on the
-// tile being the target: a focusable nested in a tile (a button) keeps its
+// a stop is focus movement, not a window raise). Activation is guarded on the
+// stop being the target: a focusable nested in a tile (a button) keeps its
 // own enter and space.
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-  const tile =
-    e.target instanceof Element ? e.target.closest('[data-id].waui-cursor-pointer') : null;
-  if (tile && e.target === tile && (e.key === 'Enter' || e.key === ' ')) {
+  const el = e.target instanceof Element ? e.target : null;
+  if (!el) return;
+  const stop = el.closest('[data-id].waui-cursor-pointer');
+  if (stop && el === stop && (e.key === 'Enter' || e.key === ' ')) {
     e.preventDefault();
-    const id = Number(tile.dataset.id);
+    if (stop.dataset.inWindow === '1') {
+      // A window's chrome (its close marker): a single click, a close.
+      apiOf(surfaceOf(stop)).click(Number(stop.dataset.id));
+      refresh(surfaceOf(stop));
+      return;
+    }
+    // A grid tile: a double-activation, an open.
+    const id = Number(stop.dataset.id);
     const before = new Set(panels.keys());
     app.doubleClick(id);
     refreshMain();
@@ -767,7 +779,17 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (tile && e.key === 'Tab') return; // native focus movement, not a window raise
+  // A focused link: enter activates it natively (a new tab); space does
+  // nothing natively, so the host opens the URL (the other hosts do).
+  if (el.tagName === 'A' && el.href && e.key === ' ') {
+    e.preventDefault();
+    window.open(el.href, '_blank', 'noopener');
+    return;
+  }
+  // A focused stop is the host's: tab moves focus natively, not a window
+  // raise. Inputs returned above; this covers buttons, links, and pointer
+  // stops.
+  if (el.tabIndex >= 0 && e.key === 'Tab') return;
   const name = e.key === 'Tab' && e.shiftKey ? 'Shift+Tab' : e.key;
   app.key(name);
   refreshMain();

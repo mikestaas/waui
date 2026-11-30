@@ -390,10 +390,11 @@ pub struct State {
     /// over, and the press position (a release within a few pixels of it is
     /// a click; the held movement drives `on-pointer-move`).
     pub press: Option<(Surface, u32, f32, f32)>,
-    /// The focused tile (the host's keyboard ring): its id, `None` until a
-    /// tab. The ring is host-local (iced's widget focus is not used), so a
-    /// `--dump` frame (no keys) never shows it.
-    pub tile_focus: Option<u32>,
+    /// The focused tab stop (the host's keyboard ring): its id and surface,
+    /// `None` until a tab. The ring is host-local (iced's widget focus is
+    /// used only to type into a ringed input), so a `--dump` frame (no keys)
+    /// never shows it.
+    pub focus: Option<(u32, Surface)>,
 }
 
 /// Which surface an event landed on: the main app, or a panel (by handle).
@@ -421,12 +422,16 @@ pub enum Message {
     PointerUp,
     /// The pointer moved to `(x, y)`, in canvas coordinates.
     PointerMove(f32, f32),
-    /// A link was activated: the host opens `href`. The host owns the
-    /// opening, so the component is not told (no `on-click`).
-    OpenUrl(String),
+    /// A link was activated: its surface and node (the node is `None` when
+    /// the component gave it no id), and its `href`. The host opens the URL
+    /// itself and never tells the component (the host owns the opening, no
+    /// `on-click`); the ring moves to the link when it is a stop (an id'd
+    /// one).
+    OpenUrl(Surface, Option<u32>, String),
     /// A key no focused widget consumed (from `iced::keyboard::listen`):
-    /// the key, and the modifiers held. The tile ring owns tab and
-    /// enter/space on a focused tile; the rest is emitted as `on-key`.
+    /// the key, and the modifiers held. The keyboard ring owns tab (it
+    /// moves) and enter/space on a focused stop (they activate it); the rest
+    /// is emitted as `on-key`.
     Key(iced::keyboard::Key, iced::keyboard::Modifiers),
     /// A key a focused widget consumed, with no host action: the input's
     /// enter (a submit this host has no chrome for). Consumed, so the tile
@@ -473,49 +478,241 @@ fn is_tile(style: &ContainerStyle) -> bool {
     style.cursor == WCursor::Pointer
 }
 
-/// The ids of the tree's tiles, in pre-order: the keyboard ring's tab
-/// stops. A tile is a container the host makes double-clickable (see
-/// [`is_tile`]) that the component gave an id. A positioned container and
-/// everything under it is a window (its chrome, and a seated panel's
-/// content), not a grid tile, so the walk skips it.
-fn tile_focusables(node: &Tree, has_registry: bool, in_window: bool, out: &mut Vec<u32>) {
+/// The kind of a tab stop: how a key activates it, and how the ring draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StopKind {
+    /// A grid tile: enter/space opens its entry (a synthesized
+    /// double-activation, the host's input model has no double-click).
+    Tile,
+    /// A window's chrome (its close marker): enter/space clicks it (a close).
+    Clicker,
+    /// A button: enter/space clicks it.
+    Button,
+    /// A text input: no host activation (the field has the keys); the ring
+    /// also moves iced's focus to it, so its keys type into it.
+    Input,
+    /// A link: enter/space opens its URL (the host owns the opening).
+    Link,
+}
+
+/// One widget the keyboard ring can move to: its id, the surface it belongs
+/// to (the main app's and a panel's id spaces overlap, so the surface is
+/// part of the identity), and its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FocusStop {
+    id: u32,
+    owner: Surface,
+    kind: StopKind,
+}
+
+/// The tree's tab stops, in pre-order: every actionable widget — a button,
+/// an input, a link, and a pointer container (a grid tile, or a window's
+/// close marker). A content slot (a container whose id is an opened entry's
+/// handle) inlines that panel's stops in its place, owned by the panel. A
+/// positioned container and everything under it is a window: its pointer
+/// containers are chrome (a close), not grid tiles. A widget the component
+/// gave no id is unaddressable (the WIT identity note), so it is not a stop.
+fn focus_stops(
+    node: &Tree,
+    surface: Surface,
+    has_registry: bool,
+    in_window: bool,
+    panels: &[Panel],
+    out: &mut Vec<FocusStop>,
+) {
     match node {
+        Tree::Button(id, ..) => {
+            if let Some(i) = id {
+                out.push(FocusStop {
+                    id: *i,
+                    owner: surface,
+                    kind: StopKind::Button,
+                });
+            }
+        }
+        Tree::Input(id, ..) => {
+            if let Some(i) = id {
+                out.push(FocusStop {
+                    id: *i,
+                    owner: surface,
+                    kind: StopKind::Input,
+                });
+            }
+        }
+        Tree::Link(id, ..) => {
+            if let Some(i) = id {
+                out.push(FocusStop {
+                    id: *i,
+                    owner: surface,
+                    kind: StopKind::Link,
+                });
+            }
+        }
         Tree::Row(id, _, style, children) | Tree::Column(id, _, style, children) => {
-            if has_registry && !in_window && is_tile(style) {
-                if let Some(id) = id {
-                    out.push(*id);
+            // A content slot (id = an opened entry's handle): inline that
+            // panel's stops in its place, owned by the panel. A panel runs a
+            // demo, not a multi-component app, so its tree seats no panels.
+            // The slot's windowing context carries over (its pointer
+            // containers are the window's chrome, not grid tiles).
+            if let Some(i) = id {
+                if let Some(panel) = panels.iter().find(|p| p.handle == *i) {
+                    focus_stops(
+                        &panel.tree,
+                        Surface::Panel(panel.handle),
+                        false,
+                        in_window,
+                        &EMPTY_PANELS,
+                        out,
+                    );
+                    return;
+                }
+            }
+            // A pointer container with an id is a stop. A grid tile (a
+            // registry host, outside a window): enter opens its entry. One
+            // in a window (its close marker): enter clicks it (a close).
+            if let Some(i) = id {
+                if is_tile(style) && (in_window || has_registry) {
+                    out.push(FocusStop {
+                        id: *i,
+                        owner: surface,
+                        kind: if has_registry && !in_window {
+                            StopKind::Tile
+                        } else {
+                            StopKind::Clicker
+                        },
+                    });
                 }
             }
             let in_window = in_window || style.positioned;
             for child in children {
-                tile_focusables(child, has_registry, in_window, out);
+                focus_stops(child, surface, has_registry, in_window, panels, out);
             }
         }
-        _ => {}
+        // Text and images are display-only.
+        Tree::Text(..) | Tree::Image(..) => {}
     }
 }
 
-/// The ring's next target: the neighbor of `focused` in `tiles` (wrapping;
-/// `shift` goes back), or the first tile (or the last, with shift) when the
+/// The ring's next target: the neighbor of `focused` in `stops` (wrapping;
+/// `shift` goes back), or the first stop (or the last, with shift) when the
 /// ring is not on one of them (a stale focus is dropped with it). `None`
-/// when there are no tiles.
-fn ring_next(tiles: &[u32], focused: Option<u32>, shift: bool) -> Option<u32> {
-    if tiles.is_empty() {
+/// when there are no stops.
+fn ring_next(
+    stops: &[FocusStop],
+    focused: Option<(u32, Surface)>,
+    shift: bool,
+) -> Option<(u32, Surface)> {
+    if stops.is_empty() {
         return None;
     }
-    match focused.and_then(|f| tiles.iter().position(|t| *t == f)) {
+    match focused.and_then(|f| stops.iter().position(|s| (s.id, s.owner) == f)) {
         Some(i) => {
-            let n = tiles.len();
-            Some(tiles[(i + if shift { n - 1 } else { 1 }) % n])
+            let n = stops.len();
+            let s = &stops[(i + if shift { n - 1 } else { 1 }) % n];
+            Some((s.id, s.owner))
         }
         None => {
-            if shift {
-                tiles.last().copied()
-            } else {
-                tiles.first().copied()
+            let s = if shift { stops.last()? } else { stops.first()? };
+            Some((s.id, s.owner))
+        }
+    }
+}
+
+/// The iced widget id of the input on `surface` with `id`: a surface-
+/// qualified name, so the main app's and a panel's id spaces do not collide
+/// (and `operation::focus` targets one field, not both).
+fn input_iced_id(surface: Surface, id: u32) -> iced::widget::Id {
+    iced::widget::Id::from(match surface {
+        Surface::Main => format!("waui:input:{id}"),
+        Surface::Panel(handle) => format!("waui:input:{handle}:{id}"),
+    })
+}
+
+/// The href of the link with `id`, wherever it sits in `tree` (a single
+/// component's tree; the caller resolves the surface).
+fn link_href_in(node: &Tree, id: u32) -> Option<&str> {
+    match node {
+        Tree::Link(lid, _, href, _) if *lid == Some(id) => Some(href.as_str()),
+        Tree::Row(_, _, _, children) | Tree::Column(_, _, _, children) => {
+            children.iter().find_map(|c| link_href_in(c, id))
+        }
+        _ => None,
+    }
+}
+
+/// Whether the keyboard ring is on the node with `id` on `surface`. The main
+/// app's and a panel's id spaces overlap, so the surface is part of the match
+/// (both trees are mapped with the same focus; only its owner draws the
+/// ring).
+fn focused_here(focus: Option<(u32, Surface)>, surface: Surface, id: u32) -> bool {
+    focus == Some((id, surface))
+}
+
+/// Whether the node with `id` on `surface` is one of the tree's tab stops
+/// (a button, an input, a link, or a pointer container). A press is a
+/// focus, so the ring follows it.
+fn is_stop(state: &State, surface: Surface, id: u32) -> bool {
+    let host = state.store.data();
+    let has_registry = !host.entries.is_empty();
+    let mut stops = Vec::new();
+    match surface {
+        Surface::Main => {
+            focus_stops(
+                &state.tree,
+                Surface::Main,
+                has_registry,
+                false,
+                &host.panels,
+                &mut stops,
+            );
+        }
+        Surface::Panel(handle) => {
+            if let Some(panel) = host.panels.iter().find(|p| p.handle == handle) {
+                focus_stops(
+                    &panel.tree,
+                    Surface::Panel(handle),
+                    false,
+                    true,
+                    &EMPTY_PANELS,
+                    &mut stops,
+                );
             }
         }
     }
+    stops.iter().any(|s| s.id == id && s.owner == surface)
+}
+
+/// The app's open-entry import added a window: move the ring into it (its
+/// first content stop — the window's chrome is the app's, not the panel's,
+/// so the close marker is not the target), as the web and TUI hosts seat
+/// their focus. iced's own focus follows the ring: to the field when it
+/// lands on one (the keys type into it), cleared otherwise (a stale field
+/// would keep them).
+fn seat_ring_into_new_window(state: &mut State, before: usize, task: &mut iced::Task<Message>) {
+    if state.store.data().panels.len() <= before {
+        return;
+    }
+    let Some(panel) = state.store.data().panels.last() else {
+        return;
+    };
+    let mut stops = Vec::new();
+    focus_stops(
+        &panel.tree,
+        Surface::Panel(panel.handle),
+        false,
+        true,
+        &EMPTY_PANELS,
+        &mut stops,
+    );
+    let Some(s) = stops.first() else {
+        return;
+    };
+    state.focus = Some((s.id, s.owner));
+    *task = if s.kind == StopKind::Input {
+        iced::widget::operation::focus(input_iced_id(s.owner, s.id))
+    } else {
+        iced::widget::operation::focus(RING_CLEAR_ID)
+    };
 }
 
 /// Whether a node is a positioned container (a window).
@@ -583,7 +780,7 @@ pub fn new_state(
         pending: injected,
         pointer_pos: (0.0, 0.0),
         press: None,
-        tile_focus: None,
+        focus: None,
     }
 }
 
@@ -901,6 +1098,12 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
     let mut task = iced::Task::none();
     match message {
         Message::Click(surface, id) => {
+            // A click on a button is a focus (the web host's click does the
+            // same): the ring moves to it. iced's own focus (a text
+            // input's) clears with it — a button is not focusable, so a
+            // focused field would otherwise keep the keys.
+            state.focus = Some((id, surface));
+            task = iced::widget::operation::focus(RING_CLEAR_ID);
             drive_app(state, surface, |app, store| {
                 app.call_on_click(store, id).expect("on-click() failed");
             });
@@ -918,8 +1121,12 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
             }
         }
         // An edit always wakes the component: it re-derives the field's
-        // content from the buffer it stores, and the diff carries it.
+        // content from the buffer it stores, and the diff carries it. A
+        // typed character proves iced's focus is on the field: the ring
+        // moves to it (a click on a second field, or a rebuild, may have
+        // left it elsewhere).
         Message::Text(surface, id, text) => {
+            state.focus = Some((id, surface));
             drive_app(state, surface, |app, store| {
                 app.call_on_text(store, id, &text)
                     .expect("on-text() failed");
@@ -929,17 +1136,29 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
         // A node of the main app was double-activated: the app opens the
         // entry's panel through the open-entry import.
         Message::DoubleClick(id) => {
+            let before = state.store.data().panels.len();
             state
                 .app
                 .call_on_double_click(&mut state.store, id)
                 .expect("on-double-click() failed");
             main_woke = true;
+            seat_ring_into_new_window(state, before, &mut task);
         }
         // A press over a node: report it (the component raises a window and
-        // starts a drag or resize) and track it for the release.
+        // starts a drag or resize) and track it for the release. A press is
+        // a focus (the web host's mousedown does the same): the ring moves
+        // to the node when it is a stop, and clears otherwise; iced's own
+        // focus (a text input's) clears with it (a container is not
+        // focusable).
         Message::PointerDown(surface, id) => {
             let (x, y) = state.pointer_pos;
             state.press = Some((surface, id, x, y));
+            state.focus = if is_stop(state, surface, id) {
+                Some((id, surface))
+            } else {
+                None
+            };
+            task = iced::widget::operation::focus(RING_CLEAR_ID);
             drive_app(state, surface, |app, store| {
                 app.call_on_pointer_down(store, id, x as u32, y as u32)
                     .expect("on-pointer-down() failed");
@@ -978,11 +1197,14 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
         }
         // A link activation: the host opens the URL itself and never tells
         // the component (the host owns the opening), so no wake, no diff.
-        Message::OpenUrl(url) => {
+        // A click is a focus: the ring moves to the link when it is a stop
+        // (an id'd one), and clears otherwise.
+        Message::OpenUrl(surface, id, url) => {
+            state.focus = id.map(|id| (id, surface));
             open_url(&url);
         }
         // A key no focused widget consumed (`listen` filters it): a key
-        // into a text input is the input's, so it never gets here.
+        // into a focused text input is the input's, so it never gets here.
         Message::Key(key, modifiers) => {
             use iced::keyboard::key::Named;
             let shift = modifiers.contains(iced::keyboard::Modifiers::SHIFT);
@@ -991,35 +1213,96 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                 key.as_ref(),
                 iced::keyboard::Key::Named(Named::Enter | Named::Space)
             );
-            let mut tiles = Vec::new();
             let has_registry = !state.store.data().entries.is_empty();
-            tile_focusables(&state.tree, has_registry, false, &mut tiles);
-            let focused = state.tile_focus;
-            // A focused tile still in the tree: the ring owns the key (tab
-            // moves it, enter/space opens it); it is not forwarded.
-            let in_ring = focused.is_some_and(|f| tiles.contains(&f));
-            if is_tab && !tiles.is_empty() {
+            let before = state.store.data().panels.len();
+            let mut stops = Vec::new();
+            focus_stops(
+                &state.tree,
+                Surface::Main,
+                has_registry,
+                false,
+                &state.store.data().panels,
+                &mut stops,
+            );
+            let focused = state.focus;
+            // A focused stop still in the tree: the ring owns the key (tab
+            // moves it, enter/space activate it); it is not forwarded.
+            let in_ring = focused.is_some_and(|f| stops.iter().any(|s| (s.id, s.owner) == f));
+            if is_tab && !stops.is_empty() {
                 // Move the ring (wrapping; shift goes back), or start it
-                // when it is not on a tile yet (a stale focus is dropped
-                // with it).
-                state.tile_focus = ring_next(&tiles, focused, shift);
-                task = iced::widget::operation::focus(RING_CLEAR_ID);
+                // when it is not on a stop yet (a stale focus is dropped
+                // with it). The ring is host-local: iced's own focus (a
+                // text input's) is cleared with it, except when the ring
+                // lands on the input — then iced's focus goes to the field,
+                // so its keys type into it.
+                state.focus = ring_next(&stops, focused, shift);
+                let kind = state
+                    .focus
+                    .and_then(|f| stops.iter().find(|s| (s.id, s.owner) == f))
+                    .map(|s| s.kind);
+                task = match kind {
+                    Some(StopKind::Input) => {
+                        let (id, owner) = state.focus.unwrap();
+                        iced::widget::operation::focus(input_iced_id(owner, id))
+                    }
+                    _ => iced::widget::operation::focus(RING_CLEAR_ID),
+                };
             } else if is_activate && in_ring {
-                // Open the focused tile: a double-activation, as the
-                // pointer's double-click.
-                state
-                    .app
-                    .call_on_double_click(&mut state.store, focused.unwrap())
-                    .expect("on-double-click() failed");
-                main_woke = true;
+                // Activate the focused stop per its kind: a tile opens its
+                // entry (a double-activation), a button and a window's
+                // close marker are clicked, a link opens its URL (the host
+                // owns the opening); an input has no activation (a focused
+                // field's keys are the field's, so it never gets here).
+                let (id, owner) = focused.unwrap();
+                let kind = stops
+                    .iter()
+                    .find(|s| (s.id, s.owner) == (id, owner))
+                    .map(|s| s.kind);
+                match kind {
+                    Some(StopKind::Tile) => {
+                        state
+                            .app
+                            .call_on_double_click(&mut state.store, id)
+                            .expect("on-double-click() failed");
+                        main_woke = true;
+                        seat_ring_into_new_window(state, before, &mut task);
+                    }
+                    Some(StopKind::Button) | Some(StopKind::Clicker) => {
+                        drive_app(state, owner, |app, store| {
+                            app.call_on_click(store, id).expect("on-click() failed");
+                        });
+                        main_woke |= owner == Surface::Main;
+                    }
+                    Some(StopKind::Link) => {
+                        let href = match owner {
+                            Surface::Main => link_href_in(&state.tree, id),
+                            Surface::Panel(handle) => state
+                                .store
+                                .data()
+                                .panels
+                                .iter()
+                                .find(|p| p.handle == handle)
+                                .and_then(|p| link_href_in(&p.tree, id)),
+                        };
+                        if let Some(href) = href {
+                            open_url(href);
+                        }
+                    }
+                    // An input the ring is on but iced has not focused (a
+                    // click left the keys elsewhere): no host action.
+                    _ => {}
+                }
             } else {
-                // The component's key (a window manager closes on Escape,
-                // and a tab with no tiles raises its frontmost window, as
-                // the web host forwards it); a key the host has no name
-                // for is dropped.
-                state.tile_focus = None;
+                // A key the host has a name for is the component's (a window
+                // manager closes on Escape, and a tab with no stops raises
+                // its frontmost window, as the web host forwards it): the
+                // ring clears with it (a key to the component is not a key
+                // to the ring). A key with no name (a bare modifier: the
+                // first half of a chord like shift+tab) is dropped, the ring
+                // kept — a shift keydown precedes the tab it modifies.
                 let name = key_name(key, modifiers);
                 if !name.is_empty() {
+                    state.focus = None;
                     state
                         .app
                         .call_on_key(&mut state.store, &name)
@@ -1084,21 +1367,22 @@ pub fn view(state: &State) -> iced::Element<'_, Message> {
         !host.entries.is_empty(),
         &host.panels,
         &host.assets,
-        state.tile_focus,
+        state.focus,
     )
 }
 
 /// The canvas for one component tree, independent of the app's state: the
 /// tree, the registry flag (the tile rule), the panels, the image assets,
-/// and the focused tile (the keyboard ring; `None` for a panel's tree — a
-/// panel runs a demo, not a multi-component app). `view` feeds it the
-/// state's copies; the cursor test feeds it a hand-built tree.
+/// and the focused tab stop (the keyboard ring, as its id and surface;
+/// `None` when the ring is not on this tree — a panel's tree is mapped with
+/// the same focus, and only its owner draws the ring). `view` feeds it the
+/// state's copy; the cursor test feeds it a hand-built tree.
 fn view_tree<'a>(
     tree: &'a Tree,
     has_registry: bool,
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
-    focus: Option<u32>,
+    focus: Option<(u32, Surface)>,
 ) -> iced::Element<'a, Message> {
     use iced::alignment;
     use iced::widget;
@@ -1142,7 +1426,7 @@ fn view_tree<'a>(
                 false,
                 &EMPTY_PANELS,
                 assets,
-                None,
+                focus,
             ))
             .width(Length::Fill)
             .height(Length::Fill)
@@ -1945,7 +2229,7 @@ fn map_container<'a>(
     row: bool,
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
-    focus: Option<u32>,
+    focus: Option<(u32, Surface)>,
 ) -> iced::Element<'a, Message> {
     use iced::widget;
     let style = match node {
@@ -1962,7 +2246,8 @@ fn map_container<'a>(
     };
 
     // The content slot (a container the app gave an opened entry's handle as
-    // its id): the entry's tree seats there, in the slot's place.
+    // its id): the entry's tree seats there, in the slot's place. The
+    // keyboard ring reaches in with it (only the owning panel draws it).
     let slot = id_of(node).and_then(|id| panels.iter().find(|p| p.handle == id));
 
     // The in-flow children, in order (the positioned ones — a window's grip —
@@ -1977,7 +2262,7 @@ fn map_container<'a>(
                 false,
                 &EMPTY_PANELS,
                 assets,
-                None,
+                focus,
             )],
             vec![&panel.tree],
         )
@@ -2004,10 +2289,12 @@ fn map_container<'a>(
         .map(|c| (child_fills(c, true), child_fills(c, false)))
         .collect();
 
-    // The chrome, with the keyboard ring over it: a focused tile takes the
-    // accent ring (the selection's border) in place of its own.
+    // The chrome, with the keyboard ring over it: a focused pointer
+    // container (a tile, or a window's close marker) takes the accent ring
+    // (the selection's border) in place of its own. The ring only ever sits
+    // on a stop, so the match is the whole gate.
     let mut iced_style = container_style(&style);
-    if has_registry && is_tile(&style) && id_of(node) == focus {
+    if is_tile(&style) && id_of(node).is_some_and(|id| focused_here(focus, surface, id)) {
         iced_style.border = iced::Border {
             color: iced::Color::from_rgb8(0x7a, 0xa2, 0xf7),
             width: 2.0,
@@ -2082,7 +2369,7 @@ fn positioned_element<'a>(
     has_registry: bool,
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
-    focus: Option<u32>,
+    focus: Option<(u32, Surface)>,
 ) -> iced::Element<'a, Message> {
     let (x, y) = match node {
         Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) => (s.x as f32, s.y as f32),
@@ -2136,14 +2423,15 @@ fn image_placeholder(w: f32, h: f32) -> iced::Element<'static, Message> {
 /// Map the tree onto iced widgets. `surface` names the component a node
 /// belongs to (the main app's and a panel's id spaces overlap), `panels`
 /// seats a panel whose handle is a content slot's id, and `focus` is the
-/// focused tile (the keyboard ring; `None` for a panel's tree).
+/// focused tab stop (the keyboard ring, as its id and surface; only its
+/// owner draws the ring).
 fn map_tree<'a>(
     node: &'a Tree,
     surface: Surface,
     has_registry: bool,
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
-    focus: Option<u32>,
+    focus: Option<(u32, Surface)>,
 ) -> iced::Element<'a, Message> {
     use iced::widget;
     match node {
@@ -2162,6 +2450,11 @@ fn map_tree<'a>(
             if let Some(color) = iced_color(style.color) {
                 label = label.color(color);
             }
+            // A focused button takes the keyboard ring: the accent border
+            // in place of its own (the page's `:focus-visible` does the
+            // same). A button with no id is display-only, so it is never
+            // focused.
+            let ringed = id.is_some_and(|id| focused_here(focus, surface, id));
             let mut button = widget::button(label)
                 .padding(iced::Padding {
                     top: 6.0,
@@ -2169,7 +2462,11 @@ fn map_tree<'a>(
                     bottom: 6.0,
                     left: 16.0,
                 })
-                .style(theme::button_style);
+                .style(if ringed {
+                    theme::button_style_ringed
+                } else {
+                    theme::button_style
+                });
             // A button with no id is display-only.
             if let Some(id) = id {
                 button = button.on_press(Message::Click(surface, *id));
@@ -2190,6 +2487,12 @@ fn map_tree<'a>(
             } else {
                 80.0
             };
+            // A focused field takes the keyboard ring (the accent border —
+            // the page's `:focus-visible` does the same), and it has a real
+            // iced id (surface-qualified, so the main app's and a panel's
+            // id spaces do not collide): `operation::focus` targets it when
+            // the ring moves there, so the keys type into it.
+            let ringed = id.is_some_and(|id| focused_here(focus, surface, id));
             let mut input = widget::text_input("", content.as_str())
                 .width(iced::Length::Fixed(px))
                 .padding(iced::Padding {
@@ -2199,17 +2502,18 @@ fn map_tree<'a>(
                     left: 16.0,
                 })
                 .size(size_pt(style.size))
-                .style(theme::input_style(value));
+                .style(theme::input_style(value, ringed));
             // iced disables a text input without an `on_input`; a field
             // with no id is unaddressable (the WIT identity note), so that
             // is exactly the right rendering for it.
             if let Some(id) = id {
                 input = input
+                    .id(input_iced_id(surface, *id))
                     .on_input(move |text| Message::Text(surface, *id, text))
                     // Enter on a focused field: iced captures it (a
-                    // submit) and never delivers it, so the tile ring and
-                    // `on-key` stay out of it — a field's enter is not a
-                    // tile's.
+                    // submit) and never delivers it, so the keyboard ring
+                    // and `on-key` stay out of it — a field's enter is not
+                    // a tile's.
                     .on_submit(Message::Noop);
             }
             input.into()
@@ -2248,17 +2552,37 @@ fn map_tree<'a>(
         // A link: no decoration at rest, an underline on hover (the web
         // host's `.waui-link`), a pointer cursor. Iced's `Rich` link opens
         // the `href` on a press released over it, and captures the press so
-        // it stays off the component's pointer channel.
-        Tree::Link(_, label, href, style) => {
+        // it stays off the component's pointer channel. A focused link
+        // takes the keyboard ring as a bordered wrapper (a `Rich` span has
+        // no style hook): the accent line, drawn in its bounds.
+        Tree::Link(id, label, href, style) => {
             let color = iced_color(style.color).unwrap_or_else(|| theme::style().text_color);
             let span: widget::text::Span<'_, String, iced::Font> =
                 widget::text::Span::new(label.as_str())
                     .size(size_pt(style.size))
                     .color(color)
                     .link(href.clone());
-            widget::rich_text(vec![span])
-                .on_link_click(|href| Message::OpenUrl(href))
-                .into()
+            let text = widget::rich_text(vec![span])
+                .on_link_click(move |href| Message::OpenUrl(surface, *id, href));
+            // A link with no id is display-only (the WIT identity note), so
+            // it is never focused.
+            if id.is_some_and(|id| focused_here(focus, surface, id)) {
+                widget::container(text)
+                    .style(|_: &iced::Theme| iced::widget::container::Style {
+                        text_color: None,
+                        background: None,
+                        border: iced::Border {
+                            color: iced::Color::from_rgb8(0x7a, 0xa2, 0xf7),
+                            width: 2.0,
+                            radius: iced::border::radius(6.0),
+                        },
+                        shadow: iced::Shadow::default(),
+                        snap: false,
+                    })
+                    .into()
+            } else {
+                text.into()
+            }
         }
         // A container: its in-flow children, its chrome, and its positioned
         // children (see `map_container`). A positioned one (a window) is the
@@ -2442,8 +2766,8 @@ mod cursor_tests {
 
 #[cfg(test)]
 mod focus_tests {
-    //! The keyboard ring: the tiles as tab stops, the ring's movement, and
-    //! the key names the host reports.
+    //! The keyboard ring: the actionable widgets as tab stops, the ring's
+    //! movement, and the key names the host reports.
 
     use super::*;
     use host_shared::waui::ui::widget::{Align as WAlign, Cursor as WCursor, Style as WStyle};
@@ -2467,23 +2791,158 @@ mod focus_tests {
         )
     }
 
-    #[test]
-    fn tiles_are_the_tab_stops() {
-        // A window (positioned) holding a pointer container (chrome, not a
-        // stop) and an id-less pointer container (unaddressable, not a
-        // stop), after two grid tiles.
-        let window = Tree::Column(
+    /// A window (positioned) holding its chrome and content.
+    fn window(children: Vec<Tree>) -> Tree {
+        Tree::Column(
             Some(10_000),
             WAlign::Start,
             ContainerStyle {
                 positioned: true,
                 ..ContainerStyle::default()
             },
+            children,
+        )
+    }
+
+    fn button(id: u32) -> Tree {
+        Tree::Button(
+            Some(id),
+            "button".to_string(),
+            WStyle {
+                color: WColor::Neutral,
+                size: WSize::Medium,
+            },
+        )
+    }
+
+    fn input(id: u32) -> Tree {
+        Tree::Input(
+            Some(id),
+            "input".to_string(),
+            0,
+            WStyle {
+                color: WColor::Neutral,
+                size: WSize::Medium,
+            },
+        )
+    }
+
+    fn link(id: u32) -> Tree {
+        Tree::Link(
+            Some(id),
+            "link".to_string(),
+            "https://example.com".to_string(),
+            WStyle {
+                color: WColor::Neutral,
+                size: WSize::Medium,
+            },
+        )
+    }
+
+    /// A stop with `id`, on the main surface, of `kind` (for the ring's
+    /// movement tests).
+    fn stop(id: u32, kind: StopKind) -> FocusStop {
+        FocusStop {
+            id,
+            owner: Surface::Main,
+            kind,
+        }
+    }
+
+    #[test]
+    fn actionable_widgets_are_the_tab_stops() {
+        // Two grid tiles, a button, an input, and a link, then a window
+        // (positioned) holding its close marker (a pointer container —
+        // chrome, a clicker), a button, an input, and a link.
+        let tree = Tree::Column(
+            Some(1),
+            WAlign::Start,
+            ContainerStyle::default(),
             vec![
-                tile(77),
+                tile(100),
+                tile(101),
+                button(2),
+                input(8),
+                link(3),
+                window(vec![tile(77), button(78), input(79), link(80)]),
+            ],
+        );
+        let mut stops = Vec::new();
+        focus_stops(&tree, Surface::Main, true, false, &[], &mut stops);
+        assert_eq!(
+            stops,
+            vec![
+                stop(100, StopKind::Tile),
+                stop(101, StopKind::Tile),
+                stop(2, StopKind::Button),
+                stop(8, StopKind::Input),
+                stop(3, StopKind::Link),
+                stop(77, StopKind::Clicker),
+                stop(78, StopKind::Button),
+                stop(79, StopKind::Input),
+                stop(80, StopKind::Link),
+            ]
+        );
+        // A standalone host has no tiles; a window's close marker is still a
+        // stop (a close).
+        let mut stops = Vec::new();
+        focus_stops(&tree, Surface::Main, false, false, &[], &mut stops);
+        assert_eq!(
+            stops
+                .iter()
+                .map(|s| s.kind)
+                .filter(|k| matches!(k, StopKind::Tile))
+                .count(),
+            0
+        );
+        assert_eq!(
+            stops
+                .iter()
+                .map(|s| s.kind)
+                .filter(|k| matches!(k, StopKind::Clicker))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn unaddressable_widgets_are_not_stops() {
+        // A button, an input, a link, and a pointer container the component
+        // gave no id: none of them is addressable, so none is a stop.
+        let tree = Tree::Column(
+            None,
+            WAlign::Start,
+            ContainerStyle::default(),
+            vec![
+                Tree::Button(
+                    None,
+                    "button".to_string(),
+                    WStyle {
+                        color: WColor::Neutral,
+                        size: WSize::Medium,
+                    },
+                ),
+                Tree::Input(
+                    None,
+                    "input".to_string(),
+                    0,
+                    WStyle {
+                        color: WColor::Neutral,
+                        size: WSize::Medium,
+                    },
+                ),
+                Tree::Link(
+                    None,
+                    "link".to_string(),
+                    "https://example.com".to_string(),
+                    WStyle {
+                        color: WColor::Neutral,
+                        size: WSize::Medium,
+                    },
+                ),
                 Tree::Column(
                     None,
-                    WAlign::Start,
+                    WAlign::Center,
                     ContainerStyle {
                         cursor: WCursor::Pointer,
                         ..ContainerStyle::default()
@@ -2492,36 +2951,78 @@ mod focus_tests {
                 ),
             ],
         );
-        let tree = Tree::Column(
-            Some(1),
-            WAlign::Start,
-            ContainerStyle::default(),
-            vec![tile(100), tile(101), window],
-        );
         let mut stops = Vec::new();
-        tile_focusables(&tree, true, false, &mut stops);
-        assert_eq!(stops, vec![100, 101]);
-        // A standalone host has no tiles.
-        let mut stops = Vec::new();
-        tile_focusables(&tree, false, false, &mut stops);
+        focus_stops(&tree, Surface::Main, true, false, &[], &mut stops);
         assert!(stops.is_empty());
     }
 
     #[test]
     fn the_ring_moves_wraps_and_starts() {
-        let tiles = vec![1, 2, 3];
-        assert_eq!(ring_next(&tiles, None, false), Some(1));
-        assert_eq!(ring_next(&tiles, None, true), Some(3));
-        assert_eq!(ring_next(&tiles, Some(1), false), Some(2));
-        assert_eq!(ring_next(&tiles, Some(3), false), Some(1));
-        assert_eq!(ring_next(&tiles, Some(3), true), Some(2));
-        assert_eq!(ring_next(&tiles, Some(1), true), Some(3));
-        // A stale focus (a tile a diff removed) starts the ring.
-        assert_eq!(ring_next(&tiles, Some(99), false), Some(1));
-        assert_eq!(ring_next(&tiles, Some(99), true), Some(3));
-        // No tiles: nowhere to move.
+        let stops = vec![
+            stop(1, StopKind::Tile),
+            stop(2, StopKind::Button),
+            stop(3, StopKind::Input),
+        ];
+        assert_eq!(ring_next(&stops, None, false), Some((1, Surface::Main)));
+        assert_eq!(ring_next(&stops, None, true), Some((3, Surface::Main)));
+        assert_eq!(
+            ring_next(&stops, Some((1, Surface::Main)), false),
+            Some((2, Surface::Main))
+        );
+        assert_eq!(
+            ring_next(&stops, Some((3, Surface::Main)), false),
+            Some((1, Surface::Main))
+        );
+        assert_eq!(
+            ring_next(&stops, Some((3, Surface::Main)), true),
+            Some((2, Surface::Main))
+        );
+        assert_eq!(
+            ring_next(&stops, Some((1, Surface::Main)), true),
+            Some((3, Surface::Main))
+        );
+        // A stale focus (a widget a diff removed) starts the ring.
+        assert_eq!(
+            ring_next(&stops, Some((99, Surface::Main)), false),
+            Some((1, Surface::Main))
+        );
+        assert_eq!(
+            ring_next(&stops, Some((99, Surface::Main)), true),
+            Some((3, Surface::Main))
+        );
+        // The same id on another surface is a different stop (the id spaces
+        // overlap).
+        let stops = vec![
+            stop(1, StopKind::Tile),
+            FocusStop {
+                id: 1,
+                owner: Surface::Panel(10_000),
+                kind: StopKind::Button,
+            },
+        ];
+        assert_eq!(
+            ring_next(&stops, Some((1, Surface::Main)), false),
+            Some((1, Surface::Panel(10_000)))
+        );
+        // No stops: nowhere to move.
         assert_eq!(ring_next(&[], None, false), None);
-        assert_eq!(ring_next(&[], Some(1), true), None);
+        assert_eq!(ring_next(&[], Some((1, Surface::Main)), true), None);
+    }
+
+    #[test]
+    fn input_ids_are_surface_qualified() {
+        // The main app's and a panel's id spaces overlap, so the iced ids
+        // must not.
+        assert_ne!(
+            input_iced_id(Surface::Main, 8),
+            input_iced_id(Surface::Panel(10_000), 8)
+        );
+        // And the same input keeps the same id across a rebuild (a stable
+        // string, not a fresh allocation's address).
+        assert_eq!(
+            input_iced_id(Surface::Main, 8),
+            input_iced_id(Surface::Main, 8)
+        );
     }
 
     #[test]

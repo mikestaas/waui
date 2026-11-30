@@ -345,7 +345,9 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
 }
 
 /// The menu bar: the name, a spacer, the window count, a hint, and the repo
-/// link. The id-less nodes never diff, so only the count (id 4) does.
+/// link. The id-less nodes never diff, so only the count (id 4) and the
+/// link (id 5) do. The link's id is the hosts' handle for it: a keyboard
+/// stop (the WIT's "may omit its id" is for a link the hosts do not reach).
 function menubar(nOpen: i32): Widget {
   const plural = nOpen == 1 ? '' : 's';
   const kids: Widget[] = new Array<Widget>();
@@ -354,7 +356,7 @@ function menubar(nOpen: i32): Widget {
   kids.push(row([]).id(3).stretch(STRETCH_MAIN));
   kids.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
   kids.push(text('double-click an icon to open', COLOR_DIM, SIZE_SMALL));
-  kids.push(link('GitHub', 'https://github.com/mikestaas/waui', COLOR_ACCENT, SIZE_SMALL));
+  kids.push(link('GitHub', 'https://github.com/mikestaas/waui', COLOR_ACCENT, SIZE_SMALL).id(5));
   return row(kids)
     .id(2)
     .align(ALIGN_CENTER)

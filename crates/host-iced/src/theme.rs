@@ -62,19 +62,50 @@ pub fn button_style(_theme: &Theme, status: button::Status) -> button::Style {
     }
 }
 
+/// The keyboard ring's border (the web page's `:focus-visible` accent):
+/// a 2px `#7aa2f7` line, the widget's own radius.
+fn ring_border() -> Border {
+    Border {
+        color: Color::from_rgb8(0x7a, 0xa2, 0xf7),
+        width: 2.0,
+        radius: border::radius(6.0),
+    }
+}
+
+/// [`button_style`] with the keyboard ring: the focused button takes the
+/// accent border in place of its own (a focused button's fill and the
+/// page's `:focus-visible` ring).
+pub fn button_style_ringed(theme: &Theme, status: button::Status) -> button::Style {
+    let style = button_style(theme, status);
+    button::Style {
+        border: ring_border(),
+        ..style
+    }
+}
+
 /// The web page's input chrome (`.waui-input` in `web/index.html`): the
 /// button's fill, border, and radius. `value` is the node's semantic color
 /// for the field's text (the page's style class does the same); the
-/// selection takes the palette's primary.
-pub fn input_style(value: Color) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
+/// selection takes the palette's primary. `ringed` is the keyboard ring
+/// (the focused field takes the accent border, the page's `:focus-visible`
+/// does the same).
+pub fn input_style(
+    value: Color,
+    ringed: bool,
+) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
     let selection = palette().primary;
-    move |_: &Theme, _: text_input::Status| text_input::Style {
-        background: Background::Color(Color::from_rgb8(0x24, 0x28, 0x3b)),
-        border: Border {
+    let border = if ringed {
+        ring_border()
+    } else {
+        Border {
             color: Color::from_rgb8(0x41, 0x48, 0x68),
             width: 1.0,
             radius: border::radius(6.0),
-        },
+        }
+    };
+    move |_: &Theme, _: text_input::Status| text_input::Style {
+        background: Background::Color(Color::from_rgb8(0x24, 0x28, 0x3b)),
+        border,
         icon: value,
         placeholder: value,
         value,

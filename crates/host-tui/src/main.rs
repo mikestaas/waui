@@ -10,10 +10,10 @@
 //!
 //! Controls: up/down (or j/k) move the app's focus ring (one ring spans the
 //! app and every open window), enter/space activates the focused widget
-//! (enter on a tile opens its entry), printable keys type into the focused
-//! text input, tab and shift+tab raise and lower the frontmost window, esc
-//! closes it (those three are forwarded to the app, the window manager), and
-//! esc with no windows, or q, quits.
+//! (enter on a tile opens its entry, enter on a link opens its URL),
+//! printable keys type into the focused text input, tab and shift+tab raise
+//! and lower the frontmost window, esc closes it (those three are forwarded
+//! to the app, the window manager), and esc with no windows, or q, quits.
 //! `--dump` renders one frame with ANSI color and prints it, for headless
 //! verification of the tree-to-UI mapping; `--width <n>` sizes the `--dump`
 //! buffer to n columns (the hint bar wraps, as on a narrow terminal);
@@ -36,8 +36,8 @@ use host_shared::{build_tree, App, Retained};
 use host_shared::EntrySpec;
 use host_tui::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, input_content, now_ms, report_input, reseat_active, Host, ImageMode,
-    Surface,
+    focus_newest_window, input_content, link_href, now_ms, open_url, report_input, reseat_active,
+    Host, ImageMode, Surface,
 };
 use ratatui_image::picker::Picker;
 
@@ -269,8 +269,15 @@ fn main() {
     for inj in &injected {
         match inj {
             Injected::Click(id) => {
-                app.call_on_click(&mut store, *id)
-                    .expect("on-click() failed");
+                // A link activation is the host's (it opens the URL); the
+                // component is never told (the WIT note).
+                match link_href(&tree, *id) {
+                    Some(href) => open_url(href),
+                    None => {
+                        app.call_on_click(&mut store, *id)
+                            .expect("on-click() failed");
+                    }
+                }
             }
             Injected::DoubleClick(id) => {
                 app.call_on_double_click(&mut store, *id)
@@ -359,7 +366,7 @@ fn main() {
                         // from the last re-seat: it decides what the key
                         // does (a 'q' typed into the input types; only
                         // outside it quits).
-                        let (t_id, t_is_input, t_is_tile, _t_owner) =
+                        let (t_id, t_is_input, t_is_tile, t_is_link, _t_owner) =
                             active_target(&mut store, &mut app_surf, active);
                         match key.code {
                             // Escape: the host quits only when there are no
@@ -386,11 +393,18 @@ fn main() {
                             // Enter/space activates the focused widget: a
                             // tile opens its entry (a synthesized
                             // double-activation, the host's input model has
-                            // no double-click), a button is clicked; an
+                            // no double-click), a button is clicked, a link
+                            // opens its URL (the host owns the opening); an
                             // input has no activation.
                             KeyCode::Enter | KeyCode::Char(' ') => {
                                 if t_is_tile {
                                     double_click_pending = true;
+                                } else if t_is_link {
+                                    if let Some(href) =
+                                        link_href(active_tree(&store, &tree, active), t_id)
+                                    {
+                                        open_url(href);
+                                    }
                                 } else if !t_is_input {
                                     click_pending = true;
                                 }
@@ -422,14 +436,18 @@ fn main() {
                         }
                         // Forward the key to the component (`on-key`), unless
                         // a text input is focused (its keys go to `on-text`,
-                        // per the WIT) or the host is quitting. It always
-                        // routes to the main component: when it is a window
-                        // manager (tab raises, shift+tab lowers, escape
-                        // closes the frontmost); on a standalone demo it is
-                        // the demo itself. A component that manages no
-                        // key-driven UI ignores it.
+                        // per the WIT), a link consumed it (enter/space open
+                        // the URL, the host's action), or the host is
+                        // quitting. It always routes to the main component:
+                        // when it is a window manager (tab raises, shift+tab
+                        // lowers, escape closes the frontmost); on a
+                        // standalone demo it is the demo itself. A component
+                        // that manages no key-driven UI ignores it.
+                        let consumed = t_is_input
+                            || (t_is_link
+                                && matches!(key.code, KeyCode::Enter | KeyCode::Char(' ')));
                         let name = key_name(key.code, shift);
-                        if !name.is_empty() && !t_is_input && !quit {
+                        if !name.is_empty() && !consumed && !quit {
                             let (a, s) = active_app(&mut store, &app, 0);
                             a.call_on_key(s, &name).expect("on-key() failed");
                             pending = true;
@@ -515,7 +533,7 @@ fn main() {
             }
         }
         {
-            let (n, t_id, t_is_input, t_is_tile) = {
+            let (n, t_id, t_is_input, t_is_tile, t_is_link) = {
                 let surf = active_surface(&mut store, &mut app_surf, active);
                 (
                     surf.targets.len(),
@@ -527,6 +545,10 @@ fn main() {
                     surf.targets
                         .get(surf.focus_idx)
                         .map(|t| t.is_tile)
+                        .unwrap_or(false),
+                    surf.targets
+                        .get(surf.focus_idx)
+                        .map(|t| t.is_link)
                         .unwrap_or(false),
                 )
             };
@@ -541,8 +563,9 @@ fn main() {
                 }
                 if click_pending {
                     click_pending = false;
-                    // An input has no activation; only a button is clicked.
-                    if !t_is_input {
+                    // An input has no activation (a link's is the host's
+                    // URL opening); only a button is clicked.
+                    if !t_is_input && !t_is_link {
                         let (a, s) = active_app(&mut store, &app, active);
                         a.call_on_click(s, t_id).expect("on-click() failed");
                         pending = true;

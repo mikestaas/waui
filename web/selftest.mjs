@@ -313,13 +313,14 @@ function mutation(m) {
   const view = () => app.view().map(node);
 
   // The menu bar: the name, the tagline, a spacer, the count, a hint, and
-  // the repo link (a `link` node: a label, an href, a style — id-less).
+  // the repo link (a `link` node: a label, an href, a style — id 5, the
+  // hosts' handle for it as a keyboard stop).
   assert.deepEqual(view(), desktop.initial);
 
   // The diff channel never carries the id-less nodes (the WIT's identity
-  // rule): a first-ever changes() exports the six id'd ones.
+  // rule): a first-ever changes() exports the seven id'd ones.
   const app2 = await createApp(readFileSync(rel(desktopPath)), { registry: [] });
-  assert.equal(app2.changes().length, 6, "first-ever changes() should export the id'd nodes");
+  assert.equal(app2.changes().length, 7, "first-ever changes() should export the id'd nodes");
 
   // view() resets the diff baseline: nothing new since.
   assert.deepEqual(app.changes(), []);

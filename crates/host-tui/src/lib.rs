@@ -1066,11 +1066,21 @@ fn render(
             }
         }
         // A link: its label, underlined (the host's marker for a URL). The
-        // host owns the opening, so it is not focusable.
-        Tree::Link(_, label, _, style) => {
+        // host owns the opening; the ring highlights it as it does a
+        // button.
+        Tree::Link(id, label, _, style) => {
+            // A display-only link (no id) can never be focused.
+            let focused = *id == focus;
+            let style = if focused {
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+            } else {
+                node_style(style).add_modifier(Modifier::UNDERLINED)
+            };
             frame.render_widget(
                 Paragraph::new(label.clone())
-                    .style(node_style(style).add_modifier(Modifier::UNDERLINED))
+                    .style(style)
                     .alignment(Alignment::Center),
                 area,
             );
@@ -1323,29 +1333,37 @@ pub fn draw(
 }
 
 // --------------------------------------------------------------------------
-// Focus: a host-local ring over a surface's buttons, inputs, and (on a
-// multi-window host) tiles, in pre-order.
+// Focus: a host-local ring over a surface's actionable widgets — buttons,
+// inputs, links, and (on a multi-window host) tiles and the windows' close
+// markers — in pre-order.
 
 /// One widget the focus ring can move to: its id, whether it is a text
 /// input (printable keys type into it; enter/space does not activate it),
-/// whether it is a tile (enter opens its entry, not a click), and the
-/// surface it belongs to (0 = the app, else a window's handle) — events
-/// activate the owning surface's component.
+/// whether it is a tile (enter opens its entry, not a click), whether it is
+/// a link (enter opens its URL, the host's action), and the surface it
+/// belongs to (0 = the app, else a window's handle) — events activate the
+/// owning surface's component.
 #[derive(Clone, Copy)]
 pub struct FocusTarget {
     pub id: u32,
     pub is_input: bool,
     pub is_tile: bool,
+    pub is_link: bool,
     pub owner: u32,
 }
 
-/// The ring's targets in pre-order. A content slot (a container whose id is
-/// a window's handle) inlines that window's focusables in its place, so one
-/// ring spans the app and every open window.
+/// The ring's targets in pre-order: every actionable widget — a button, an
+/// input, a link, and a pointer container (a grid tile, or a window's
+/// close marker). A content slot (a container whose id is a window's
+/// handle) inlines that window's focusables in its place, so one ring spans
+/// the app and every open window. `in_window` marks a node under a
+/// positioned container (a window) or in a window's content: its pointer
+/// containers are window chrome (a close), not grid tiles.
 fn focusables(
     node: &Tree,
     out: &mut Vec<FocusTarget>,
     has_registry: bool,
+    in_window: bool,
     windows: &[Window],
     owner: u32,
 ) {
@@ -1358,6 +1376,7 @@ fn focusables(
                     id: *i,
                     is_input: false,
                     is_tile: false,
+                    is_link: false,
                     owner,
                 });
             }
@@ -1370,38 +1389,57 @@ fn focusables(
                     id: *i,
                     is_input: true,
                     is_tile: false,
+                    is_link: false,
+                    owner,
+                });
+            }
+        }
+        // A link the component gave an id: enter opens its URL (the host
+        // owns the opening, so the component is not told). Id-less links
+        // are unaddressable (the WIT identity note).
+        Tree::Link(id, ..) => {
+            if let Some(i) = id {
+                out.push(FocusTarget {
+                    id: *i,
+                    is_input: false,
+                    is_tile: false,
+                    is_link: true,
                     owner,
                 });
             }
         }
         Tree::Row(id, _, style, children) | Tree::Column(id, _, style, children) => {
             // A content slot (id = a window's handle): inline that window's
-            // focusables in its place, owned by the window.
+            // focusables in its place, owned by the window. A window's
+            // content is in a window, whatever the slot's own context.
             if let Some(i) = id {
                 if let Some(win) = windows.iter().find(|w| w.handle == *i) {
-                    focusables(&win.tree, out, false, windows, *i);
+                    focusables(&win.tree, out, false, true, windows, *i);
                     return;
                 }
             }
-            // A tile (`cursor: pointer`) is a focusable container; enter on
-            // it synthesizes a double-click.
-            if has_registry && is_tile(style) {
-                if let Some(i) = id {
+            // A pointer container with an id is actionable. A grid tile
+            // (a registry host, outside a window): enter opens its entry
+            // (a synthesized double-click). One in a window (its close
+            // marker): enter clicks it (a close).
+            if let Some(i) = id {
+                if is_tile(style) && (in_window || has_registry) {
                     out.push(FocusTarget {
                         id: *i,
                         is_input: false,
-                        is_tile: true,
+                        is_tile: has_registry && !in_window,
+                        is_link: false,
                         owner,
                     });
                 }
             }
+            let in_window = in_window || style.positioned;
             for child in children {
-                focusables(child, out, has_registry, windows, owner);
+                focusables(child, out, has_registry, in_window, windows, owner);
             }
         }
-        // Text and images are display-only; a link is not focusable either
-        // (the host owns the opening).
-        Tree::Text(..) | Tree::Image(..) | Tree::Link(..) => {}
+        // Text and images are display-only.
+        Tree::Text(..) | Tree::Image(..) => {}
     }
 }
 
@@ -1416,12 +1454,46 @@ pub fn input_content(node: &Tree, id: u32) -> Option<&str> {
     }
 }
 
+/// The href of the link with `id`, wherever it sits in the tree.
+pub fn link_href(node: &Tree, id: u32) -> Option<&str> {
+    match node {
+        Tree::Link(iid, _, href, _) if *iid == Some(id) => Some(href),
+        Tree::Row(_, _, _, children) | Tree::Column(_, _, _, children) => {
+            children.iter().find_map(|c| link_href(c, id))
+        }
+        _ => None,
+    }
+}
+
+/// The host owns the opening of a link (the WIT note): the operating
+/// system's default handler, the browser's new tab on the page. The
+/// component is not told.
+pub fn open_url(url: &str) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        #[cfg(target_os = "macos")]
+        let _ = std::process::Command::new("open").arg(url).spawn();
+        #[cfg(target_os = "windows")]
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .spawn();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(window) = web_sys::window() {
+            let _ = window.open_with_url_and_target_and_features(url, "_blank", "noopener");
+        }
+    }
+}
+
 /// Re-seat the app's ring on its (possibly rebuilt) tree: recompute the
 /// targets (the open windows' focusables inlined at their content slots),
 /// normalize the saved index, and the focused id.
 pub fn reseat(tree: &Tree, has_registry: bool, windows: &[Window], surf: &mut Surface) {
     surf.targets.clear();
-    focusables(tree, &mut surf.targets, has_registry, windows, 0);
+    focusables(tree, &mut surf.targets, has_registry, false, windows, 0);
     if surf.targets.is_empty() {
         surf.focus_idx = 0;
         surf.focus = None;
@@ -1522,18 +1594,18 @@ pub fn active_tree<'a>(store: &'a Store<Host>, tree: &'a Tree, active: usize) ->
 
 /// The active surface's ring target, as values (a key handler that also
 /// needs the store cannot hold a borrow of the surface): the id, whether it
-/// is a text input, whether it is a tile, and its owner (0 = the app, else a
-/// window's handle). The ring is the app's (unified), so the target is read
-/// from it regardless of `active`.
+/// is a text input, whether it is a tile, whether it is a link, and its
+/// owner (0 = the app, else a window's handle). The ring is the app's
+/// (unified), so the target is read from it regardless of `active`.
 pub fn active_target(
     _store: &mut Store<Host>,
     app: &mut Surface,
     _active: usize,
-) -> (u32, bool, bool, u32) {
+) -> (u32, bool, bool, bool, u32) {
     app.targets
         .get(app.focus_idx)
-        .map(|t| (t.id, t.is_input, t.is_tile, t.owner))
-        .unwrap_or((0, false, false, 0))
+        .map(|t| (t.id, t.is_input, t.is_tile, t.is_link, t.owner))
+        .unwrap_or((0, false, false, false, 0))
 }
 
 /// Report the focused input's whole buffer to the component (`on-text`)
@@ -1644,7 +1716,7 @@ fn positioned_extent(node: &Tree) -> (u16, u16) {
 /// columns when given (the hint bar wraps, as on a narrow terminal). The
 /// windows are the app's positioned children, so their extent comes from the
 /// app's tree, not from the host. A dump has no pointer to raise a window:
-/// the ring seats on the app's first focusable, and the windows' content is
+/// the ring seats on the app's first target, and the windows' content is
 /// inlined at their content slots.
 ///
 /// This is the byte-parity surface between the native and the browser
@@ -1676,8 +1748,8 @@ pub fn dump_frame(
     let area_h = height_of(tree, has_registry).max(pos_y).saturating_add(2);
     let h = area_h + hint;
     let mut terminal = Terminal::new(TestBackend::new(w, h)).expect("failed to create terminal");
-    // The ring seats on the app's first focusable (a tile); the first target
-    // is an app one, so the app is active.
+    // The ring seats on the app's first target (a link, a button, or a
+    // tile); the first target is an app one, so the app is active.
     let mut app_surf = Surface::default();
     reseat(tree, has_registry, windows, &mut app_surf);
     let completed = terminal
