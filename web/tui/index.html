@@ -16,8 +16,10 @@
 
   The page owns the xterm.js terminal (window.term): the host draws SGR
   into it and reads its keys, and a 50ms interval drives the host's tick.
-  The fit addon sizes the buffer to the viewport (a window resize re-fits,
-  and the host's onResize redraws at the new size); the image addon renders
+  The page focuses the terminal on load (xterm's onKey fires only when the
+  terminal has DOM focus), so a key reaches the host without a click. The
+  fit addon sizes the buffer to the viewport (a window resize re-fits, and
+  the host's onResize redraws at the new size); the image addon renders
   the sixel sequences the host writes for the registry's icons.
   xterm.js and the two addons are vendored (vendor/, MIT). The addons are
   the versions built from the same commit as the vendored xterm 5.5.0: they
@@ -141,6 +143,10 @@
       term.loadAddon(images);
       term.open(document.getElementById('terminal'));
       fit.fit();
+      // The terminal's input takes the page's focus on load: xterm's onKey
+      // fires only for a focused terminal, so without this a key reaches
+      // the host only after a click inside it.
+      term.focus();
       window.addEventListener('resize', () => fit.fit());
       window.term = term;
 

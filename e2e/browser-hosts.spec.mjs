@@ -41,7 +41,7 @@ for (const demo of demos) {
         timeout: 30_000,
       });
       // The first frame: the hint bar, always.
-      await expect.poll(() => terminalText(page)).toContain('up/down or j/k: focus');
+      await expect.poll(() => terminalText(page)).toContain('tab or up/down: focus');
 
       if (demo === 'counter') {
         expect(await terminalText(page)).toContain('│+│');
@@ -310,6 +310,49 @@ test('tui host: the fit addon resizes the terminal to the viewport', async ({ pa
   // Shrink the viewport; the window resize re-fits and the rows drop.
   await page.setViewportSize({ width: 640, height: 360 });
   await expect.poll(async () => (await size())[1] < rows).toBe(true);
+});
+
+// The page focuses the terminal on load: a key reaches the host without a
+// click. Drive the ring keyboard-only (down from the menu bar's link to the
+// first tile, Enter opens it) and expect the window.
+test('tui host: desktop (rust) keyboard works on load', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
+    timeout: 30_000,
+  });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  // The terminal's input has the page's focus (the page focused it on load).
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.className))
+    .toContain('xterm-helper-textarea');
+  // No click anywhere: the ring moves on the key, and Enter on the tile
+  // opens its entry.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+});
+
+// Tab and shift+tab move the focus ring (as on the iced host), not the
+// window stack. From the menu bar's link, tab reaches the first tile and
+// Enter opens it; with the ring on the window's first content stop,
+// shift+tab reaches the close marker and Enter closes it.
+test('tui host: desktop (rust) tab and shift+tab move the ring', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
+    timeout: 30_000,
+  });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  // The ring starts on the menu bar's link (the first stop); tab moves it
+  // to the first tile, and Enter opens it (a synthesized double-click).
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  // After the open, the ring is on the window's first content stop (the
+  // counter's "+"); shift+tab moves it to the close marker (window chrome),
+  // and Enter closes (a single click — the marker is not a tile).
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => terminalText(page)).toContain('0 windows');
 });
 
 test('iced host: desktop (rust) opens a window', async ({ page }) => {

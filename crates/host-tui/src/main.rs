@@ -8,12 +8,13 @@
 //! manager: a multi-document interface of overlapping windows (see the
 //! library docs).
 //!
-//! Controls: up/down (or j/k) move the app's focus ring (one ring spans the
-//! app and every open window), enter/space activates the focused widget
-//! (enter on a tile opens its entry, enter on a link opens its URL),
-//! printable keys type into the focused text input, tab and shift+tab raise
-//! and lower the frontmost window, esc closes it (those three are forwarded
-//! to the app, the window manager), and esc with no windows, or q, quits.
+//! Controls: tab, shift+tab, up/down (or j/k) move the app's focus ring (one
+//! ring spans the app and every open window), enter/space activates the
+//! focused widget (enter on a tile opens its entry, enter on a link opens its
+//! URL), printable keys type into the focused text input, and esc with no
+//! windows, or q, quits. Esc and a tab with no stops are forwarded to the
+//! app, the window manager (it closes on esc, and raises its frontmost on a
+//! tab), as on the iced host.
 //! `--dump` renders one frame with ANSI color and prints it, for headless
 //! verification of the tree-to-UI mapping; `--width <n>` sizes the `--dump`
 //! buffer to n columns (the hint bar wraps, as on a narrow terminal);
@@ -378,17 +379,28 @@ fn main() {
                                 quit = true;
                             }
                             // Move the focus ring to the previous/next
-                            // focusable widget (wrapping). The ring is
-                            // unified (the app's), so it spans the app and
-                            // every open window; `active` follows the
-                            // focused target's owner.
-                            KeyCode::Up | KeyCode::Char('k') => {
-                                app_surf.focus_idx = app_surf.focus_idx.wrapping_sub(1);
-                                derive_active(&store, &app_surf, &mut active);
+                            // focusable widget (wrapping). Tab and
+                            // shift+tab move it as on the iced host; with
+                            // no stops there is nothing to move, so the
+                            // key falls through to the forward below. The
+                            // ring is unified (the app's), so it spans the
+                            // app and every open window; `active` follows
+                            // the focused target's owner.
+                            KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => {
+                                if !app_surf.targets.is_empty() {
+                                    app_surf.focus_idx = app_surf.focus_idx.wrapping_sub(1);
+                                    derive_active(&store, &app_surf, &mut active);
+                                }
                             }
-                            KeyCode::Down | KeyCode::Left | KeyCode::Right | KeyCode::Char('j') => {
-                                app_surf.focus_idx = app_surf.focus_idx.wrapping_add(1);
-                                derive_active(&store, &app_surf, &mut active);
+                            KeyCode::Down
+                            | KeyCode::Left
+                            | KeyCode::Right
+                            | KeyCode::Char('j')
+                            | KeyCode::Tab => {
+                                if !app_surf.targets.is_empty() {
+                                    app_surf.focus_idx = app_surf.focus_idx.wrapping_add(1);
+                                    derive_active(&store, &app_surf, &mut active);
+                                }
                             }
                             // Enter/space activates the focused widget: a
                             // tile opens its entry (a synthesized
@@ -429,7 +441,7 @@ fn main() {
                                     quit = true;
                                 }
                             }
-                            // Tab, shift+tab, and the rest: forwarded to the
+                            // A key the ring does not own: forwarded to the
                             // component below (window management is the
                             // app's job).
                             _ => {}
@@ -437,15 +449,17 @@ fn main() {
                         // Forward the key to the component (`on-key`), unless
                         // a text input is focused (its keys go to `on-text`,
                         // per the WIT), a link consumed it (enter/space open
-                        // the URL, the host's action), or the host is
-                        // quitting. It always routes to the main component:
-                        // when it is a window manager (tab raises, shift+tab
-                        // lowers, escape closes the frontmost); on a
-                        // standalone demo it is the demo itself. A component
-                        // that manages no key-driven UI ignores it.
+                        // the URL, the host's action), a tab moved the ring,
+                        // or the host is quitting. It always routes to the
+                        // main component: when it is a window manager (esc
+                        // closes the frontmost; a tab with no stops raises
+                        // it); on a standalone demo it is the demo itself. A
+                        // component that manages no key-driven UI ignores it.
                         let consumed = t_is_input
                             || (t_is_link
-                                && matches!(key.code, KeyCode::Enter | KeyCode::Char(' ')));
+                                && matches!(key.code, KeyCode::Enter | KeyCode::Char(' ')))
+                            || matches!(key.code, KeyCode::Tab | KeyCode::BackTab)
+                                && !app_surf.targets.is_empty();
                         let name = key_name(key.code, shift);
                         if !name.is_empty() && !consumed && !quit {
                             let (a, s) = active_app(&mut store, &app, 0);

@@ -20,8 +20,9 @@
 //! container with an id in the tile range, as the web host's `.tile` marks
 //! it) opens its entry as a window — the entry's component running in its
 //! own store, drawn as an overlapping bordered box. Windows stack in z-order
-//! (newest on top), cascade their placement, and are raised and lowered with
-//! tab and shift+tab; esc closes the active window, and quits the app.
+//! (newest on top) and cascade their placement; tab and shift+tab move the
+//! focus ring (as on the iced host), and esc closes the frontmost window or,
+//! with none, quits.
 //!
 //! The loop wakes each component — the app and every window — at the
 //! period it requests with `schedule` (0 = never; the 50ms event poll sets
@@ -1255,8 +1256,9 @@ fn render_image_placeholder(frame: &mut Frame, area: Rect) {
 /// Its length floors the default `--dump` buffer's width (half of it), so
 /// the bar wraps to at most two rows.
 pub const HINT: &str =
-    " waui (tui)   up/down or j/k: focus   enter/space: click   type: input   q: quit ";
-pub const HINT_WINDOWS: &str = " waui (tui)   up/down or j/k: focus   enter: click/open   type: input   tab: raise   shift+tab: lower   esc: close   q: quit ";
+    " waui (tui)   tab or up/down: focus   enter/space: click   type: input   q: quit ";
+pub const HINT_WINDOWS: &str =
+    " waui (tui)   tab or up/down: focus   enter: click/open   type: input   esc: close   q: quit ";
 
 pub fn hint_text(has_windows: bool) -> &'static str {
     if has_windows {

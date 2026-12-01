@@ -367,9 +367,9 @@ fn open_terminal() -> Result<Terminal<XtermBackend>, String> {
 }
 
 /// The key names `handle_key` matches, from xterm's `onKey` write-string.
-/// xterm reports the bytes the key writes to a terminal (`"\r"` for
-/// enter, `"\u001b[B"` for down-arrow, ...); the native host gets the
-/// same bytes parsed into key names by crossterm, so the web host parses
+/// xterm reports the bytes the key writes to a terminal (`"\r"` for enter,
+/// `"\u001b[B"` for down-arrow, `"\u001b[Z"` for shift+tab); the native host
+/// gets the same keys parsed into names by crossterm, so the web host parses
 /// them the same way here.
 fn key_name(key: &str) -> &str {
     match key {
@@ -380,6 +380,7 @@ fn key_name(key: &str) -> &str {
         "\u{1b}[C" => "ArrowRight",
         "\u{1b}[D" => "ArrowLeft",
         "\t" => "Tab",
+        "\u{1b}[Z" => "Shift+Tab",
         "\u{7f}" => "Backspace",
         other => other,
     }
@@ -442,16 +443,22 @@ impl WebHost {
                 }
             }
             // Move the focus ring to the previous/next focusable widget
-            // (wrapping). The ring is unified (the app's), so it spans the
-            // app and every open window; `active` follows the focused
-            // target's owner.
-            "ArrowUp" | "k" => {
-                self.app_surf.focus_idx = self.app_surf.focus_idx.wrapping_sub(1);
-                derive_active(&self.store, &self.app_surf, &mut self.active);
+            // (wrapping). Tab and shift+tab move it as on the iced host;
+            // with no stops there is nothing to move, so the key falls
+            // through to the forward below. The ring is unified (the
+            // app's), so it spans the app and every open window; `active`
+            // follows the focused target's owner.
+            "ArrowUp" | "k" | "Shift+Tab" => {
+                if !self.app_surf.targets.is_empty() {
+                    self.app_surf.focus_idx = self.app_surf.focus_idx.wrapping_sub(1);
+                    derive_active(&self.store, &self.app_surf, &mut self.active);
+                }
             }
-            "ArrowDown" | "ArrowLeft" | "ArrowRight" | "j" => {
-                self.app_surf.focus_idx = self.app_surf.focus_idx.wrapping_add(1);
-                derive_active(&self.store, &self.app_surf, &mut self.active);
+            "ArrowDown" | "ArrowLeft" | "ArrowRight" | "j" | "Tab" => {
+                if !self.app_surf.targets.is_empty() {
+                    self.app_surf.focus_idx = self.app_surf.focus_idx.wrapping_add(1);
+                    derive_active(&self.store, &self.app_surf, &mut self.active);
+                }
             }
             // Enter/space activates the focused widget: a tile opens its
             // entry (a synthesized double-activation, the host's input model
@@ -497,17 +504,20 @@ impl WebHost {
                     }
                 }
             }
-            // Tab, shift+tab, and the rest: forwarded to the component below
+            // A key the ring does not own: forwarded to the component below
             // (window management is the app's job).
             _ => {}
         }
         // Forward the key to the component (`on-key`), unless a text input is
         // focused (its keys go to `on-text`, per the WIT), a link consumed
-        // it (enter/space open the URL, the host's action), or the host is
-        // quitting. It always routes to the main component: the window
-        // manager on a multi-window host, the demo itself standalone. A
-        // component that manages no key-driven UI ignores it.
-        let consumed = t_is_input || (t_is_link && (key == "Enter" || key == " "));
+        // it (enter/space open the URL, the host's action), a tab moved the
+        // ring, or the host is quitting. It always routes to the main
+        // component: the window manager on a multi-window host (esc closes
+        // the frontmost; a tab with no stops raises it), the demo itself
+        // standalone. A component that manages no key-driven UI ignores it.
+        let consumed = t_is_input
+            || (t_is_link && (key == "Enter" || key == " "))
+            || (key == "Tab" || key == "Shift+Tab") && !self.app_surf.targets.is_empty();
         if !self.quit && !consumed {
             let name = if key == "Tab" && shift {
                 "Shift+Tab"

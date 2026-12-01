@@ -430,9 +430,9 @@ fn counter_dump_width() {
     let want = [
         "waui",
         "(tui)",
-        "up/down",
+        "tab",
         "or",
-        "j/k:",
+        "up/down:",
         "focus",
         "enter/space:",
         "click",
@@ -561,8 +561,8 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         }
     }
     assert!(
-        words.iter().any(|w| w == "tab:"),
-        "the windowing hint (tab: raise) should be visible: {words:?}"
+        words.iter().any(|w| w == "esc:"),
+        "the windowing hint (esc: close) should be visible: {words:?}"
     );
     assert!(
         ls.iter().any(|l| l.plain.contains("1 window")),
