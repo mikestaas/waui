@@ -16,8 +16,13 @@
 
   The page owns the xterm.js terminal (window.term): the host draws SGR
   into it and reads its keys, and a 50ms interval drives the host's tick.
-  xterm.js is vendored (vendor/, the @xterm/xterm 5.5.0 package, MIT), so
-  the page needs no network beyond the artifacts, the manifest, and the
+  The fit addon sizes the buffer to the viewport (a window resize re-fits,
+  and the host's onResize redraws at the new size); the image addon renders
+  the sixel sequences the host writes for the registry's icons.
+  xterm.js and the two addons are vendored (vendor/, MIT). The addons are
+  the versions built from the same commit as the vendored xterm 5.5.0: they
+  reach into xterm's private API, and the matching build is the guarantee.
+  The page needs no network beyond the artifacts, the manifest, and the
   host module.
 -->
 <html>
@@ -54,8 +59,12 @@
     <div id="badge">waui (tui host) — loading</div>
     <div id="terminal"></div>
     <!-- The xterm.js package ships a UMD build; in a browser it attaches
-         its exports (Terminal, ...) to globalThis. -->
+         its exports (Terminal, ...) to globalThis. The addon UMD builds
+         attach a module namespace instead (self.FitAddon), and the class
+         is its own-name export. -->
     <script src="vendor/xterm.js"></script>
+    <script src="vendor/addon-fit.js"></script>
+    <script src="vendor/addon-image.js"></script>
     <script type="module">
       const params = new URLSearchParams(location.search);
       const demo = params.get('demo') ?? 'desktop';
@@ -111,10 +120,10 @@
       }
 
       // The page owns the terminal; the host's run reads window.term and
-      // wires the keyboard and resize to it. 33 rows: the desktop's frame
-      // (the hint bar, the menu bar, and a 23-row cascaded window) is the
-      // tallest the host draws, so a shorter buffer would clamp the window
-      // onto the menu bar.
+      // wires the keyboard and resize to it. The fit addon sizes the buffer
+      // to the viewport (the constructor's 80x33 is the fallback when the
+      // viewport has no measurable size); a window resize re-fits, and the
+      // host's onResize redraws at the new size.
       const term = new Terminal({
         cols: 80,
         rows: 33,
@@ -122,7 +131,17 @@
         fontSize: 14,
         cursorBlink: true,
       });
+      // The fit addon sizes the buffer to the viewport; the image addon
+      // renders the sixel sequences the host writes for the registry's
+      // icons. The addon UMD builds attach a module namespace to the
+      // global, and the class is its own-name export.
+      const fit = new FitAddon.FitAddon();
+      const images = new ImageAddon.ImageAddon();
+      term.loadAddon(fit);
+      term.loadAddon(images);
       term.open(document.getElementById('terminal'));
+      fit.fit();
+      window.addEventListener('resize', () => fit.fit());
       window.term = term;
 
       try {

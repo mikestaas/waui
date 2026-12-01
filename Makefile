@@ -299,7 +299,7 @@ site: components components-as components-wat host-tui-wasm host-iced-wasm
 	# (the artifacts are host-independent, so one shared components/
 	# directory).
 	@cp web/tui/index.html target/site/tui/
-	@cp web/tui/vendor/xterm.js web/tui/vendor/xterm.css web/tui/vendor/LICENSE target/site/tui/vendor/
+	@cp web/tui/vendor/xterm.js web/tui/vendor/xterm.css web/tui/vendor/addon-fit.js web/tui/vendor/addon-image.js web/tui/vendor/LICENSE target/site/tui/vendor/
 	@cp target/host-tui/pkg/host_tui.js target/host-tui/pkg/host_tui_bg.wasm target/site/tui/
 	@cp web/iced/index.html target/site/iced/
 	@cp target/host-iced/pkg/host_iced.js target/host-iced/pkg/host_iced_bg.wasm target/site/iced/

@@ -66,9 +66,16 @@ use ratatui::{
     Frame, Terminal,
 };
 // The halfblocks image encoder: the vendored copy of ratatui-image's
-// pure-Rust halfblocks path, for the surfaces the crate does not run on
-// (the `--dump` frame and the browser).
+// pure-Rust halfblocks path, for the `--dump` frame (both builds: a dump
+// must not emit a terminal graphics protocol, and the path is the
+// byte-parity surface with the other host's dump).
 mod halfblocks;
+// The sixel image encoder, for the browser's live terminal (the page's
+// xterm.js image addon renders it). The encoder is icy_sixel, the same
+// crate ratatui-image uses natively (ratatui-image itself does not compile
+// for wasm32-unknown-unknown, its encoder does).
+#[cfg(target_arch = "wasm32")]
+mod sixel;
 
 // The decoded images and their rasters: the `image` crate's type. `FilterType`
 // is the resize filter the native protocol path uses (the halfblocks encoder
@@ -365,8 +372,12 @@ pub enum ImageMode {
     /// protocol (sixel, kitty, iterm2) or its halfblocks fallback.
     #[cfg(not(target_arch = "wasm32"))]
     Protocol(ratatui_image::picker::Picker),
-    /// The `--dump` frame and the browser: the vendored halfblocks encoder
-    /// (the crate does not compile for wasm32-unknown-unknown).
+    /// The browser's live terminal: sixel, rendered by the page's xterm.js
+    /// image addon (the encoder is icy_sixel, ratatui-image's own).
+    #[cfg(target_arch = "wasm32")]
+    Sixel,
+    /// The `--dump` frame (both builds): a dump must not emit a terminal
+    /// graphics protocol.
     Halfblocks,
 }
 
@@ -377,7 +388,8 @@ impl Default for ImageMode {
 }
 
 /// One decoded image, ready to draw at a cell size: the encoded halfblocks
-/// (both surfaces), or the built protocol (the native live terminal).
+/// (the `--dump` frame, both builds), the built protocol (the native live
+/// terminal), or the sixel sequence (the browser's live terminal).
 enum ImageData {
     Halfblocks {
         data: Vec<halfblocks::HalfBlock>,
@@ -385,6 +397,8 @@ enum ImageData {
     },
     #[cfg(not(target_arch = "wasm32"))]
     Protocol(ratatui_image::protocol::Protocol),
+    #[cfg(target_arch = "wasm32")]
+    Sixel { data: String, size: Size },
 }
 
 /// The host's image state: the draw mode, the asset bytes the page provided
@@ -466,6 +480,10 @@ impl ImageState {
                     )
                     .ok()
                     .map(ImageData::Protocol),
+                #[cfg(target_arch = "wasm32")]
+                ImageMode::Sixel => {
+                    sixel::encode(&img, size).map(|data| ImageData::Sixel { data, size })
+                }
             });
             self.data.insert(key.clone(), built);
         }
@@ -1060,6 +1078,20 @@ fn render(
                             ratatui_image::Image::new(protocol).allow_clipping(true),
                             area,
                         );
+                    }
+                }
+                #[cfg(target_arch = "wasm32")]
+                Some(ImageData::Sixel { data, size }) => {
+                    // A sixel that no longer fits (a shrunken terminal)
+                    // leaves the placeholder in its place, like the
+                    // native sixel path.
+                    if size.width > area.width || size.height > area.height {
+                        let mut ph = area;
+                        ph.width = ph.width.min(size.width);
+                        ph.height = ph.height.min(size.height);
+                        render_image_placeholder(frame, ph);
+                    } else {
+                        sixel::render(data, *size, area, frame.buffer_mut());
                     }
                 }
                 None => render_image_placeholder(frame, area),

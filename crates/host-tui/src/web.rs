@@ -31,7 +31,7 @@ use wasmtime::{Engine, Store};
 use crate::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
     focus_newest_window, input_content, link_href, now_ms, open_url, report_input, reseat,
-    reseat_active, Host, Surface, Wake,
+    reseat_active, Host, ImageMode, Surface, Wake,
 };
 
 // --------------------------------------------------------------------------
@@ -200,17 +200,26 @@ impl Backend for XtermBackend {
             }
             out.push_str(symbol);
 
-            // Writing into the last column wraps the pen to the next row.
-            let pen = if x.saturating_add(width) >= self.size.get().width {
-                Position {
-                    x: 0,
-                    y: y.saturating_add(1),
-                }
+            if symbol.contains('\x1b') {
+                // A protocol sequence (a sixel image) moves the terminal
+                // cursor by its own rules (a sixel leaves it below the
+                // image), which the pen cannot track: invalidate it, so
+                // the next cell writes from an absolute CUP.
+                self.pen = None;
+                self.cursor = Position { x, y };
             } else {
-                Position { x: x + width, y }
-            };
-            self.pen = Some(pen);
-            self.cursor = pen;
+                // Writing into the last column wraps the pen to the next row.
+                let pen = if x.saturating_add(width) >= self.size.get().width {
+                    Position {
+                        x: 0,
+                        y: y.saturating_add(1),
+                    }
+                } else {
+                    Position { x: x + width, y }
+                };
+                self.pen = Some(pen);
+                self.cursor = pen;
+            }
         }
         if !out.is_empty() {
             self.write(&out);
@@ -728,6 +737,10 @@ pub fn run(
     // The page's `components-add` handle on the live host's component map.
     COMPONENTS.with(|c| *c.borrow_mut() = Some(host.components.clone()));
     let mut store = Store::new(&engine, host);
+    // The live terminal renders images with the sixel protocol (the page's
+    // xterm.js image addon draws it); a dump stays halfblocks (the
+    // byte-parity surface with the native host's dump).
+    store.data_mut().image.mode = ImageMode::Sixel;
     let app = App::instantiate(&mut store, &component, &linker)
         .map_err(|e| JsValue::from_str(&format!("instantiate: {e}")))?;
     let wake = store.data().wake.clone();

@@ -280,6 +280,38 @@ test('tui host: desktop (rust) enter on the close marker closes the window', asy
   await expect.poll(() => terminalText(page)).toContain('0 windows');
 });
 
+// The desktop's registry icons are images: the host writes sixel for each,
+// and the page's xterm.js image addon renders it to a canvas it appends to
+// the terminal's screen element. A canvas in the terminal is the proof the
+// sixel path is live (halfblocks would leave no canvas).
+test('tui host: desktop (rust) renders the registry icons as images', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
+    timeout: 30_000,
+  });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await expect(page.locator('#terminal canvas')).toBeVisible({ timeout: 30_000 });
+});
+
+// The fit addon sizes the buffer to the viewport. The constructor's 80x33
+// is the fallback; the first fit() after open() measures the container and
+// resizes, and a window resize re-fits. Assert the buffer tracks the
+// viewport: fit at 1280x720, shrink it, and expect the rows to follow.
+test('tui host: the fit addon resizes the terminal to the viewport', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=counter&producer=rust');
+  await expect(page.locator('#badge')).toHaveText('waui (tui host) — counter (rust)', {
+    timeout: 30_000,
+  });
+  const size = () => page.evaluate(() => [window.term.cols, window.term.rows]);
+  // The first fit (after open) has run by now; record the fitted size.
+  const [cols, rows] = await size();
+  // The fitted buffer is wider than the 80-column fallback (the viewport is).
+  expect(cols).toBeGreaterThan(80);
+  // Shrink the viewport; the window resize re-fits and the rows drop.
+  await page.setViewportSize({ width: 640, height: 360 });
+  await expect.poll(async () => (await size())[1] < rows).toBe(true);
+});
+
 test('iced host: desktop (rust) opens a window', async ({ page }) => {
   await page.goto('/iced/index.html?demo=desktop&producer=rust');
   const canvas = page.locator('canvas');

@@ -31,8 +31,9 @@ crossterm = { workspace = true }
 # halfblocks fallback otherwise. `default-features = false`: no chafa (it
 # links libchafa) and no tokio. It does not compile for wasm32-unknown-unknown
 # (its rustix dependency selects the libc backend, and libc is empty there),
-# so it is native-only; the browser and `--dump` use the vendored halfblocks
-# encoder (the crate's own, in `halfblocks.rs`).
+# so it is native-only; the browser encodes sixel with `icy_sixel` (the
+# crate's encoder, a direct dependency there) and `--dump` uses the vendored
+# halfblocks encoder (in `halfblocks.rs`).
 ratatui-image = { version = "11.1.0", default-features = false }
 # The registry's icons are SVG, which the `image` crate cannot decode: resvg
 # rasterizes them to RGBA, and `image` decodes the other formats. `tiny-skia`
@@ -60,13 +61,17 @@ web-sys = { workspace = true, features = ["Window", "KeyboardEvent"] }
 web-time = { workspace = true }
 # The registry's icons for the browser's desktop: resvg rasterizes the SVG
 # (pure Rust, so it runs on wasm32) and `image` decodes the other formats;
-# both feed the vendored halfblocks encoder (`halfblocks.rs`), which is where
-# ratatui-image would draw them natively. The manifest and the icon bytes
-# arrive from the page (the browser has no filesystem) and are parsed by
-# host-shared.
+# the raster feeds the sixel encoder (the live terminal, via the page's
+# xterm.js image addon) and the vendored halfblocks encoder (`halfblocks.rs`,
+# the `--dump` frame). The manifest and the icon bytes arrive from the page
+# (the browser has no filesystem) and are parsed by host-shared.
 resvg = "0.45"
 tiny-skia = "0.11"
 image = { version = "0.25", default-features = false, features = ["png"] }
+# The sixel encoder: the same crate ratatui-image uses natively (its 0.5
+# series), so the browser's live icons encode like the native host's. Pure
+# Rust (quantette + thiserror), so it compiles for wasm32-unknown-unknown.
+icy_sixel = "0.5"
 
 [dev-dependencies]
 waui-test = { path = "../waui-test" }
