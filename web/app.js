@@ -738,9 +738,28 @@ document.addEventListener('input', (e) => {
   refresh(surface);
 });
 
+// The world's `on-key` name for a key event: the key's name with its
+// modifiers prefixed in the order Control, Alt, Shift, joined with `+`
+// (`"Shift+Tab"`, `"Control+Alt+Tab"`). A character key's shift is its upper
+// case (the event's `key`), not a prefix.
+function keyName(e) {
+  const isChar = e.key.length === 1;
+  const shiftPrefix = e.shiftKey && !isChar;
+  let prefix = '';
+  if (e.ctrlKey) prefix += 'Control';
+  if (e.altKey) {
+    if (prefix) prefix += '+';
+    prefix += 'Alt';
+  }
+  if (shiftPrefix) {
+    if (prefix) prefix += '+';
+    prefix += 'Shift';
+  }
+  return prefix ? prefix + '+' + e.key : e.key;
+}
+
 // A key: the host's name for it. Keys typed into a text input go to
-// `on-text` (the input event), not here. The contract's windowing keys are
-// `"Escape"`, `"Tab"`, and `"Shift+Tab"` (the host's convention).
+// `on-text` (the input event), not here.
 //
 // A focused stop (a tab stop) is the host's, not the component's: enter and
 // space activate it (a tile opens — a synthesized double-click, as a
@@ -788,10 +807,10 @@ addEventListener('keydown', (e) => {
   }
   // A focused stop is the host's: tab moves focus natively, not a window
   // raise. Inputs returned above; this covers buttons, links, and pointer
-  // stops.
-  if (el.tabIndex >= 0 && e.key === 'Tab') return;
-  const name = e.key === 'Tab' && e.shiftKey ? 'Shift+Tab' : e.key;
-  app.key(name);
+  // stops. A tab held with control is the window-switching chord, which the
+  // component owns, so it passes to the forward.
+  if (el.tabIndex >= 0 && e.key === 'Tab' && !e.ctrlKey) return;
+  app.key(keyName(e));
   refreshMain();
 });
 

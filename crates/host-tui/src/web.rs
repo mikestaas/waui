@@ -386,6 +386,36 @@ fn key_name(key: &str) -> &str {
     }
 }
 
+/// The world's `on-key` name for a key: the base name with its modifiers
+/// prefixed in the order Control, Alt, Shift, joined with `+`. A key whose
+/// name already carries its shift (`Shift+Tab`) or a character key (upper
+/// case) does not prefix the shift key again.
+fn compose(base: &str, ctrl: bool, alt: bool, shift: bool) -> String {
+    let shift_in_name = base == "Shift+Tab" || base.chars().count() == 1;
+    let shift_prefix = shift && !shift_in_name;
+    let mut prefix = String::new();
+    if ctrl {
+        prefix.push_str("Control");
+    }
+    if alt {
+        if !prefix.is_empty() {
+            prefix.push('+');
+        }
+        prefix.push_str("Alt");
+    }
+    if shift_prefix {
+        if !prefix.is_empty() {
+            prefix.push('+');
+        }
+        prefix.push_str("Shift");
+    }
+    if prefix.is_empty() {
+        base.to_string()
+    } else {
+        format!("{prefix}+{base}")
+    }
+}
+
 impl WebHost {
     /// The page's 50ms tick: wake the components whose refresh period has
     /// elapsed, apply the diffs, re-seat, fire activations, and redraw.
@@ -418,13 +448,16 @@ impl WebHost {
         self.run_pipeline();
     }
 
-    /// One key (a key name, `shift` the shift state): mutate the focus
-    /// ring, the input buffer, and the windows, then run the pipeline and
-    /// redraw. After a quit, keys do nothing.
-    fn handle_key(&mut self, key: &str, shift: bool) {
+    /// One key (a key name, and the modifier states): mutate the focus ring,
+    /// the input buffer, and the windows, then run the pipeline and redraw.
+    /// After a quit, keys do nothing.
+    fn handle_key(&mut self, key: &str, ctrl: bool, alt: bool, shift: bool) {
         if self.quit {
             return;
         }
+        // Whether the ring moved for this key: it decides the forward below
+        // (a moved ring consumes the tab).
+        let mut ring_moved = false;
         // The app's ring target (the ring is unified), from the last
         // re-seat: it decides what the key does (a 'q' typed into the input
         // types; only outside it quits).
@@ -447,17 +480,21 @@ impl WebHost {
             // with no stops there is nothing to move, so the key falls
             // through to the forward below. The ring is unified (the
             // app's), so it spans the app and every open window; `active`
-            // follows the focused target's owner.
+            // follows the focused target's owner. A tab held with control
+            // is the window-switching chord, which the app owns, so it does
+            // not move the ring.
             "ArrowUp" | "k" | "Shift+Tab" => {
-                if !self.app_surf.targets.is_empty() {
+                if !self.app_surf.targets.is_empty() && (!ctrl || !matches!(key, "Shift+Tab")) {
                     self.app_surf.focus_idx = self.app_surf.focus_idx.wrapping_sub(1);
                     derive_active(&self.store, &self.app_surf, &mut self.active);
+                    ring_moved = true;
                 }
             }
             "ArrowDown" | "ArrowLeft" | "ArrowRight" | "j" | "Tab" => {
-                if !self.app_surf.targets.is_empty() {
+                if !self.app_surf.targets.is_empty() && (!ctrl || !matches!(key, "Tab")) {
                     self.app_surf.focus_idx = self.app_surf.focus_idx.wrapping_add(1);
                     derive_active(&self.store, &self.app_surf, &mut self.active);
+                    ring_moved = true;
                 }
             }
             // Enter/space activates the focused widget: a tile opens its
@@ -513,21 +550,19 @@ impl WebHost {
         // Forward the key to the component (`on-key`), unless a text input is
         // focused (its keys go to `on-text`, per the WIT), a link consumed
         // it (enter/space open the URL, the host's action), a tab moved the
-        // ring, or the host is quitting. It always routes to the main
-        // component: the window manager on a multi-window host (esc closes
-        // the frontmost; a tab with no stops raises it), the demo itself
-        // standalone. A component that manages no key-driven UI ignores it.
+        // ring, or the host is quitting. A tab held with control does not
+        // move the ring, so the window-switching chord reaches the app. It
+        // always routes to the main component: the window manager on a
+        // multi-window host (esc closes the frontmost; a tab with no stops
+        // raises it), the demo itself standalone. A component that manages
+        // no key-driven UI ignores it.
         let consumed = t_is_input
             || (t_is_link && (key == "Enter" || key == " "))
-            || (key == "Tab" || key == "Shift+Tab") && !self.app_surf.targets.is_empty();
+            || (key == "Tab" || key == "Shift+Tab") && ring_moved;
         if !self.quit && !consumed {
-            let name = if key == "Tab" && shift {
-                "Shift+Tab"
-            } else {
-                key
-            };
+            let name = compose(key, ctrl, alt, shift);
             let (a, s) = active_app(&mut self.store, &self.app, 0);
-            a.call_on_key(s, name).expect("on-key() failed");
+            a.call_on_key(s, &name).expect("on-key() failed");
             self.pending = true;
         }
         if !self.quit {
@@ -805,14 +840,16 @@ pub fn run(
                 .and_then(|v| v.as_string())
                 .unwrap_or_default();
             let key = key_name(&key);
-            let shift = Reflect::get(obj, &JsValue::from_str("domEvent"))
+            // The modifier states, from the key event xterm wraps in
+            // `domEvent` (the write-string alone cannot carry them).
+            let (ctrl, alt, shift) = Reflect::get(obj, &JsValue::from_str("domEvent"))
                 .ok()
-                .map(|d| {
+                .and_then(|d| {
                     d.dyn_ref::<web_sys::KeyboardEvent>()
-                        .is_some_and(|e| e.shift_key())
+                        .map(|e| (e.ctrl_key(), e.alt_key(), e.shift_key()))
                 })
-                .unwrap_or(false);
-            host.handle_key(key, shift);
+                .unwrap_or((false, false, false));
+            host.handle_key(key, ctrl, alt, shift);
         });
     }) as Box<dyn FnMut(JsValue)>);
     let on_resize = Closure::wrap(Box::new(|_ev: JsValue| {
@@ -840,10 +877,10 @@ pub fn run(
 
 /// One key, from the page: `key` is a key name (`"Enter"`, `"ArrowUp"`,
 /// `"a"`; xterm's write-strings are parsed into names by the `onKey`
-/// wiring, not by this export), `shift` the shift state.
+/// wiring, not by this export), and the modifier states.
 #[wasm_bindgen]
-pub fn key(key: &str, shift: bool) {
-    with_host(|host| host.handle_key(key, shift));
+pub fn key(key: &str, ctrl: bool, alt: bool, shift: bool) {
+    with_host(|host| host.handle_key(key, ctrl, alt, shift));
 }
 
 /// The page's 50ms tick: wake the components whose refresh period has

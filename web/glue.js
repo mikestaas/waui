@@ -411,7 +411,8 @@ function makeAppApi(ex) {
     pointerUp: (x, y) => ex['on-pointer-up'](x, y),
 
     /// The world's `on-key` export: a key was pressed, by the host's name
-    /// (the host's convention: `"Escape"`, `"Tab"`, `"Shift+Tab"`, ...).
+    /// (the host's convention: modifiers prefixed in the order Control, Alt,
+    /// Shift, joined with `+` — `"Shift+Tab"`, `"Control+Alt+Tab"`).
     /// Like `text`, the string goes through the guest's allocator; the key
     /// names are host-bounded, so no over-long clamp.
     key: (name) => {

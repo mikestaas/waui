@@ -103,7 +103,10 @@ world app {
   export on-pointer-up: func(x: u32, y: u32);
 
   /// A key was pressed: the host's key name (`"Escape"`, `"Enter"`,
-  /// `"a"`, ...). Keys typed into a text input go to `on-text`, not here.
+  /// `"a"`, ...). A key with modifiers held names them first, in the order
+  /// Control, Alt, Shift, joined with `+` (`"Shift+Tab"`,
+  /// `"Control+Alt+Tab"`); a character key's shift is its upper case, not a
+  /// prefix. Keys typed into a text input go to `on-text`, not here.
   export on-key: func(key: string);
 
   /// Request a refresh period, in ms: the host wakes the component

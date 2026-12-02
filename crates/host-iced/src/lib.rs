@@ -47,12 +47,13 @@
 //! name, so a component that windowing binds to keys (a close on Escape)
 //! works here, as on the TUI and the web page. A focused tile is host-local:
 //! tab moves a ring over the grid's tiles, and enter or space opens it (a
-//! synthesized double-activation); those keys are not forwarded.
+//! synthesized double-activation); those keys are not forwarded. A tab held
+//! with control is the window-switching chord, which is forwarded.
 //!
 //! `--dump <file.png>` renders one frame to a PNG and exits, headless: the
 //! window's own render path with the surface replaced by iced's software
 //! (`tiny-skia`) backend, so no window, display, or GPU is needed and the
-//! check runs in CI. `--click`, `--double-click`, and `--close` apply
+//! check runs in CI. `--click`, `--double-click`, `--close`, and `--key` apply
 //! before the frame, as in the window. `--now <base> <step>` fakes the
 //! host clock (each call advances `step` ms), so a `--dump` frame that
 //! reads the clock is deterministic.
@@ -380,7 +381,7 @@ pub struct State {
     pub retained: Retained,
     pub tree: Tree,
     pub wake: Arc<Mutex<Wake>>,
-    /// Events from `--click`, `--double-click`, and `--close`, in argument
+    /// Events from `--click`, `--double-click`, `--close`, and `--key`, in argument
     /// order, applied on the first tick after startup.
     pub pending: Vec<Injected>,
     /// The pointer's last known position, in canvas coordinates (a
@@ -447,6 +448,7 @@ pub enum Injected {
     Click(u32),
     DoubleClick(u32),
     Close(u32),
+    Key(String),
 }
 
 // The default window size, and the `--dump` canvas, for a host that runs
@@ -784,7 +786,7 @@ pub fn new_state(
     }
 }
 
-/// Apply the `--click`, `--double-click`, and `--close` injections, in
+/// Apply the `--click`, `--double-click`, `--close`, and `--key` injections, in
 /// argument order, and the components' resulting diffs, rebuilding the
 /// trees that changed. The windowed host does this on the first tick; the
 /// dump path does it before rendering. The startup snapshot precedes it
@@ -814,6 +816,14 @@ pub fn apply_pending(state: &mut State) {
                     .app
                     .call_on_window_close(&mut state.store, handle)
                     .expect("on-window-close() failed");
+            }
+            Injected::Key(name) => {
+                // Routes to the app, as the keyboard forward does (the window
+                // manager is the main component).
+                state
+                    .app
+                    .call_on_key(&mut state.store, &name)
+                    .expect("on-key() failed");
             }
         }
     }
@@ -1038,18 +1048,23 @@ fn drive_app(state: &mut State, surface: Surface, drive: impl Fn(&mut App, &mut 
 }
 
 /// A key as the world's `on-key` takes it (the host's key name): the TUI
-/// host's names, so a component sees the same key from both. An empty
-/// string for a key the host has no name for, which is dropped.
+/// host's names, so a component sees the same key from both. Modifiers are
+/// prefixed in the order Control, Alt, Shift, joined with `+`
+/// (`"Shift+Tab"`, `"Control+Alt+Tab"`); a character key's shift is its upper
+/// case, not a prefix. An empty string for a key the host has no name for,
+/// which is dropped.
 fn key_name(key: iced::keyboard::Key, modifiers: iced::keyboard::Modifiers) -> String {
     use iced::keyboard::key::Named;
+    let ctrl = modifiers.contains(iced::keyboard::Modifiers::CTRL);
+    let alt = modifiers.contains(iced::keyboard::Modifiers::ALT);
     let shift = modifiers.contains(iced::keyboard::Modifiers::SHIFT);
     match key.as_ref() {
         iced::keyboard::Key::Named(named) => {
-            let name = match named {
+            let base = match named {
                 Named::Escape => "Escape",
                 Named::Enter => "Enter",
                 Named::Backspace => "Backspace",
-                Named::Tab => return if shift { "Shift+Tab" } else { "Tab" }.to_string(),
+                Named::Tab => "Tab",
                 Named::ArrowUp => "ArrowUp",
                 Named::ArrowDown => "ArrowDown",
                 Named::ArrowLeft => "ArrowLeft",
@@ -1060,11 +1075,13 @@ fn key_name(key: iced::keyboard::Key, modifiers: iced::keyboard::Modifiers) -> S
                 Named::End => "End",
                 Named::PageUp => "PageUp",
                 Named::PageDown => "PageDown",
-                Named::Space => " ",
+                // Space is a character: its shift is a no-op, not a prefix.
+                Named::Space => return combine(" ".to_string(), ctrl, alt, false),
                 _ => return String::new(),
             };
-            name.to_string()
+            combine(base.to_string(), ctrl, alt, shift)
         }
+        // A character key's shift is its upper case, not a prefix.
         iced::keyboard::Key::Character(c) => {
             let c = c.chars().next().unwrap_or_default();
             let c = if shift && c.is_ascii() {
@@ -1072,9 +1089,35 @@ fn key_name(key: iced::keyboard::Key, modifiers: iced::keyboard::Modifiers) -> S
             } else {
                 c
             };
-            c.to_string()
+            combine(c.to_string(), ctrl, alt, false)
         }
         iced::keyboard::Key::Unidentified => String::new(),
+    }
+}
+
+/// The key name with its modifiers prefixed in the order Control, Alt, Shift
+/// (the world's `on-key` convention), joined with `+`.
+fn combine(base: String, ctrl: bool, alt: bool, shift: bool) -> String {
+    let mut prefix = String::new();
+    if ctrl {
+        prefix.push_str("Control");
+    }
+    if alt {
+        if !prefix.is_empty() {
+            prefix.push('+');
+        }
+        prefix.push_str("Alt");
+    }
+    if shift {
+        if !prefix.is_empty() {
+            prefix.push('+');
+        }
+        prefix.push_str("Shift");
+    }
+    if prefix.is_empty() {
+        base
+    } else {
+        format!("{prefix}+{base}")
     }
 }
 
@@ -1086,7 +1129,7 @@ fn key_name(key: iced::keyboard::Key, modifiers: iced::keyboard::Modifiers) -> S
 const RING_CLEAR_ID: &str = "waui:tile-ring";
 
 pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
-    // `--click`, `--double-click`, and `--close` injections take the same
+    // `--click`, `--double-click`, `--close`, and `--key` injections take the same
     // path as the pointer: applied on the first tick.
     apply_pending(state);
 
@@ -1208,6 +1251,7 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
         Message::Key(key, modifiers) => {
             use iced::keyboard::key::Named;
             let shift = modifiers.contains(iced::keyboard::Modifiers::SHIFT);
+            let ctrl = modifiers.contains(iced::keyboard::Modifiers::CTRL);
             let is_tab = matches!(key.as_ref(), iced::keyboard::Key::Named(Named::Tab));
             let is_activate = matches!(
                 key.as_ref(),
@@ -1228,7 +1272,9 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
             // A focused stop still in the tree: the ring owns the key (tab
             // moves it, enter/space activate it); it is not forwarded.
             let in_ring = focused.is_some_and(|f| stops.iter().any(|s| (s.id, s.owner) == f));
-            if is_tab && !stops.is_empty() {
+            // A tab held with control is the window-switching chord, which
+            // the component owns, so it does not move the ring.
+            if is_tab && !stops.is_empty() && !ctrl {
                 // Move the ring (wrapping; shift goes back), or start it
                 // when it is not on a stop yet (a stale focus is dropped
                 // with it). The ring is host-local: iced's own focus (a
@@ -3030,6 +3076,7 @@ mod focus_tests {
         use iced::keyboard::key::Named;
         let none = iced::keyboard::Modifiers::NONE;
         let shift = iced::keyboard::Modifiers::SHIFT;
+        let ctrl_alt = iced::keyboard::Modifiers::CTRL.union(iced::keyboard::Modifiers::ALT);
         let named = |n: Named| iced::keyboard::Key::Named(n);
         assert_eq!(key_name(named(Named::Escape), none), "Escape");
         assert_eq!(key_name(named(Named::Enter), none), "Enter");
@@ -3045,5 +3092,11 @@ mod focus_tests {
             "A"
         );
         assert_eq!(key_name(iced::keyboard::Key::Unidentified, none), "");
+        // The window-switching chords: the modifiers prefix the tab.
+        assert_eq!(key_name(named(Named::Tab), ctrl_alt), "Control+Alt+Tab");
+        assert_eq!(
+            key_name(named(Named::Tab), ctrl_alt.union(shift)),
+            "Control+Alt+Shift+Tab"
+        );
     }
 }

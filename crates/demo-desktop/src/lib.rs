@@ -5,8 +5,8 @@
 //! border, shadow — and their geometry). It draws the windows itself, with the
 //! contract's geometry tokens, and drives them through the pointer and key
 //! channels: a title-bar drag moves a window, a grip drag resizes it, a press
-//! raises it, the close marker (and Escape) closes it, and a double-clicked
-//! tile opens its entry.
+//! raises it, the close marker (and Escape) closes it, control+alt+tab cycles
+//! it (shift reverses), and a double-clicked tile opens its entry.
 //!
 //! The *content* of an opened window is not this component's: it is a separate
 //! component the host runs in its own sandbox. On a double-click this
@@ -783,29 +783,39 @@ impl Guest for Desktop {
         *DRAG.lock().unwrap() = None;
     }
 
-    // A key: Escape closes the frontmost window (the highest z), tab raises
-    // it, shift+tab lowers it below the rest (a keyboard host's windowing).
+    // A key: Escape closes the frontmost window (the highest z);
+    // control+alt+tab drops it below the rest, and control+alt+shift+tab
+    // raises the backmost (the lowest z) to the front, so the two chords
+    // cycle the windows. Tab and shift+tab are the hosts' ring keys (focus
+    // movement); a host that forwards them anyway (a tab its ring does not
+    // own) finds tab a re-raise of the frontmost (a no-op) and shift+tab a
+    // drop below the rest.
     fn on_key(key: String) {
-        let handle = {
-            let mut windows = WINDOWS.lock().unwrap();
-            let min_z = windows.iter().map(|w| w.z).min().unwrap_or(Z_BASE);
-            let Some(top) = windows.iter_mut().max_by_key(|w| w.z) else {
-                return;
-            };
-            let h = top.handle;
-            match key.as_str() {
-                "Escape" => Some(h),
-                "Tab" => {
-                    top.z = NEXT_Z.fetch_add(1, Ordering::SeqCst);
-                    None
-                }
-                "Shift+Tab" => {
-                    top.z = min_z.saturating_sub(1);
-                    None
-                }
-                _ => None,
+        let mut windows = WINDOWS.lock().unwrap();
+        if windows.is_empty() {
+            return;
+        }
+        let min_z = windows.iter().map(|w| w.z).min().unwrap();
+        let max_z = windows.iter().map(|w| w.z).max().unwrap();
+        let top = windows.iter().rposition(|w| w.z == max_z).unwrap();
+        let handle = match key.as_str() {
+            "Escape" => Some(windows[top].handle),
+            "Tab" => {
+                windows[top].z = NEXT_Z.fetch_add(1, Ordering::SeqCst);
+                None
             }
+            "Shift+Tab" | "Control+Alt+Tab" => {
+                windows[top].z = min_z.saturating_sub(1);
+                None
+            }
+            "Control+Alt+Shift+Tab" => {
+                let bottom = windows.iter().position(|w| w.z == min_z).unwrap();
+                windows[bottom].z = NEXT_Z.fetch_add(1, Ordering::SeqCst);
+                None
+            }
+            _ => None,
         };
+        drop(windows);
         if let Some(handle) = handle {
             close_window(handle);
         }

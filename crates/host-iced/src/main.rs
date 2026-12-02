@@ -10,9 +10,10 @@
 //!
 //! `--entry <name=path>` registers an entry the host can run; `--registry
 //! <manifest.json>` reads the desktop's entries (name, path, and `data`
-//! blob) from a manifest file. `--click <id>`, `--double-click <id>`, and
-//! `--close <handle>` inject events before the frame or the interactive
-//! loop; `--dump <file.png>` renders one frame to a PNG and exits, headless;
+//! blob) from a manifest file. `--click <id>`, `--double-click <id>`,
+//! `--close <handle>`, and `--key <name>` inject events before the frame or
+//! the interactive loop; `--dump <file.png>` renders one frame to a PNG and
+//! exits, headless;
 //! `--now <base> <step>` fakes the host clock (each call advances `step` ms).
 
 use std::collections::BTreeMap;
@@ -27,8 +28,8 @@ use host_iced::{
 };
 use host_shared::EntrySpec;
 
-/// The host's arguments: `--entry`, `--click`, `--double-click`, and
-/// `--close` flags, an optional `--dump <file>`, an optional `--now <base>
+/// The host's arguments: `--entry`, `--click`, `--double-click`, `--close`,
+/// and `--key` flags, an optional `--dump <file>`, an optional `--now <base>
 /// <step>`, and the component path. A bad argument exits with usage.
 struct Args {
     path: String,
@@ -121,6 +122,16 @@ fn parse_args() -> Args {
                     std::process::exit(2);
                 }
             },
+            "--key" => match args.get(i + 1) {
+                Some(v) => {
+                    injected.push(Injected::Key(v.clone()));
+                    i += 1;
+                }
+                None => {
+                    eprintln!("--key takes a key name (e.g. Control+Alt+Tab)");
+                    std::process::exit(2);
+                }
+            },
             "--dump" => match args.get(i + 1) {
                 Some(v) => {
                     dump = Some(v.clone());
@@ -153,7 +164,7 @@ fn parse_args() -> Args {
         Some(p) => p,
         None => {
             eprintln!(
-                "usage: host-iced [--entry <name=path>]... [--registry <manifest.json>] [--click <id>] [--double-click <id>] [--close <handle>] [--dump <file.png>] [--now <base> <step>] <component.wasm>"
+                "usage: host-iced [--entry <name=path>]... [--registry <manifest.json>] [--click <id>] [--double-click <id>] [--close <handle>] [--key <name>] [--dump <file.png>] [--now <base> <step>] <component.wasm>"
             );
             std::process::exit(2);
         }

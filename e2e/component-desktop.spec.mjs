@@ -127,6 +127,28 @@ function defineDesktopTests(url) {
     expect(await z(counter)).toBeGreaterThan(await z(stop));
   });
 
+  // The window-switching chords: control+alt+tab drops the frontmost below
+  // the rest, control+alt+shift+tab raises the backmost to the front, so the
+  // two cycle the windows. A key on the wallpaper (not a window's content)
+  // reaches the component.
+  test('control+alt+tab cycles the windows', async ({ page }) => {
+    const tiles = page.locator('#app .waui-cursor-pointer');
+    await tiles.nth(0).dblclick(); // counter
+    await tiles.nth(3).dblclick(); // stopwatch
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('2 windows');
+    const counter = win(page, 10000);
+    const stop = win(page, 10001);
+    expect(await z(stop)).toBeGreaterThan(await z(counter));
+    // Focus the wallpaper so the chord reaches the component, not a window.
+    await page.locator('body').click({ position: { x: 1200, y: 650 } });
+    // Forward: the frontmost (stopwatch) drops below the counter.
+    await page.keyboard.press('Control+Alt+Tab');
+    expect(await z(counter)).toBeGreaterThan(await z(stop));
+    // Reverse: the backmost (stopwatch) rises back to the front.
+    await page.keyboard.press('Control+Alt+Shift+Tab');
+    expect(await z(stop)).toBeGreaterThan(await z(counter));
+  });
+
   test('close marker and Escape close windows', async ({ page }) => {
     const tiles = page.locator('#app .waui-cursor-pointer');
     await tiles.nth(0).dblclick();

@@ -10,8 +10,8 @@
 ;; their geometry, their stacking order). It draws the windows itself with
 ;; the contract's geometry tokens, and drives them through the pointer and
 ;; key channels: a press raises a window, a title-bar drag moves it, a grip
-;; drag resizes it, the close marker and Escape close it, and a
-;; double-clicked tile opens its entry.
+;; drag resizes it, the close marker and Escape close it, control+alt+tab
+;; cycles it (shift reverses), and a double-clicked tile opens its entry.
 ;;
 ;; The *content* of an opened window is not this component's: it is a
 ;; separate component the host runs in its own sandbox. On a double-click
@@ -174,6 +174,8 @@
   (data (i32.const 65607) "double-click an icon to open")
   (data (i32.const 65635) "GitHub")
   (data (i32.const 65641) "https://github.com/mikestaas/waui")
+   (data (i32.const 65674) "Control+Alt+Tab")
+   (data (i32.const 65689) "Control+Alt+Shift+Tab")
 
   ;; ================================================================ the ABI
 
@@ -1748,6 +1750,34 @@
     (local.get $m)
   )
 
+  ;; The index of the window with the lowest z, or -1.
+  (func $win-bottom (result i32)
+    (local $arr (ref null $wins))
+    (local $i i32)
+    (local $bot i32)
+    (local $m i32)
+    (local $z i32)
+    (local.set $arr (global.get $wins))
+    (if (ref.is_null (local.get $arr))
+      (then (return (i32.const -1))))
+    (local.set $bot (i32.const -1))
+    (local.set $m (i32.const -1))
+    (block $done
+      (loop $lp
+        (br_if $done (i32.ge_u (local.get $i) (global.get $win-len)))
+        (local.set $z (struct.get $win $z (ref.cast (ref $win) (array.get $wins (ref.cast (ref $wins) (local.get $arr)) (local.get $i)))))
+        (if (i32.or
+              (i32.lt_s (local.get $m) (i32.const 0))
+              (i32.lt_s (local.get $z) (local.get $m)))
+          (then
+            (local.set $bot (local.get $i))
+            (local.set $m (local.get $z))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp)
+      ))
+    (local.get $bot)
+  )
+
   ;; The window (its index) and the kind of node with `id`, if it is a
   ;; window node: kind 0 window, 1 title bar, 2 close, 3 content, 4 grip.
   ;; -1 when the id is not a window node.
@@ -2187,7 +2217,9 @@
   ;; names, then freed.
   (func (export "on-key") (param $ptr i32) (param $len i32)
     (local $top i32)
+    (local $bot i32)
     (local $w (ref $win))
+    (local $wbot (ref $win))
     (local $arr (ref $wins))
     (local $what i32)
     (local.set $what (i32.const 0))
@@ -2208,12 +2240,24 @@
             (global.set $next-z (i32.add (global.get $next-z) (i32.const 1)))))
         (if (i32.and
               (i32.eqz (local.get $what))
-              (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65582) (i32.const 9)))
+              (i32.or
+                (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65582) (i32.const 9))
+                (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65674) (i32.const 15))))
           (then
-            ;; Shift+tab: lower it below the rest.
+            ;; Shift+tab / Control+Alt+Tab: drop the frontmost below the rest.
             (local.set $what (i32.const 3))
             (struct.set $win $z (local.get $w)
               (call $ssub (call $win-min-z) (i32.const 1)))))
+        (if (i32.and
+              (i32.eqz (local.get $what))
+              (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65689) (i32.const 21)))
+          (then
+            ;; Control+Alt+Shift+Tab: raise the backmost to the front.
+            (local.set $what (i32.const 4))
+            (local.set $bot (call $win-bottom))
+            (local.set $wbot (ref.cast (ref $win) (array.get $wins (local.get $arr) (local.get $bot))))
+            (struct.set $win $z (local.get $wbot) (global.get $next-z))
+            (global.set $next-z (i32.add (global.get $next-z) (i32.const 1)))))
         ;; The close acts on the frontmost (the window above); it stays
         ;; inside the guard, where the window local is initialized.
         (if (i32.eq (local.get $what) (i32.const 1))

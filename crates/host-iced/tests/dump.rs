@@ -17,14 +17,15 @@
 //! running state runs on a fake clock that advances (`--now <base> <step>`).
 //!
 //! The multi-component scenario (`--registry` manifest, `--double-click`
-//! tiles, `--click` the window's close marker) runs the desktop app, which
-//! draws the whole desktop — the menu bar, the icon grid, and each window's
-//! chrome (title bar, close marker, cascade) — as its own widget tree. The
-//! host seats each opened entry's content in the window's content slot and
-//! routes the pointer and key events to the app. The manifest's nine
-//! entries span all three producers, so the scenario builds all three
-//! suites. The windows' content is deterministic (the counter at 0; the
-//! stopwatch paused at 0 ms), so no fake clock is needed.
+//! tiles, `--key` a window-switching chord, `--click` the window's close
+//! marker) runs the desktop app, which draws the whole desktop — the menu
+//! bar, the icon grid, and each window's chrome (title bar, close marker,
+//! cascade) — as its own widget tree. The host seats each opened entry's
+//! content in the window's content slot and routes the pointer and key
+//! events to the app. The manifest's nine entries span all three producers,
+//! so the scenario builds all three suites. The windows' content is
+//! deterministic (the counter at 0; the stopwatch paused at 0 ms), so no
+//! fake clock is needed.
 //!
 //! The goldens in `tests/goldens/` are the visual regression layer: the
 //! whole frame, byte-exact, shared by the three producers (the shared
@@ -136,6 +137,23 @@ fn count_near(buf: &[u8], width: u32, height: u32, color: [u8; 3], tol: u32) -> 
     for y in 0..height {
         for x in 0..width {
             if near(px(buf, width, x, y), color, tol) {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// The number of light pixels in a box (the rgb channel sum above `sum`):
+/// the title text's ink, against the dark chrome. The theme's text is far
+/// above the sum; every chrome color (the panel, the bar, the line, the dim)
+/// is far below it.
+fn count_light(buf: &[u8], width: u32, x: u32, y: u32, w: u32, h: u32, sum: u32) -> u32 {
+    let mut n = 0u32;
+    for j in 0..h {
+        for i in 0..w {
+            let p = px(buf, width, x + i, y + j);
+            if p[3] > 0 && (p[0] as u32 + p[1] as u32 + p[2] as u32) > sum {
                 n += 1;
             }
         }
@@ -502,8 +520,34 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         titlebar_two > titlebar,
         "the second panel's title bar should add pixels: {titlebar} -> {titlebar_two}"
     );
+    // The second window's title text (light ink), inside the overlap with
+    // the first: drawn while its window is on top.
+    let title_ink = count_light(&buf, w, 80, 82, 152, 26, 400);
+    assert!(
+        title_ink > 0,
+        "the top window's title text should be visible: {title_ink} light px"
+    );
     assert_png_golden(&bytes, "desktop-2.png");
     save_producer_golden(&bytes, producer, "desktop-2.png");
+
+    // The window-switching chord: the frontmost (the stopwatch, last opened)
+    // drops below the counter, whose body covers the stopwatch's title bar
+    // where they overlap. The title text's light ink is the z-order probe.
+    let mut args = registry_args();
+    args.push("--double-click".to_string());
+    args.push("100".to_string());
+    args.push("--double-click".to_string());
+    args.push("103".to_string());
+    args.push("--key".to_string());
+    args.push("Control+Alt+Tab".to_string());
+    let (w, h, buf, bytes) = run_dump(path, &args, None);
+    let title_ink = count_light(&buf, w, 80, 82, 152, 26, 400);
+    assert_eq!(
+        title_ink, 0,
+        "the stopwatch's title bar should be covered by the counter: {title_ink} light px"
+    );
+    assert_png_golden(&bytes, "desktop-switched.png");
+    save_producer_golden(&bytes, producer, "desktop-switched.png");
 
     // Close the first window (the counter, under the stopwatch): click its
     // close marker (the app's own, id = handle + the close offset). The

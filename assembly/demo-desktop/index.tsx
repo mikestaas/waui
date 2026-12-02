@@ -8,7 +8,8 @@
 // the windows itself, with the contract's geometry tokens, and drives them
 // through the pointer and key channels: a title-bar drag moves a window, a grip
 // drag resizes it, a press raises it, the close marker (and Escape) closes it,
-// and a double-clicked tile opens its entry.
+// control+alt+tab cycles it (shift reverses), and a double-clicked tile opens
+// its entry.
 //
 // The *content* of an opened window is not this component's: it is a separate
 // component the host runs in its own sandbox. On a double-click this component
@@ -711,24 +712,33 @@ export function onpointerup(_x: i32, _y: i32): void {
   drag = null;
 }
 
-/// A key: Escape closes the frontmost window (the highest z), tab raises it,
-/// shift+tab lowers it below the rest (a keyboard host's windowing). The key
-/// name is a string in the module's memory (the host allocates it), so the
-/// buffer is freed (../abi/arena).
+/// A key: Escape closes the frontmost window (the highest z);
+/// control+alt+tab drops it below the rest, and control+alt+shift+tab raises
+/// the backmost (the lowest z) to the front, so the two chords cycle the
+/// windows. Tab and shift+tab are the hosts' ring keys (focus movement); a
+/// host that forwards them anyway (a tab its ring does not own) finds tab a
+/// re-raise of the frontmost (a no-op) and shift+tab a drop below the rest.
+/// The key name is a string in the module's memory (the host allocates it),
+/// so the buffer is freed (../abi/arena).
 export function onkey(ptr: i32, len: i32): void {
   const key = readUtf8(ptr, len);
   cabi_realloc(ptr, len, 1, 0);
   if (windows.length == 0) return;
-  // The frontmost window (the highest z) and the lowest z.
+  // The frontmost window (the highest z), the backmost (the lowest z), and
+  // the lowest z.
   let topIdx = 0;
   let topZ = windows[0].z;
+  let bottomIdx = 0;
   let minZ = windows[0].z;
   for (let i = 1; i < windows.length; i++) {
     if (windows[i].z > topZ) {
       topZ = windows[i].z;
       topIdx = i;
     }
-    if (windows[i].z < minZ) minZ = windows[i].z;
+    if (windows[i].z < minZ) {
+      minZ = windows[i].z;
+      bottomIdx = i;
+    }
   }
   const h = windows[topIdx].handle;
   if (key == 'Escape') {
@@ -736,8 +746,11 @@ export function onkey(ptr: i32, len: i32): void {
   } else if (key == 'Tab') {
     windows[topIdx].z = nextZ;
     nextZ += 1;
-  } else if (key == 'Shift+Tab') {
+  } else if (key == 'Shift+Tab' || key == 'Control+Alt+Tab') {
     windows[topIdx].z = minZ > 0 ? minZ - 1 : 0;
+  } else if (key == 'Control+Alt+Shift+Tab') {
+    windows[bottomIdx].z = nextZ;
+    nextZ += 1;
   }
 }
 

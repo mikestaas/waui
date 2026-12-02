@@ -9,17 +9,18 @@
 //! library docs).
 //!
 //! Controls: tab, shift+tab, up/down (or j/k) move the app's focus ring (one
-//! ring spans the app and every open window), enter/space activates the
-//! focused widget (enter on a tile opens its entry, enter on a link opens its
-//! URL), printable keys type into the focused text input, and esc with no
-//! windows, or q, quits. Esc and a tab with no stops are forwarded to the
-//! app, the window manager (it closes on esc, and raises its frontmost on a
-//! tab), as on the iced host.
+//! ring spans the app and every open window) — but a tab held with control
+//! does not move the ring. Enter/space activates the focused widget (enter on
+//! a tile opens its entry, enter on a link opens its URL), printable keys type
+//! into the focused text input, and esc with no windows, or q, quits. Esc, a
+//! tab with no stops, and the control+alt+tab window-switching chords are
+//! forwarded to the app, the window manager, as on the iced host.
 //! `--dump` renders one frame with ANSI color and prints it, for headless
 //! verification of the tree-to-UI mapping; `--width <n>` sizes the `--dump`
 //! buffer to n columns (the hint bar wraps, as on a narrow terminal);
-//! `--click <id>`, `--double-click <id>`, and `--close <handle>` inject
-//! events before the frame or the interactive loop; `--now <base> <step>`
+//! `--click <id>`, `--double-click <id>`, `--close <handle>`, and
+//! `--key <name>` inject events before the frame or the interactive loop;
+//! `--now <base> <step>`
 //! fakes the host clock (each call advances `step` ms), so a `--dump` frame
 //! that reads the clock is deterministic.
 
@@ -60,34 +61,67 @@ impl Drop for TerminalGuard {
     }
 }
 
-/// A key as the world's `on-key` takes it (the host's key name). An empty
+/// A key as the world's `on-key` takes it (the host's key name). Modifiers
+/// are prefixed in the order Control, Alt, Shift, joined with `+`
+/// (`"Shift+Tab"`, `"Control+Alt+Tab"`); a character key's shift is its upper
+/// case, not a prefix, and `BackTab` names its shift in the base. An empty
 /// string for a key the host has no name for, which is not forwarded.
-fn key_name(code: KeyCode, shift: bool) -> String {
-    match code {
-        KeyCode::Esc => "Escape".to_string(),
-        KeyCode::Enter => "Enter".to_string(),
-        KeyCode::Backspace => "Backspace".to_string(),
-        KeyCode::Tab => "Tab".to_string(),
-        KeyCode::BackTab => "Shift+Tab".to_string(),
-        KeyCode::Up => "ArrowUp".to_string(),
-        KeyCode::Down => "ArrowDown".to_string(),
-        KeyCode::Left => "ArrowLeft".to_string(),
-        KeyCode::Right => "ArrowRight".to_string(),
-        KeyCode::Delete => "Delete".to_string(),
-        KeyCode::Insert => "Insert".to_string(),
-        KeyCode::Home => "Home".to_string(),
-        KeyCode::End => "End".to_string(),
-        KeyCode::PageUp => "PageUp".to_string(),
-        KeyCode::PageDown => "PageDown".to_string(),
+fn key_name(code: KeyCode, ctrl: bool, alt: bool, shift: bool) -> String {
+    // `shift_in_name`: the key's name already carries its shift (`BackTab` is
+    // `Shift+Tab`; a character key's shift is its upper case), so the shift
+    // key is not prefixed again.
+    let (base, shift_in_name) = match code {
+        KeyCode::Esc => ("Escape", false),
+        KeyCode::Enter => ("Enter", false),
+        KeyCode::Backspace => ("Backspace", false),
+        KeyCode::Tab => ("Tab", false),
+        KeyCode::BackTab => ("Shift+Tab", true),
+        KeyCode::Up => ("ArrowUp", false),
+        KeyCode::Down => ("ArrowDown", false),
+        KeyCode::Left => ("ArrowLeft", false),
+        KeyCode::Right => ("ArrowRight", false),
+        KeyCode::Delete => ("Delete", false),
+        KeyCode::Insert => ("Insert", false),
+        KeyCode::Home => ("Home", false),
+        KeyCode::End => ("End", false),
+        KeyCode::PageUp => ("PageUp", false),
+        KeyCode::PageDown => ("PageDown", false),
         KeyCode::Char(c) => {
             let c = if shift && c.is_ascii() {
                 c.to_ascii_uppercase()
             } else {
                 c
             };
-            c.to_string()
+            return combine(c.to_string(), ctrl, alt, false);
         }
-        _ => String::new(),
+        _ => return String::new(),
+    };
+    combine(base.to_string(), ctrl, alt, shift && !shift_in_name)
+}
+
+/// The key name with its modifiers prefixed in the order Control, Alt, Shift
+/// (the world's `on-key` convention), joined with `+`.
+fn combine(base: String, ctrl: bool, alt: bool, shift: bool) -> String {
+    let mut prefix = String::new();
+    if ctrl {
+        prefix.push_str("Control");
+    }
+    if alt {
+        if !prefix.is_empty() {
+            prefix.push('+');
+        }
+        prefix.push_str("Alt");
+    }
+    if shift {
+        if !prefix.is_empty() {
+            prefix.push('+');
+        }
+        prefix.push_str("Shift");
+    }
+    if prefix.is_empty() {
+        base
+    } else {
+        format!("{prefix}+{base}")
     }
 }
 
@@ -101,6 +135,7 @@ fn main() {
         Click(u32),
         DoubleClick(u32),
         Close(u32),
+        Key(String),
     }
     let mut injected: Vec<Injected> = Vec::new();
     let mut entries: Vec<EntrySpec> = Vec::new();
@@ -154,6 +189,15 @@ fn main() {
                     i += 1;
                 } else {
                     eprintln!("--close takes a numeric window handle");
+                    std::process::exit(2);
+                }
+            }
+            "--key" => {
+                if let Some(v) = args.get(i + 1) {
+                    injected.push(Injected::Key(v.clone()));
+                    i += 1;
+                } else {
+                    eprintln!("--key takes a key name (e.g. Control+Alt+Tab)");
                     std::process::exit(2);
                 }
             }
@@ -290,6 +334,11 @@ fn main() {
                 app.call_on_window_close(&mut store, *handle)
                     .expect("on-window-close() failed");
             }
+            Injected::Key(name) => {
+                // Routes to the app, as the interactive forward does (the
+                // window manager is the main component).
+                app.call_on_key(&mut store, name).expect("on-key() failed");
+            }
         }
     }
     // The events may have changed the component's state (a double-click
@@ -363,6 +412,11 @@ fn main() {
                 match event::read().expect("failed to read event") {
                     Event::Key(key) if key.kind == KeyEventKind::Press => {
                         let shift = key.modifiers.intersects(KeyModifiers::SHIFT);
+                        let ctrl = key.modifiers.intersects(KeyModifiers::CONTROL);
+                        let alt = key.modifiers.intersects(KeyModifiers::ALT);
+                        // Whether the ring moved for this key: it decides the
+                        // forward below (a moved ring consumes the tab).
+                        let mut ring_moved = false;
                         // The app's ring target (the ring is unified),
                         // from the last re-seat: it decides what the key
                         // does (a 'q' typed into the input types; only
@@ -385,11 +439,17 @@ fn main() {
                             // key falls through to the forward below. The
                             // ring is unified (the app's), so it spans the
                             // app and every open window; `active` follows
-                            // the focused target's owner.
+                            // the focused target's owner. A tab held with
+                            // control is the window-switching chord, which
+                            // the app owns, so it does not move the ring.
                             KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => {
-                                if !app_surf.targets.is_empty() {
+                                if !app_surf.targets.is_empty()
+                                    && (!ctrl
+                                        || matches!(key.code, KeyCode::Up | KeyCode::Char('k')))
+                                {
                                     app_surf.focus_idx = app_surf.focus_idx.wrapping_sub(1);
                                     derive_active(&store, &app_surf, &mut active);
+                                    ring_moved = true;
                                 }
                             }
                             KeyCode::Down
@@ -397,9 +457,19 @@ fn main() {
                             | KeyCode::Right
                             | KeyCode::Char('j')
                             | KeyCode::Tab => {
-                                if !app_surf.targets.is_empty() {
+                                if !app_surf.targets.is_empty()
+                                    && (!ctrl
+                                        || matches!(
+                                            key.code,
+                                            KeyCode::Down
+                                                | KeyCode::Left
+                                                | KeyCode::Right
+                                                | KeyCode::Char('j')
+                                        ))
+                                {
                                     app_surf.focus_idx = app_surf.focus_idx.wrapping_add(1);
                                     derive_active(&store, &app_surf, &mut active);
+                                    ring_moved = true;
                                 }
                             }
                             // Enter/space activates the focused widget: a
@@ -452,17 +522,18 @@ fn main() {
                         // a text input is focused (its keys go to `on-text`,
                         // per the WIT), a link consumed it (enter/space open
                         // the URL, the host's action), a tab moved the ring,
-                        // or the host is quitting. It always routes to the
-                        // main component: when it is a window manager (esc
-                        // closes the frontmost; a tab with no stops raises
-                        // it); on a standalone demo it is the demo itself. A
-                        // component that manages no key-driven UI ignores it.
+                        // or the host is quitting. A tab held with control
+                        // does not move the ring, so the window-switching
+                        // chord reaches the app. It always routes to the main
+                        // component: when it is a window manager (esc closes
+                        // the frontmost; a tab with no stops raises it); on a
+                        // standalone demo it is the demo itself. A component
+                        // that manages no key-driven UI ignores it.
                         let consumed = t_is_input
                             || (t_is_link
                                 && matches!(key.code, KeyCode::Enter | KeyCode::Char(' ')))
-                            || matches!(key.code, KeyCode::Tab | KeyCode::BackTab)
-                                && !app_surf.targets.is_empty();
-                        let name = key_name(key.code, shift);
+                            || matches!(key.code, KeyCode::Tab | KeyCode::BackTab) && ring_moved;
+                        let name = key_name(key.code, ctrl, alt, shift);
                         if !name.is_empty() && !consumed && !quit {
                             let (a, s) = active_app(&mut store, &app, 0);
                             a.call_on_key(s, &name).expect("on-key() failed");
@@ -622,4 +693,27 @@ fn main() {
     }
 
     let _ = terminal.show_cursor().expect("failed to show cursor");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_names_match_the_iced_host() {
+        assert_eq!(key_name(KeyCode::Esc, false, false, false), "Escape");
+        assert_eq!(key_name(KeyCode::Enter, false, false, false), "Enter");
+        assert_eq!(key_name(KeyCode::Tab, false, false, false), "Tab");
+        // crossterm reports shift+tab as `BackTab`; the shift is in the name.
+        assert_eq!(key_name(KeyCode::BackTab, false, false, true), "Shift+Tab");
+        assert_eq!(key_name(KeyCode::Char('a'), false, false, false), "a");
+        assert_eq!(key_name(KeyCode::Char('a'), false, false, true), "A");
+        assert_eq!(key_name(KeyCode::F(13), false, false, false), "");
+        // The window-switching chords: the modifiers prefix the tab.
+        assert_eq!(key_name(KeyCode::Tab, true, true, false), "Control+Alt+Tab");
+        assert_eq!(
+            key_name(KeyCode::BackTab, true, true, true),
+            "Control+Alt+Shift+Tab"
+        );
+    }
 }

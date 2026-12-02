@@ -394,6 +394,41 @@ test('tui host: desktop (rust) tab and shift+tab move the ring', async ({ page }
   await expect.poll(() => terminalText(page)).toContain('0 windows');
 });
 
+// The window-switching chords: control+alt+tab drops the frontmost below the
+// rest, control+alt+shift+tab raises the backmost to the front, so the two
+// cycle the windows. The two windows cascade on top of each other, and each
+// window clears its interior as it draws, so the front window's content covers
+// the back window's. The counter and the stopwatch have different content, so
+// the stopwatch's "start" button is the z-order probe: it is visible while the
+// stopwatch is front and covered while the counter is.
+test('tui host: desktop (rust) the control+alt+tab chords cycle the windows', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
+    timeout: 30_000,
+  });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  // Open the counter (tile 1), then the stopwatch (tile 4): the last opened
+  // sits on top. The ring is on the opened window's content, and the tiles
+  // follow it, so seven back-presses walk to the stopwatch tile.
+  await press(page, 'ArrowDown'); // the menu bar's link -> tile 1
+  await press(page, 'Enter'); // open the counter
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  for (let i = 0; i < 7; i++) await press(page, 'Shift+Tab'); // back to the stopwatch tile
+  await press(page, 'Enter'); // open the stopwatch
+  await expect.poll(() => terminalText(page)).toContain('2 windows');
+  // The rendered buffer: the front window's content, the back window's covered.
+  const hasStart = () => terminalText(page).then((t) => t.includes('start'));
+  // The stopwatch is frontmost (last opened): its "start" button is visible.
+  await expect.poll(hasStart).toBe(true);
+  // Forward: the frontmost (stopwatch) drops below the counter, whose interior
+  // covers the stopwatch's "start" button.
+  await press(page, 'Control+Alt+Tab');
+  await expect.poll(async () => !(await hasStart())).toBe(true);
+  // Reverse: the backmost (stopwatch) rises back to the front.
+  await press(page, 'Control+Alt+Shift+Tab');
+  await expect.poll(hasStart).toBe(true);
+});
+
 test('iced host: desktop (rust) opens a window', async ({ page }) => {
   await page.goto('/iced/index.html?demo=desktop&producer=rust');
   const canvas = page.locator('canvas');
@@ -560,6 +595,96 @@ test('iced host: desktop (rust) enter on the close marker closes the window', as
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect.poll(countContent).toBe(0);
+});
+
+// The window-switching chords, on the iced host: control+alt+tab drops the
+// frontmost below the rest, control+alt+shift+tab raises the backmost to the
+// front. The two windows cascade on top of each other, and the front window's
+// body (opaque) covers the back window's title bar where they overlap. The
+// second window's title text (light ink on the dark bar) is the probe: drawn
+// while its window is on top, gone when the other covers it.
+test('iced host: desktop (rust) the control+alt+tab chords cycle the windows', async ({ page }) => {
+  await page.goto('/iced/index.html?demo=desktop&producer=rust');
+  const canvas = page.locator('canvas');
+  await canvas.waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  // A key lands only on the focused canvas: click the wallpaper (the cascade
+  // slot, background before any open).
+  const box = await canvas.boundingBox();
+  await page.mouse.click(box.x + 40, box.y + 240);
+  // Open the counter (tile 1), then the stopwatch (tile 4): the last opened
+  // sits on top. The ring is on the opened window's first content stop, so
+  // reaching the stopwatch tile walks back through the window's close marker
+  // and the tiles.
+  await page.keyboard.press('Tab'); // the menu bar's link
+  await page.keyboard.press('Tab'); // tile 1
+  await page.keyboard.press('Enter'); // open the counter
+  const countContent = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      const s = c.width / window.innerWidth;
+      const tmp = document.createElement('canvas');
+      tmp.width = c.width;
+      tmp.height = c.height;
+      const ctx = tmp.getContext('2d');
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(
+        Math.floor(30 * s),
+        Math.floor(200 * s),
+        Math.floor(40 * s),
+        Math.floor(120 * s),
+      ).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        if (
+          Math.abs(d[i] - 26) > 15 ||
+          Math.abs(d[i + 1] - 27) > 15 ||
+          Math.abs(d[i + 2] - 38) > 15
+        ) {
+          n++;
+        }
+      }
+      return n;
+    });
+  await expect.poll(countContent).toBeGreaterThan(0);
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Shift+Tab'); // back to the stopwatch tile
+  await page.keyboard.press('Enter'); // open the stopwatch
+  // The stopwatch's title text (app 80..232 x 82..108, inside the overlap
+  // with the counter window). The light-ink count is the z-order: the title
+  // is drawn while its window is on top, covered by the counter's body when
+  // it is behind. The poll doubles as the open check.
+  const titleInk = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      const sx = c.width / window.innerWidth;
+      const sy = c.height / window.innerHeight;
+      const tmp = document.createElement('canvas');
+      tmp.width = c.width;
+      tmp.height = c.height;
+      const ctx = tmp.getContext('2d');
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(
+        Math.floor(80 * sx),
+        Math.floor(82 * sy),
+        Math.ceil(152 * sx),
+        Math.ceil(26 * sy),
+      ).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        if (d[i] + d[i + 1] + d[i + 2] > 400) n++;
+      }
+      return n;
+    });
+  await expect.poll(titleInk).toBeGreaterThan(0);
+  // Forward: the frontmost (stopwatch) drops below the counter, whose body
+  // covers the stopwatch's title bar where they overlap.
+  await page.keyboard.press('Control+Alt+Tab');
+  await expect.poll(titleInk).toBe(0);
+  // Reverse: the backmost (stopwatch) rises back to the front.
+  await page.keyboard.press('Control+Alt+Shift+Tab');
+  await expect.poll(titleInk).toBeGreaterThan(0);
 });
 
 test('iced host: desktop (rust) drop shadow stays stable while mousing inside a window', async ({

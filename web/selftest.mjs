@@ -345,4 +345,41 @@ function mutation(m) {
   console.log('desktop: ok (menu bar + link node + empty grid)');
 }
 
+// A non-empty registry: the grid has tiles, and a double-clicked tile opens a
+// window. The window-switching chords cycle the z-order — the desktop's
+// windowing, driven by the key channel.
+{
+  let nextHandle = 10000;
+  const app = await createApp(readFileSync(rel(desktopPath)), {
+    registry: [
+      { name: 'counter', data: '{}' },
+      { name: 'stopwatch', data: '{}' },
+    ],
+    onOpenWindow: () => nextHandle++,
+  });
+  const zOf = (id) => app.view().find((n) => n.id === id)?.z ?? -1;
+  const counter = 110000; // handle 10000 + the window node's offset
+  const stop = 110001; // handle 10001 + the window node's offset
+
+  // The bootstrap `view()` fetches the registry, so the tiles can open.
+  app.view();
+  // Two windows: the counter (tile 100) and the stopwatch (tile 101). The
+  // last opened sits on top (a higher z).
+  app.doubleClick(100);
+  app.doubleClick(101);
+  assert.ok(zOf(stop) > zOf(counter), 'the last-opened window is frontmost');
+
+  // Control+alt+tab: the frontmost drops below the rest, so the other comes
+  // forward.
+  app.key('Control+Alt+Tab');
+  assert.ok(zOf(counter) > zOf(stop), 'forward: the other window is frontmost');
+
+  // Control+alt+shift+tab: the backmost rises to the front, undoing the
+  // forward switch.
+  app.key('Control+Alt+Shift+Tab');
+  assert.ok(zOf(stop) > zOf(counter), 'reverse: the first frontmost is back');
+
+  console.log('desktop: ok (windowing + the control+alt+tab switch chords)');
+}
+
 console.log('web selftest: all checks passed');

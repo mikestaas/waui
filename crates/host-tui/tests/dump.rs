@@ -8,12 +8,12 @@
 //! hand-rolled ABI), and its hand-rolled WAT one. The assertions are shared.
 //!
 //! The desktop scenario (`--registry` manifest, `--double-click` tiles,
-//! `--click` a window's close marker) runs the desktop app, which draws the
-//! whole desktop — the menu bar, the icon grid, and each window's chrome and
-//! placement — as its own tree. The host seats each opened entry's content in
-//! the window's content slot and routes the events to the app. The
-//! manifest's nine entries span all three producers, so the scenario builds
-//! all three suites.
+//! `--key` a window-switching chord, `--click` a window's close marker) runs
+//! the desktop app, which draws the whole desktop — the menu bar, the icon
+//! grid, and each window's chrome and placement — as its own tree. The host
+//! seats each opened entry's content in the window's content slot and routes
+//! the events to the app. The manifest's nine entries span all three
+//! producers, so the scenario builds all three suites.
 //!
 //! The goldens in `tests/goldens/` are the visual regression layer: the
 //! whole frame, byte-exact, shared by the three producers (they must render
@@ -640,6 +640,40 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     );
     assert_frame_golden(&frame, "desktop-2.txt");
     save_producer_golden(&frame, producer, "desktop-2.txt");
+
+    // The window-switching chord: the frontmost (the stopwatch, last opened)
+    // drops below the rest, so the counter's readout comes back into view and
+    // the stopwatch's content is covered by the counter's cleared interior.
+    let mut args = registry_args();
+    args.push("--double-click".to_string());
+    args.push("100".to_string());
+    args.push("--double-click".to_string());
+    args.push("103".to_string());
+    args.push("--key".to_string());
+    args.push("Control+Alt+Tab".to_string());
+    let frame = run_dump(path, &args, None, width);
+    let ls = lines(&frame);
+    assert!(
+        ls.iter().any(|l| l.plain.contains("2 windows")),
+        "the menu bar should count two windows: {:?}",
+        ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
+    );
+    // The counter's readout (a "0" with no "ms") is visible again; the
+    // stopwatch's readout ("0 ms") is covered by the counter's cleared
+    // interior.
+    assert!(
+        ls.iter()
+            .any(|l| l.plain.contains('0') && !l.plain.contains("ms")),
+        "the counter's readout should be visible after the forward switch: {:?}",
+        ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
+    );
+    assert!(
+        !ls.iter().any(|l| l.plain.contains("0 ms")),
+        "the stopwatch's readout should be covered by the counter: {:?}",
+        ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
+    );
+    assert_frame_golden(&frame, "desktop-switched.txt");
+    save_producer_golden(&frame, producer, "desktop-switched.txt");
 
     // Close the first window (the counter, under the stopwatch): click its
     // close marker (the app's own, id = handle + the close offset). The
