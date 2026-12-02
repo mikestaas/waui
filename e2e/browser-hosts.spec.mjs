@@ -263,6 +263,45 @@ test('tui host: desktop (rust) opens a window', async ({ page }) => {
   await expect.poll(() => terminalText(page)).toContain('1 window');
 });
 
+// The window's content is a separate component in its own store: a click on
+// its button drives that component, and its diff must refresh the window
+// (not the desktop's).
+test('tui host: desktop (rust) enter on a window button updates the window', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
+    timeout: 30_000,
+  });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await press(page, 'ArrowDown'); // the link -> the first tile (counter)
+  await press(page, 'Enter'); // open
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  // The ring is on the window's first stop (the counter's "+"); Enter clicks it.
+  await press(page, 'Enter');
+  // The readout sits on its own row inside the window's border.
+  await expect.poll(async () => hasLine(await terminalText(page), /│\s+1\s+│/)).toBe(true);
+});
+
+// The same for a text input: the keystrokes drive the window's component, and
+// the field must show them.
+test('tui host: desktop (rust) typing in a window input shows the text', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
+    timeout: 30_000,
+  });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  // The todo is the 7th tile; the ring starts on the menu bar's link.
+  for (let i = 0; i < 7; i++) await press(page, 'ArrowDown');
+  await press(page, 'Enter'); // open
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  // The ring is on the window's first stop (a checkbox); the input is the
+  // 7th stop (the six rows' checkbox/delete pairs precede it).
+  for (let i = 0; i < 6; i++) await press(page, 'ArrowDown');
+  await page.locator('.xterm-helper-textarea').click();
+  await page.keyboard.type('abc');
+  // The input field is a bordered box; its content is left-aligned in it.
+  await expect.poll(async () => hasLine(await terminalText(page), /│abc\s*│/)).toBe(true);
+});
+
 test('tui host: desktop (rust) enter on the close marker closes the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {

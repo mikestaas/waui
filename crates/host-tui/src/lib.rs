@@ -116,8 +116,8 @@ pub struct Window {
     pub retained: Retained,
     pub tree: Tree,
     pub wake: Arc<Mutex<Wake>>,
-    /// Whether the window's component was driven (a tick) since the last
-    /// `changes` call.
+    /// Whether the window's component was driven (a click, a text edit, or a
+    /// tick) since the last `changes` call.
     pub pending: bool,
     pub surface: Surface,
 }
@@ -1642,12 +1642,23 @@ pub fn active_target(
         .unwrap_or((0, false, false, false, 0))
 }
 
-/// Report the focused input's whole buffer to the component (`on-text`)
-/// and mark the diff pending: the component re-derives the field's content
-/// from what it stored, and the next `changes` carries it back.
-pub fn report_input(app: &App, store: &mut Store<Host>, id: u32, buf: &str, pending: &mut bool) {
+/// Mark the active surface's component as driven since the last `changes`
+/// call: the app's flag, or the owning window's. A stale window index (the
+/// window closed since the last re-seat) resolves to the app.
+pub fn mark_active_pending(store: &mut Store<Host>, active: usize, app_pending: &mut bool) {
+    if active == 0 {
+        *app_pending = true;
+    } else if let Some(win) = store.data_mut().windows.get_mut(active - 1) {
+        win.pending = true;
+    }
+}
+
+/// Report the focused input's whole buffer to the component (`on-text`):
+/// the component re-derives the field's content from what it stored, and the
+/// next `changes` carries it back. The caller marks the active surface
+/// pending ([`mark_active_pending`]).
+pub fn report_input(app: &App, store: &mut Store<Host>, id: u32, buf: &str) {
     app.call_on_text(store, id, buf).expect("on-text() failed");
-    *pending = true;
 }
 
 // --------------------------------------------------------------------------

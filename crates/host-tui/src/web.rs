@@ -30,8 +30,8 @@ use wasmtime::{Engine, Store};
 
 use crate::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, input_content, link_href, now_ms, open_url, report_input, reseat,
-    reseat_active, Host, ImageMode, Surface, Wake,
+    focus_newest_window, input_content, link_href, mark_active_pending, now_ms, open_url,
+    report_input, reseat, reseat_active, Host, ImageMode, Surface, Wake,
 };
 
 // --------------------------------------------------------------------------
@@ -484,7 +484,8 @@ impl WebHost {
                 if t_is_input {
                     self.input_buf.pop();
                     let (a, s) = active_app(&mut self.store, &self.app, self.active);
-                    report_input(a, s, t_id, &self.input_buf, &mut self.pending);
+                    report_input(a, s, t_id, &self.input_buf);
+                    mark_active_pending(&mut self.store, self.active, &mut self.pending);
                 }
             }
             // A printable key: typed into the focused input, or 'q' quits.
@@ -494,7 +495,8 @@ impl WebHost {
                         self.input_buf.push(c);
                     }
                     let (a, s) = active_app(&mut self.store, &self.app, self.active);
-                    report_input(a, s, t_id, &self.input_buf, &mut self.pending);
+                    report_input(a, s, t_id, &self.input_buf);
+                    mark_active_pending(&mut self.store, self.active, &mut self.pending);
                 } else if key == "q" {
                     // Quit: clear the terminal and stop redrawing (a page
                     // cannot exit).
@@ -635,7 +637,7 @@ impl WebHost {
                     if !t_is_input && !t_is_link {
                         let (a, s) = active_app(&mut self.store, &self.app, self.active);
                         a.call_on_click(s, t_id).expect("on-click() failed");
-                        self.pending = true;
+                        mark_active_pending(&mut self.store, self.active, &mut self.pending);
                     }
                 }
                 if self.double_click_pending {

@@ -37,8 +37,8 @@ use host_shared::{build_tree, App, Retained};
 use host_shared::EntrySpec;
 use host_tui::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, input_content, link_href, now_ms, open_url, report_input, reseat_active,
-    Host, ImageMode, Surface,
+    focus_newest_window, input_content, link_href, mark_active_pending, now_ms, open_url,
+    report_input, reseat_active, Host, ImageMode, Surface,
 };
 use ratatui_image::picker::Picker;
 
@@ -344,8 +344,8 @@ fn main() {
     // A tile just opened a window: focus its first focusable (so it is the
     // active surface) on the next re-seat, once its content is in the ring.
     let mut focus_newest_pending = false;
-    // Whether the app's component was driven (a click, a double-click,
-    // or a tick) since the last `changes` call.
+    // Whether the app's component was driven (a click, a double-click, a
+    // forwarded key, or a tick) since the last `changes` call.
     let mut pending = false;
     // The active surface's activation, fired after the targets re-seat.
     let mut click_pending = false;
@@ -429,14 +429,16 @@ fn main() {
                                 if t_is_input {
                                     input_buf.pop();
                                     let (a, s) = active_app(&mut store, &app, active);
-                                    report_input(a, s, t_id, &input_buf, &mut pending);
+                                    report_input(a, s, t_id, &input_buf);
+                                    mark_active_pending(&mut store, active, &mut pending);
                                 }
                             }
                             KeyCode::Char(c) => {
                                 if t_is_input {
                                     input_buf.push(c);
                                     let (a, s) = active_app(&mut store, &app, active);
-                                    report_input(a, s, t_id, &input_buf, &mut pending);
+                                    report_input(a, s, t_id, &input_buf);
+                                    mark_active_pending(&mut store, active, &mut pending);
                                 } else if c == 'q' {
                                     quit = true;
                                 }
@@ -582,7 +584,7 @@ fn main() {
                     if !t_is_input && !t_is_link {
                         let (a, s) = active_app(&mut store, &app, active);
                         a.call_on_click(s, t_id).expect("on-click() failed");
-                        pending = true;
+                        mark_active_pending(&mut store, active, &mut pending);
                     }
                 }
                 if double_click_pending {
