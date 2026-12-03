@@ -127,6 +127,32 @@ fn row(t: &Todo) -> Tree {
     }
 }
 
+/// The add action (the add button and the input's enter): the input's text
+/// if the user typed any, else the next preset; inserted newest first.
+fn add_entry() {
+    let mut active = ACTIVE.lock().unwrap();
+    let mut done = DONE.lock().unwrap();
+    seed(&mut active, &mut done);
+    let idx = NEXT.fetch_add(1, Ordering::Relaxed);
+    let label = {
+        let mut input = INPUT.lock().unwrap();
+        if input.is_empty() {
+            let p = PRESET.fetch_add(1, Ordering::Relaxed);
+            PRESETS[p % PRESETS.len()].to_string()
+        } else {
+            std::mem::take(&mut *input)
+        }
+    };
+    active.insert(
+        0,
+        Todo {
+            idx,
+            label,
+            done: false,
+        },
+    );
+}
+
 /// The footer: the count, the input, the add button, and the clear button.
 fn footer(left: usize, input: &str) -> Tree {
     ui! {
@@ -185,32 +211,16 @@ impl Guest for TodoList {
     }
 
     fn on_click(id: u32) {
+        // The add button: the shared add action (also the input's enter). It
+        // takes the locks itself, so it runs before they are held here.
+        if id == 9 {
+            add_entry();
+            return;
+        }
         let mut active = ACTIVE.lock().unwrap();
         let mut done = DONE.lock().unwrap();
         seed(&mut active, &mut done);
         match id {
-            // The add button: the input's text if the user typed any, else
-            // the next preset; newest first.
-            9 => {
-                let idx = NEXT.fetch_add(1, Ordering::Relaxed);
-                let label = {
-                    let mut input = INPUT.lock().unwrap();
-                    if input.is_empty() {
-                        let p = PRESET.fetch_add(1, Ordering::Relaxed);
-                        PRESETS[p % PRESETS.len()].to_string()
-                    } else {
-                        std::mem::take(&mut *input)
-                    }
-                };
-                active.insert(
-                    0,
-                    Todo {
-                        idx,
-                        label,
-                        done: false,
-                    },
-                );
-            }
             // The clear button: the done column empties.
             10 => done.clear(),
             // A row's checkbox (101+4i) or delete (103+4i).
@@ -258,6 +268,14 @@ impl Guest for TodoList {
     fn on_text(id: u32, text: String) {
         if id == 8 {
             *INPUT.lock().unwrap() = text;
+        }
+    }
+
+    // The input (8) was submitted (the user pressed enter in it): the same
+    // add the button runs.
+    fn on_input_submit(id: u32) {
+        if id == 8 {
+            add_entry();
         }
     }
 

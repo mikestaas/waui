@@ -77,6 +77,9 @@ export function ontext(_id: i32, _ptr: i32, _len: i32): void {
   cabi_realloc(_ptr, _len, 1, 0);
 }
 
+// → `on-input-submit` after the export rename. No input, so ignored.
+export function oninputsubmit(_id: i32): void {}
+
 export function ontick(): void {} // → `on-tick` after the export rename
 
 // → `on-double-click`/`on-window-close` after the export rename. This demo

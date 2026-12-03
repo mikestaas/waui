@@ -53,11 +53,14 @@ target/components/<demo>-as.component.wasm
   behavior is unchanged. After the patch: the counter and the todo are
   import-free; the stopwatch keeps only the world's own `$root.now` and
   `$root.schedule`.
-- **`rename-exports.mjs`** rewrites five export names: the world spells them
-  `on-click`/`on-text`/`on-tick`/`on-double-click`/`on-window-close` (hyphens,
-  which WIT uses verbatim as wasm export names), and AssemblyScript
-  identifiers cannot contain hyphens, so the demos export `onclick`/`ontext`/
-  `ontick`/`ondoubleclick`/`onwindowclose` and are renamed after compilation.
+- **`rename-exports.mjs`** rewrites the world's ten exports: the world spells
+  them with hyphens (`on-click`, `on-text`, `on-tick`, `on-input-submit`,
+  `on-double-click`, `on-window-close`, `on-pointer-down`, `on-pointer-move`,
+  `on-pointer-up`, `on-key`), which WIT uses verbatim as wasm export names,
+  and AssemblyScript identifiers cannot contain hyphens, so the demos export
+  the hyphen-less forms (`onclick`, `ontext`, `ontick`, `oninputsubmit`,
+  `ondoubleclick`, `onwindowclose`, `onpointerdown`, `onpointermove`,
+  `onpointerup`, `onkey`) and are renamed after compilation.
 - **`component embed` + `new`** is the stand-in for Rust's `generate!`: the
   WIT world is embedded into the core module as component-type metadata, and
   the lift is typed against it.

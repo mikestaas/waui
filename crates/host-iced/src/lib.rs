@@ -414,6 +414,9 @@ pub enum Message {
     /// The input with `id` now holds `text`: the field's whole buffer,
     /// after the user's latest edit.
     Text(Surface, u32, String),
+    /// The input with `id` was submitted (the user pressed enter in it):
+    /// the buffer is as the component last saw it through `on-text`.
+    InputSubmit(Surface, u32),
     /// A node of the main app was double-activated (a native double-click,
     /// or `--double-click`).
     DoubleClick(u32),
@@ -434,10 +437,6 @@ pub enum Message {
     /// moves) and enter/space on a focused stop (they activate it); the rest
     /// is emitted as `on-key`.
     Key(iced::keyboard::Key, iced::keyboard::Modifiers),
-    /// A key a focused widget consumed, with no host action: the input's
-    /// enter (a submit this host has no chrome for). Consumed, so the tile
-    /// ring and `on-key` never see it.
-    Noop,
     Tick,
 }
 
@@ -1176,6 +1175,16 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
             });
             main_woke |= surface == Surface::Main;
         }
+        // A focused input's enter: the world's `on-input-submit`. The buffer
+        // is as the component last saw it through `on-text`; the component
+        // decides what a submit does.
+        Message::InputSubmit(surface, id) => {
+            drive_app(state, surface, |app, store| {
+                app.call_on_input_submit(store, id)
+                    .expect("on-input-submit() failed");
+            });
+            main_woke |= surface == Surface::Main;
+        }
         // A node of the main app was double-activated: the app opens the
         // entry's panel through the open-entry import.
         Message::DoubleClick(id) => {
@@ -1357,9 +1366,6 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                 }
             }
         }
-        // A consumed key with no host action (a focused input's enter):
-        // no wake, no diff.
-        Message::Noop => {}
         Message::Tick => {
             let mut w = state.wake.lock().unwrap();
             let due = w.rate_ms > 0 && now_ms() >= w.last_wake_ms + w.rate_ms;
@@ -2628,11 +2634,12 @@ fn map_tree<'a>(
                 input = input
                     .id(input_iced_id(surface, *id))
                     .on_input(move |text| Message::Text(surface, *id, text))
-                    // Enter on a focused field: iced captures it (a
-                    // submit) and never delivers it, so the keyboard ring
-                    // and `on-key` stay out of it — a field's enter is not
-                    // a tile's.
-                    .on_submit(Message::Noop);
+                    // Enter on a focused field: iced captures it (a submit)
+                    // and never delivers it to the keyboard ring or
+                    // `on-key` — a field's enter is not a tile's. The buffer
+                    // is already the component's through `on-text`, so the
+                    // submit carries only the field's id.
+                    .on_submit(Message::InputSubmit(surface, *id));
             }
             input.into()
         }

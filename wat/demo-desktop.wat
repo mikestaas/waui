@@ -2057,6 +2057,9 @@
     (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
   )
 
+  ;; No input, so a submit is ignored.
+  (func (export "on-input-submit") (param $id i32))
+
   (func (export "on-tick"))
 
   ;; A double-clicked tile opens its entry (and takes the selection's ring).

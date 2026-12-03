@@ -116,6 +116,9 @@ export function ontext(_id: i32, _ptr: i32, _len: i32): void {
   cabi_realloc(_ptr, _len, 1, 0);
 }
 
+// → `on-input-submit` after the export rename. No input, so ignored.
+export function oninputsubmit(_id: i32): void {}
+
 // → `on-double-click`/`on-window-close` after the export rename. This demo
 // opens no windows, so both are ignored.
 export function ondoubleclick(_id: i32): void {}

@@ -18,8 +18,9 @@ component changes.
   the diff are documented in [`widget.wit`](wit/widget.wit).
 - **`app` world** — the one component/host protocol: the component exports
   `view` (the current tree) and `changes` (the diff), and the host calls
-  `on-click`, `on-text`, `on-tick`, the pointer channels (`on-pointer-down`,
-  `on-pointer-move`, `on-pointer-up`), and `on-key`; the component imports
+  `on-click`, `on-text`, `on-input-submit`, `on-tick`, the pointer channels
+  (`on-pointer-down`, `on-pointer-move`, `on-pointer-up`), and `on-key`; the
+  component imports
   `now` (a clock), `schedule` (a refresh request), and `viewport` (the host's
   size). The multi-component functions are for a component that runs *other*
   components — a window manager: the component imports `list-entries` (the
@@ -266,7 +267,7 @@ the site chrome, and the contract gaps.
 - [x] The main app's tab stops are lost after focus moves to a window.
 - [x] q quits the tui host. On the web build it clears the terminal and
   blanks the page; make it a no-op there.
-- [ ] Enter on the todo input adds an entry. No host forwards an input's
+- [x] Enter on the todo input adds an entry. No host forwards an input's
   enter, and the contract has no input-submit event.
 - [ ] The web host's focus ring is janky while tabbing.
 - [ ] The iced host's canvas is a tab stop on its web page; it should not be.

@@ -732,6 +732,9 @@
     (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
   )
 
+  ;; No input, so a submit is ignored.
+  (func (export "on-input-submit") (param $id i32))
+
   ;; The windowing events (the `app` world): this demo opens no windows,
   ;; so both are ignored.
   (func (export "on-double-click") (param $id i32))

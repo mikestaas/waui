@@ -14,11 +14,11 @@ package waui:ui;
 /// The host calls `on-tick` at the period the component requests with
 /// `schedule` (0 = never) and provides a `now` clock the component can
 /// poll. User events flow the other way: `on-click` for activations,
-/// `on-text` for text-input edits, `on-pointer-down` / `on-pointer-move` /
-/// `on-pointer-up` for presses and held-button movement (a window drag or
-/// resize), and `on-key` for keys. A host without a pointer never emits the
-/// pointer events, as it may ignore `schedule`; a host without a keyboard
-/// never emits `on-key`.
+/// `on-text` for text-input edits, `on-input-submit` for a text input's
+/// enter, `on-pointer-down` / `on-pointer-move` / `on-pointer-up` for
+/// presses and held-button movement (a window drag or resize), and `on-key`
+/// for keys. A host without a pointer never emits the pointer events, as it
+/// may ignore `schedule`; a host without a keyboard never emits `on-key`.
 ///
 /// The multi-component functions are for a component that runs *other*
 /// components. It lists what the host can run (`list-entries`), opens one by
@@ -74,6 +74,13 @@ world app {
   /// transform it, or ignore the edit — and reports the result in its tree.
   export on-text: func(id: u32, text: string);
 
+  /// The text input with the given id was submitted: the user pressed
+  /// enter in it. The input's content is as the host last reported it
+  /// through `on-text`; the component decides what a submit does (a todo
+  /// list adds an entry and clears the field). A host whose input model
+  /// has no submit never emits this.
+  export on-input-submit: func(id: u32);
+
   /// The host calls this at the component's scheduled period, so
   /// time-based UIs can advance.
   export on-tick: func();
@@ -106,7 +113,8 @@ world app {
   /// `"a"`, ...). A key with modifiers held names them first, in the order
   /// Control, Alt, Shift, joined with `+` (`"Shift+Tab"`,
   /// `"Control+Alt+Tab"`); a character key's shift is its upper case, not a
-  /// prefix. Keys typed into a text input go to `on-text`, not here.
+  /// prefix. Keys typed into a text input go to `on-text`, not here, and
+  /// its enter goes to `on-input-submit`.
   export on-key: func(key: string);
 
   /// Request a refresh period, in ms: the host wakes the component

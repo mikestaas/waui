@@ -1677,6 +1677,16 @@ pub fn report_input(app: &App, store: &mut Store<Host>, id: u32, buf: &str) {
     app.call_on_text(store, id, buf).expect("on-text() failed");
 }
 
+/// Report a submit of the input with `id` to the component
+/// (`on-input-submit`): the user pressed enter in it. The buffer is as the
+/// component last saw it through `on-text`; the component decides what a
+/// submit does. The caller marks the active surface pending
+/// ([`mark_active_pending`]).
+pub fn report_input_submit(app: &App, store: &mut Store<Host>, id: u32) {
+    app.call_on_input_submit(store, id)
+        .expect("on-input-submit() failed");
+}
+
 // --------------------------------------------------------------------------
 // The `--dump` frame: the byte-parity surface.
 

@@ -26,6 +26,7 @@
 ;;   on-click: 9 adds, 10 clears the done column, 101+4i toggles, 103+4i
 ;;             deletes
 ;;   on-text:  8 stores the input's text
+;;   on-input-submit: 8 (the input's enter) adds, as the button does
 ;;   on-tick:  nothing (it changes only on a click or a text edit)
 (module
   (memory (export "memory") 2)
@@ -1143,6 +1144,14 @@
         (global.set $input (local.get $a))
       ))
     (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
+  )
+
+  ;; The input (8) was submitted (the user pressed enter in it): the same
+  ;; add the button runs.
+  (func (export "on-input-submit") (param $id i32)
+    (call $seed)
+    (if (i32.eq (local.get $id) (i32.const 8))
+      (then (call $add)))
   )
 
   (func (export "on-tick"))

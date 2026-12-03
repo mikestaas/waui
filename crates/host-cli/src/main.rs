@@ -1,7 +1,8 @@
 //! A minimal terminal host for waui components: renders `view()` as an
 //! ASCII tree and forwards events read from standard input: a numeric
 //! line clicks the widget with that id, any other non-empty line is the
-//! whole buffer of the first text input in pre-order (`on-text`).
+//! whole buffer of the first text input in pre-order (`on-text`) plus a
+//! submit of it, and an empty line is a submit without a buffer.
 //!
 //! Ignores the diff channel — it re-queries `view()` after every event,
 //! which stays correct because `view()` is always the full tree — and
@@ -83,7 +84,7 @@ fn main() {
         App::instantiate(&mut store, &component, &linker).expect("failed to instantiate component");
 
     println!("waui (terminal host) rendering: {path}");
-    println!("type the id of a widget to click it, text to fill the first input, or q to quit");
+    println!("type the id of a widget to click it, text to fill and submit the first input, or q to quit");
 
     let stdin = io::stdin();
     loop {
@@ -108,10 +109,20 @@ fn main() {
                 .expect("on-click() failed");
         } else if !line.is_empty() {
             // A non-numeric line is the whole buffer of the first text
-            // input (in pre-order), as `on-text` takes it.
+            // input (in pre-order), as `on-text` takes it, then a submit
+            // of it.
             if let Some(id) = first_input(&tree) {
                 app.call_on_text(&mut store, id, line)
                     .expect("on-text() failed");
+                app.call_on_input_submit(&mut store, id)
+                    .expect("on-input-submit() failed");
+            }
+        } else {
+            // A bare enter: a submit without a buffer — the field holds
+            // whatever the component last saw.
+            if let Some(id) = first_input(&tree) {
+                app.call_on_input_submit(&mut store, id)
+                    .expect("on-input-submit() failed");
             }
         }
     }

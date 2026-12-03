@@ -276,6 +276,27 @@ function mutation(m) {
     'removed{id:111}',
   ]);
 
+  // Add with the input's enter (`on-input-submit`): the same add the button
+  // runs — the new row and its three children, the count, and the cleared
+  // field. The row lands at the top of the active column.
+  buf = '';
+  for (const ch of 'call mom') {
+    buf += ch;
+    app.text(8, buf);
+  }
+  assert.deepEqual(app.changes().map(mutation), [
+    'changed input{id:8,parent:6,content:"call mom",style:neutral:medium,width:12} index:1',
+  ]);
+  app.inputSubmit(8);
+  assert.deepEqual(app.changes().map(mutation), [
+    'changed container{id:116,parent:4,dir:row,align:center} index:0',
+    'changed button{id:117,parent:116,label:"○",style:neutral:medium} index:0',
+    'changed text{id:118,parent:116,content:"call mom",style:neutral:medium} index:1',
+    'changed button{id:119,parent:116,label:"✕",style:negative:medium} index:2',
+    'changed text{id:7,parent:6,content:"2 left",style:neutral:small} index:0',
+    'changed input{id:8,parent:6,content:"",style:neutral:medium,width:12} index:1',
+  ]);
+
   // No-op events: an unknown click, a tick.
   app.click(99);
   assert.deepEqual(app.changes(), []);

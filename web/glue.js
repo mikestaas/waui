@@ -22,6 +22,7 @@
 //                              buffer through the guest's `cabi_realloc` and
 //                              writes to it (see the `text` doc for why the
 //                              buffer must come from the guest's allocator).
+//   on-input-submit(id: u32) : `on-input-submit(i32)` — passes directly.
 //   on-tick()                : `on-tick()`.
 //   on-double-click(id: u32) : `on-double-click(i32)` — passes directly.
 //   on-window-close(w: u32)  : `on-window-close(i32)` — passes directly.
@@ -466,6 +467,11 @@ function makeAppApi(ex) {
         s = s.slice(0, s.length - units);
       }
     },
+
+    /// The world's `on-input-submit` export: the text input with `id` was
+    /// submitted (the user pressed enter in it). The buffer is as the
+    /// component last saw it through `text`; a single i32, no memory.
+    inputSubmit: (id) => ex['on-input-submit'](id),
 
     /// The guest's linear memory, in 64 KiB pages (for leak checks).
     memoryPages: () => ex.memory.buffer.byteLength / 65536,

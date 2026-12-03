@@ -759,7 +759,8 @@ function keyName(e) {
 }
 
 // A key: the host's name for it. Keys typed into a text input go to
-// `on-text` (the input event), not here.
+// `on-text` (the input event), not here; its enter is a submit
+// (`on-input-submit`), handled before the return.
 //
 // A focused stop (a tab stop) is the host's, not the component's: enter and
 // space activate it (a tile opens — a synthesized double-click, as a
@@ -769,7 +770,22 @@ function keyName(e) {
 // stop being the target: a focusable nested in a tile (a button) keeps its
 // own enter and space.
 addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+    // Enter on a field is a submit (the world's `on-input-submit`), routed
+    // to the field's surface, as the `input` event routes `on-text`.
+    if (e.key === 'Enter') {
+      const field = e.target.closest('input[data-id]');
+      if (field) {
+        const surface = surfaceOf(field);
+        const api = apiOf(surface);
+        if (api) {
+          api.inputSubmit(Number(field.dataset.id));
+          refresh(surface);
+        }
+      }
+    }
+    return;
+  }
   const el = e.target instanceof Element ? e.target : null;
   if (!el) return;
   const stop = el.closest('[data-id].waui-cursor-pointer');

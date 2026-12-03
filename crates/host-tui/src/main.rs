@@ -39,7 +39,7 @@ use host_shared::EntrySpec;
 use host_tui::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
     focus_newest_window, input_content, link_href, mark_active_pending, now_ms, open_url,
-    report_input, reseat_active, step_focus, Host, ImageMode, Surface,
+    report_input, report_input_submit, reseat_active, step_focus, Host, ImageMode, Surface,
 };
 use ratatui_image::picker::Picker;
 
@@ -476,8 +476,9 @@ fn main() {
                             // tile opens its entry (a synthesized
                             // double-activation, the host's input model has
                             // no double-click), a button is clicked, a link
-                            // opens its URL (the host owns the opening); an
-                            // input has no activation.
+                            // opens its URL (the host owns the opening), and
+                            // enter on a focused input submits it (a space on
+                            // it does not).
                             KeyCode::Enter | KeyCode::Char(' ') => {
                                 if t_is_tile {
                                     double_click_pending = true;
@@ -487,6 +488,13 @@ fn main() {
                                     {
                                         open_url(href);
                                     }
+                                } else if t_is_input && key.code == KeyCode::Enter {
+                                    // Enter on a focused input is a submit;
+                                    // the buffer is as the component last
+                                    // saw it through `on-text`.
+                                    let (a, s) = active_app(&mut store, &app, active);
+                                    report_input_submit(a, s, t_id);
+                                    mark_active_pending(&mut store, active, &mut pending);
                                 } else if !t_is_input {
                                     click_pending = true;
                                 }

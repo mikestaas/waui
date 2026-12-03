@@ -83,6 +83,9 @@ impl Guest for Counter {
     // No input, so the buffer is ignored; the `String`'s drop frees it.
     fn on_text(_id: u32, _text: String) {}
 
+    // No input, so a submit is ignored.
+    fn on_input_submit(_id: u32) {}
+
     fn on_tick() {}
 
     // The windowing events (see the `app` world): this demo opens no

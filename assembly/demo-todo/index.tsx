@@ -21,6 +21,7 @@
 //             row's checkbox (101+4i) moves the todo between the columns;
 //             its delete (103+4i) removes it
 //   on-text:  8 stores the host's whole buffer
+//   on-input-submit: 8 (the input's enter) adds, as the button does
 //   changes:  the diff: the new or moved nodes, the count, the input's
 //             content, and the removed ids (the whole tree on first contact)
 //   on-tick:  nothing (a todo list has no clock)
@@ -224,22 +225,26 @@ export function changes(): i32 {
   return diffOf(tree());
 }
 
+/// The add action (the button and the input's enter): the input's text if
+/// the user typed any, else the next preset; newest first.
+function addEntry(): void {
+  const t = new Todo();
+  t.idx = nextIdx;
+  nextIdx += 1;
+  if (inputText.length != 0) {
+    t.label = inputText;
+    inputText = '';
+  } else {
+    t.label = PRESETS[presetIdx];
+    presetIdx = (presetIdx + 1) % PRESETS.length;
+  }
+  active = withFront(active, t);
+}
+
 export function onclick(id: i32): void {
   // → `on-click` after the export rename
   if (id == ADD) {
-    // The input's text if the user typed any, else the next preset; newest
-    // first.
-    const t = new Todo();
-    t.idx = nextIdx;
-    nextIdx += 1;
-    if (inputText.length != 0) {
-      t.label = inputText;
-      inputText = '';
-    } else {
-      t.label = PRESETS[presetIdx];
-      presetIdx = (presetIdx + 1) % PRESETS.length;
-    }
-    active = withFront(active, t);
+    addEntry();
     return;
   }
   if (id == CLEAR) {
@@ -296,6 +301,14 @@ export function ontext(id: i32, ptr: i32, len: i32): void {
   }
   // Free the buffer (../abi/arena).
   cabi_realloc(ptr, len, 1, 0);
+}
+
+// → `on-input-submit` after the export rename. The input's enter: the same
+// add the button runs.
+export function oninputsubmit(id: i32): void {
+  if (id == INPUT) {
+    addEntry();
+  }
 }
 
 // → `on-tick` after the export rename.
