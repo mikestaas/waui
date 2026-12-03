@@ -39,7 +39,7 @@ use host_shared::EntrySpec;
 use host_tui::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
     focus_newest_window, input_content, link_href, mark_active_pending, now_ms, open_url,
-    report_input, reseat_active, Host, ImageMode, Surface,
+    report_input, reseat_active, step_focus, Host, ImageMode, Surface,
 };
 use ratatui_image::picker::Picker;
 
@@ -447,7 +447,7 @@ fn main() {
                                     && (!ctrl
                                         || matches!(key.code, KeyCode::Up | KeyCode::Char('k')))
                                 {
-                                    app_surf.focus_idx = app_surf.focus_idx.wrapping_sub(1);
+                                    step_focus(&mut app_surf, true);
                                     derive_active(&store, &app_surf, &mut active);
                                     ring_moved = true;
                                 }
@@ -467,7 +467,7 @@ fn main() {
                                                 | KeyCode::Char('j')
                                         ))
                                 {
-                                    app_surf.focus_idx = app_surf.focus_idx.wrapping_add(1);
+                                    step_focus(&mut app_surf, false);
                                     derive_active(&store, &app_surf, &mut active);
                                     ring_moved = true;
                                 }

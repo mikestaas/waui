@@ -31,7 +31,7 @@ use wasmtime::{Engine, Store};
 use crate::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
     focus_newest_window, input_content, link_href, mark_active_pending, now_ms, open_url,
-    report_input, reseat, reseat_active, Host, ImageMode, Surface, Wake,
+    report_input, reseat, reseat_active, step_focus, Host, ImageMode, Surface, Wake,
 };
 
 // --------------------------------------------------------------------------
@@ -485,14 +485,14 @@ impl WebHost {
             // not move the ring.
             "ArrowUp" | "k" | "Shift+Tab" => {
                 if !self.app_surf.targets.is_empty() && (!ctrl || !matches!(key, "Shift+Tab")) {
-                    self.app_surf.focus_idx = self.app_surf.focus_idx.wrapping_sub(1);
+                    step_focus(&mut self.app_surf, true);
                     derive_active(&self.store, &self.app_surf, &mut self.active);
                     ring_moved = true;
                 }
             }
             "ArrowDown" | "ArrowLeft" | "ArrowRight" | "j" | "Tab" => {
                 if !self.app_surf.targets.is_empty() && (!ctrl || !matches!(key, "Tab")) {
-                    self.app_surf.focus_idx = self.app_surf.focus_idx.wrapping_add(1);
+                    step_focus(&mut self.app_surf, false);
                     derive_active(&self.store, &self.app_surf, &mut self.active);
                     ring_moved = true;
                 }

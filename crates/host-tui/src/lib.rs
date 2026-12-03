@@ -1525,7 +1525,9 @@ pub fn open_url(url: &str) {
 
 /// Re-seat the app's ring on its (possibly rebuilt) tree: recompute the
 /// targets (the open windows' focusables inlined at their content slots),
-/// normalize the saved index, and the focused id.
+/// and the focused id. A list that shrank (a closed window) wraps the saved
+/// index into range; the movement and the newest-window seat keep it in
+/// range otherwise.
 pub fn reseat(tree: &Tree, has_registry: bool, windows: &[Window], surf: &mut Surface) {
     surf.targets.clear();
     focusables(tree, &mut surf.targets, has_registry, false, windows, 0);
@@ -1537,6 +1539,19 @@ pub fn reseat(tree: &Tree, has_registry: bool, windows: &[Window], surf: &mut Su
         surf.focus_idx %= n;
         surf.focus = surf.targets.get(surf.focus_idx).map(|t| t.id);
     }
+}
+
+/// Move the ring to its neighbor stop: `back` for the previous, wrapping to
+/// the last; else the next, wrapping to the first. The modulo keeps the index
+/// in range: a raw wrap would leave it out of range, and the next re-seat's
+/// `%= n` maps the overflow to an arbitrary stop, not the neighbor.
+pub fn step_focus(surf: &mut Surface, back: bool) {
+    let n = surf.targets.len();
+    if n == 0 {
+        return;
+    }
+    let i = surf.focus_idx % n;
+    surf.focus_idx = if back { (i + n - 1) % n } else { (i + 1) % n };
 }
 
 /// The active surface's ring: always the app's. The ring is unified — it
@@ -1924,5 +1939,93 @@ mod tests {
             (1..buf.area().height).all(|y| row(y).trim().is_empty()),
             "the bar should take exactly one row on a wide terminal"
         );
+    }
+
+    /// A ring of `n` targets, the ring on index `idx`.
+    fn surf(n: usize, idx: usize) -> Surface {
+        Surface {
+            focus_idx: idx,
+            targets: (0..n as u32)
+                .map(|id| FocusTarget {
+                    id,
+                    is_input: false,
+                    is_tile: false,
+                    is_link: false,
+                    owner: 0,
+                })
+                .collect(),
+            ..Surface::default()
+        }
+    }
+
+    /// A back step from the first stop wraps to the last, and a forward step
+    /// from the last wraps to the first. The modulo, not a raw wrap: a raw
+    /// `wrapping_sub` from 0 leaves the index out of range, and the next
+    /// re-seat's `%= n` maps it to an arbitrary stop.
+    #[test]
+    fn step_focus_wraps_at_both_ends() {
+        let n = 10;
+        let mut s = surf(n, 0);
+        step_focus(&mut s, true);
+        assert_eq!(
+            s.focus_idx,
+            n - 1,
+            "a back step from the first stop wraps to the last"
+        );
+        let mut s = surf(n, n - 1);
+        step_focus(&mut s, false);
+        assert_eq!(
+            s.focus_idx, 0,
+            "a forward step from the last stop wraps to the first"
+        );
+    }
+
+    /// A step moves to the neighbor: forward +1, back -1, in the middle.
+    #[test]
+    fn step_focus_moves_to_the_neighbor() {
+        let mut s = surf(10, 3);
+        step_focus(&mut s, false);
+        assert_eq!(s.focus_idx, 4, "a forward step moves to the next stop");
+        step_focus(&mut s, true);
+        assert_eq!(s.focus_idx, 3, "a back step moves to the previous stop");
+    }
+
+    /// An empty ring is a no-op: a step leaves the index where it is.
+    #[test]
+    fn step_focus_is_a_noop_on_an_empty_ring() {
+        let mut s = surf(0, 0);
+        step_focus(&mut s, true);
+        step_focus(&mut s, false);
+        assert_eq!(s.focus_idx, 0);
+    }
+
+    /// The step always lands on a valid stop, in range. In range it moves to
+    /// the neighbor; out of range (a list that shrank, a closed window) the
+    /// modulo normalizes it first, so the step still lands in range — never
+    /// an overflow that a later `%= n` would map to an arbitrary stop.
+    #[test]
+    fn step_focus_keeps_the_index_in_range() {
+        for idx in 0..10usize {
+            for &back in &[false, true] {
+                let mut s = surf(10, idx);
+                step_focus(&mut s, back);
+                assert!(
+                    s.focus_idx < 10,
+                    "a step from {idx} must stay in range (got {})",
+                    s.focus_idx
+                );
+            }
+        }
+        for idx in [10usize, 11, usize::MAX] {
+            for &back in &[false, true] {
+                let mut s = surf(10, idx);
+                step_focus(&mut s, back);
+                assert!(
+                    s.focus_idx < 10,
+                    "an out-of-range index must normalize into range (got {})",
+                    s.focus_idx
+                );
+            }
+        }
     }
 }
