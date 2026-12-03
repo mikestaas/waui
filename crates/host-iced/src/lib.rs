@@ -2254,6 +2254,69 @@ fn align_factor_v(a: iced::alignment::Vertical) -> f32 {
     }
 }
 
+/// The host's visible resize grip: a `cursor: resize` container is the
+/// component's chrome-less grip node, and the host draws the marker (as it
+/// draws the focus ring). Three diagonal lines in the node's bottom-right
+/// corner, the palette's dim, each fading toward the top-left — the web
+/// host's hatch.
+struct GripMarker {
+    width: f32,
+    height: f32,
+}
+
+impl<Message> iced::widget::canvas::Program<Message> for GripMarker {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced_core::Rectangle,
+        _cursor: iced_core::mouse::Cursor,
+    ) -> Vec<iced::widget::canvas::Geometry> {
+        let mut frame = iced::widget::canvas::Frame::new(renderer, bounds.size());
+        let dim = iced::Color::from_rgb8(0x56, 0x5f, 0x89);
+        // The lines, as fractions of the node's box (the grip is 14x14):
+        // each from its fade point toward the corner, per the web host's
+        // mask (opaque at the corner, gone 75% of the way across).
+        let lines = [
+            ((0.568, 0.375), (1.0, 0.807)),
+            ((0.632, 0.168), (1.0, 0.571)),
+            ((0.471, 0.579), (0.893, 1.0)),
+        ];
+        for ((x0, y0), (x1, y1)) in lines {
+            let a = iced_core::Point::new(x0 * self.width, y0 * self.height);
+            let b = iced_core::Point::new(x1 * self.width, y1 * self.height);
+            // Three segments per line; the alpha rises toward the corner.
+            for (j, alpha) in [0.18, 0.54, 0.8].into_iter().enumerate() {
+                let t0 = j as f32 / 3.0;
+                let t1 = (j + 1) as f32 / 3.0;
+                let p0 = iced_core::Point::new(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0);
+                let p1 = iced_core::Point::new(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1);
+                let stroke = iced::widget::canvas::Stroke::default()
+                    .with_color(iced::Color { a: alpha, ..dim })
+                    .with_width(1.0);
+                frame.stroke(&iced::widget::canvas::Path::line(p0, p1), stroke);
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// The grip marker as a canvas over the node's box. The program reports no
+/// mouse interaction, so the node's own cursor and press events reach it.
+fn grip_marker(w: f32, h: f32) -> iced::Element<'static, Message> {
+    use iced::widget;
+    widget::Canvas::new(GripMarker {
+        width: w,
+        height: h,
+    })
+    .width(iced::Length::Fixed(w))
+    .height(iced::Length::Fixed(h))
+    .into()
+}
+
 /// A container: a [`Box`] (its size, its `align` token on both axes, its
 /// chrome, its in-flow children) with its positioned children (a window's
 /// grip) stacked on top at their `(x, y)`. A content slot (a container an
@@ -2377,6 +2440,15 @@ fn map_container<'a>(
             area = area.interaction(cursor);
         }
         base = area.into();
+    }
+
+    // The resize affordance: a `cursor: resize` container is the component's
+    // chrome-less grip node; the host draws the marker (as it draws the
+    // focus ring). The marker is transparent to the mouse (its program
+    // reports no interaction), so the node's cursor and press events are
+    // untouched.
+    if style.cursor == WCursor::Resize {
+        base = widget::stack(vec![base, grip_marker(style.w as f32, style.h as f32)]).into();
     }
 
     // The positioned children (a window, a grip): stacked on top at their

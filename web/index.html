@@ -190,6 +190,16 @@
       .waui-cursor-resize {
         cursor: resize;
       }
+      /* The visible resize grip: a positioned `cursor: resize` node (a
+         window's corner). The hatched marker is the host's input affordance
+         (the node itself is chrome-less); its position and size are the
+         component's. */
+      .waui-cursor-resize.waui-positioned {
+        background-image: repeating-linear-gradient(45deg, transparent 0 3px, #565f89 3px 4px);
+        -webkit-mask-image: linear-gradient(315deg, #000 30%, transparent 75%);
+        mask-image: linear-gradient(315deg, #000 30%, transparent 75%);
+        opacity: 0.8;
+      }
       .waui-text {
         min-height: 1.5em;
         text-align: center;

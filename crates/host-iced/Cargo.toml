@@ -30,8 +30,9 @@ wasmtime = { workspace = true }
 # `svg` for the registry's icons: iced's tiny-skia backend rasterizes an SVG
 # on demand, synchronously, so the headless `--dump` frame carries the
 # raster; the wgpu window does the same. The wasm32 build keeps the
-# placeholder box (the browser module runs no registry).
-iced = { workspace = true, features = ["smol", "fira-sans", "svg"] }
+# placeholder box (the browser module runs no registry). `canvas` for the
+# resize grip's hatch (a chrome-less node the host marks).
+iced = { workspace = true, features = ["smol", "fira-sans", "svg", "canvas"] }
 # The window's layout+draw path, reused by the headless `--dump` render.
 iced_runtime = "0.14"
 # The dump's font database, pruned to the bundled fonts so the render is
@@ -64,7 +65,7 @@ wasmtime = { version = "49", default-features = false, features = ["anyhow", "ru
 # `linux-theme-detection` are native-only: the executor is always the
 # wasm-bindgen one on wasm32, and the windowing backends have no target
 # there.
-iced = { version = "0.14", default-features = false, features = ["tiny-skia", "crisp", "web-colors", "smol", "fira-sans", "svg"] }
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "crisp", "web-colors", "smol", "fira-sans", "svg", "canvas"] }
 iced_runtime = "0.14"
 iced_graphics = "0.14"
 fontdb = { version = "0.23", default-features = false }
