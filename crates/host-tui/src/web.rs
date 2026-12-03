@@ -322,8 +322,8 @@ struct WebHost {
     /// The focused input's buffer (the component owns the field, per the
     /// WIT): re-synced from the active surface's tree each pass.
     input_buf: String,
-    /// Whether `q` was pressed: the terminal is cleared, and the host stops
-    /// redrawing (a page cannot exit, so this is the web's quit).
+    /// Whether the host quit (Escape with no windows): the terminal is
+    /// cleared, and the host stops redrawing (a page cannot exit).
     quit: bool,
 }
 
@@ -460,7 +460,7 @@ impl WebHost {
         let mut ring_moved = false;
         // The app's ring target (the ring is unified), from the last
         // re-seat: it decides what the key does (a 'q' typed into the input
-        // types; only outside it quits).
+        // types; outside it a page has no action for it).
         let (t_id, t_is_input, t_is_tile, t_is_link, _t_owner) =
             active_target(&mut self.store, &mut self.app_surf, self.active);
         match key {
@@ -525,7 +525,9 @@ impl WebHost {
                     mark_active_pending(&mut self.store, self.active, &mut self.pending);
                 }
             }
-            // A printable key: typed into the focused input, or 'q' quits.
+            // A printable key: typed into the focused input. Outside it, 'q'
+            // is a host key (quit on the native host); a page cannot quit,
+            // so it has no action (consumed below, not forwarded).
             _ if key.len() == 1 => {
                 if t_is_input {
                     if let Some(c) = key.chars().next() {
@@ -534,13 +536,6 @@ impl WebHost {
                     let (a, s) = active_app(&mut self.store, &self.app, self.active);
                     report_input(a, s, t_id, &self.input_buf);
                     mark_active_pending(&mut self.store, self.active, &mut self.pending);
-                } else if key == "q" {
-                    // Quit: clear the terminal and stop redrawing (a page
-                    // cannot exit).
-                    self.quit = true;
-                    if let Some(term) = &mut self.terminal {
-                        let _ = term.clear();
-                    }
                 }
             }
             // A key the ring does not own: forwarded to the component below
@@ -550,14 +545,16 @@ impl WebHost {
         // Forward the key to the component (`on-key`), unless a text input is
         // focused (its keys go to `on-text`, per the WIT), a link consumed
         // it (enter/space open the URL, the host's action), a tab moved the
-        // ring, or the host is quitting. A tab held with control does not
-        // move the ring, so the window-switching chord reaches the app. It
-        // always routes to the main component: the window manager on a
-        // multi-window host (esc closes the frontmost; a tab with no stops
-        // raises it), the demo itself standalone. A component that manages
-        // no key-driven UI ignores it.
+        // ring, or the host is quitting. 'q' is a host key (quit on the
+        // native host; no action on a page), so it is consumed too. A tab
+        // held with control does not move the ring, so the window-switching
+        // chord reaches the app. It always routes to the main component: the
+        // window manager on a multi-window host (esc closes the frontmost; a
+        // tab with no stops raises it), the demo itself standalone. A
+        // component that manages no key-driven UI ignores it.
         let consumed = t_is_input
             || (t_is_link && (key == "Enter" || key == " "))
+            || key == "q"
             || (key == "Tab" || key == "Shift+Tab") && ring_moved;
         if !self.quit && !consumed {
             let name = compose(key, ctrl, alt, shift);
