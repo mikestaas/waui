@@ -261,7 +261,7 @@ manual step: repository Settings → Pages → Source: *GitHub Actions*.
 In priority order: regressions, interaction bugs, host polish, windowing,
 the site chrome, and the contract gaps.
 
-- [ ] The resize grip is gone on the iced and web hosts' sub-app windows.
+- [x] The resize grip is gone on the iced and web hosts' sub-app windows.
   The component's grip node is unchanged; the regression is host-side.
 - [ ] The main app's tab stops are lost after focus moves to a window.
 - [ ] q quits the tui host. On the web build it clears the terminal and
