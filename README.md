@@ -256,18 +256,50 @@ manual step: repository Settings → Pages → Source: *GitHub Actions*.
   pre-commit hook runs it on every commit (`make hooks` installs it);
   `make fmt` writes the formatting.
 
-## Not implemented
+## TODO
 
-- **Component-directed focus.** The host owns focus (arrow keys, the mouse);
-  a component can only report state, not move it.
-- **Images, as a WIT `resource`.** The contract's `image` node carries a
+In priority order: regressions, interaction bugs, host polish, windowing,
+the site chrome, and the contract gaps.
+
+- [ ] The resize grip is gone on the iced and web hosts' sub-app windows.
+  The component's grip node is unchanged; the regression is host-side.
+- [ ] The main app's tab stops are lost after focus moves to a window.
+- [ ] q quits the tui host. On the web build it clears the terminal and
+  blanks the page; make it a no-op there.
+- [ ] Enter on the todo input adds an entry. No host forwards an input's
+  enter, and the contract has no input-submit event.
+- [ ] The web host's focus ring is janky while tabbing.
+- [ ] The iced host's canvas is a tab stop on its web page; it should not be.
+- [ ] The tui host draws a box around a window's close marker. It is a
+  close, not a tile.
+- [ ] A line under the title bar on the tui host's sub-app windows.
+- [ ] A space between the window icon and title on the tui host. The tui's
+  default gap is 0; the web and iced hosts use 8.
+- [ ] The tui host's hint line is a key legend. It is an app concern, not
+  the host's.
+- [ ] The web host's HTML templates carry a badge; they should not.
+- [ ] An accented background on the focused window's title bar. The
+  frontmost window is the focused one; demo-desktop can accent its bar.
+- [ ] Move and resize sub-app windows on the tui host. It emits no pointer
+  events, so the desktop's drag and resize never fire there.
+- [ ] A host-name import on the app world. The title line needs it; a
+  component cannot know its host.
+- [ ] A shared title line on every demo: waui, the GitHub link, the host,
+  and the producer.
+- [ ] A modal dialog widget in the contract, rendered by every host.
+- [ ] A select / picker widget in the contract, rendered by every host.
+- [ ] A demo switcher in the title line, on the picker widget.
+- [ ] A help menu in the title line, on the dialog widget.
+- [ ] **Component-directed focus.** The host owns focus (arrow keys, the
+  mouse); a component can only report state, not move it.
+- [ ] **Images, as a WIT `resource`.** The contract's `image` node carries a
   `src`: a path the host resolves to a file natively, or a key into the
   page's assets in the browser. A component that supplies the image's bytes
   over the ABI — a `resource` — is not implemented. Substantial ABI work,
   worst on the hand-rolled AS side.
-- **Grid layout.** The contract's containers are rows and columns (one axis
-  each); a grid — placing children on two axes at once — has no token.
-- **Sibling size ratios.** `align` places children on both axes, and a
+- [ ] **Grid layout.** The contract's containers are rows and columns (one
+  axis each); a grid — placing children on two axes at once — has no token.
+- [ ] **Sibling size ratios.** `align` places children on both axes, and a
   child's `stretch` fills the space the container gives it (filling siblings
   share it equally), but the contract has no per-child weight; a host that
   weights siblings differently is applying its own layout, not the contract's.
