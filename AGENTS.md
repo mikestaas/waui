@@ -17,32 +17,52 @@
 
 ## Working style
 
-- Decide, then commit. Pick the most sensible option and move; do not
-  re-litigate a settled choice or drift between alternatives.
-- Reason in one pass. No "wait, but what if" / "actually, on second thought"
-  loops; state the call once and proceed.
-- Ask only when the choice changes the result and the code cannot settle it.
-  Otherwise decide, proceed, and name what you chose.
-- If you need to inspect something visually, use vision, not decoding pixels
-  and doing geometry.
+- Decide once and execute. Pick the first sound option and run it; do not
+  re-evaluate settled choices or compare execution modes in prose.
+- Keep reasoning short and linear. State the action and run the tool; reserve
+  deep analysis for failing tests, ABI/memory bugs, or ambiguous specs.
+- Ask only when a choice changes external behavior and the code cannot settle
+  it. Otherwise pick the default, proceed, and note what you chose.
+- For visual checks, inspect rendered screenshots directly; never decode raw
+  pixels or compute geometry manually.
+- Finish and commit one atomic task item before planning or sequencing the next.
+
+## Delegation and decision discipline
+
+- One sub-agent per TODO item, strictly one at a time (the user's Mac cannot
+  run two). The main session orchestrates: dispatch, verify the result, move
+  on.
+- Inline work is justified only for pure git housekeeping, or a task whose
+  state the main session already holds and a fresh sub-agent would have to
+  rebuild. State which path you took, in one line, and why.
+- Scope the user gave is closed. New scope is a new task, not re-litigation
+  of what was already decided.
+- Act-and-observe beats pre-simulation. For reversible work (git, builds,
+  tests), run it and read the output; do not model the consequence tree in
+  prose.
 
 ## Verification
 
-Before calling a change done: `make components-as`, `make components`,
-`make components-wat`, `make web-test-as`, `make web-test`,
-`make web-test-wat`, `cargo test`, `make ui-test`, `make site`, and a
-`host-cli` smoke run on the built components.
-Changes touching `web/` or `site/` also need `make e2e` (the Playwright
-browser suite).
-The e2e screenshot goldens render on the CI platform (chromium's font
-rendering is platform-specific): never regenerate them locally — dispatch
-the workflow with `update_snapshots` (`make goldens`); the run commits
-the changed goldens. The cargo dump goldens are platform-stable and
-regenerate locally with `UPDATE_GOLDENS=1 cargo test`.
-The web selftest is the byte-parity gate between the Rust, AssemblyScript,
-and WAT demos. Do not weaken an assertion to make a failing check pass;
-extending the gate to cover a new contract field is allowed. The component
-outputs it compares stay the source of truth.
+- Before calling a change done, run these fast gates in the foreground:
+  `make components-as`, `make components`, `make components-wat`,
+  `make web-test-as`, `make web-test`, `make web-test-wat`, `cargo test`,
+  `make ui-test`, `make site`, and a `host-cli` smoke run on the built
+  components.
+- Changes touching `web/` or `site/` also require `make e2e` (the Playwright
+  browser suite). Run it in the foreground with a 10m timeout; do not run
+  parallel browser checks against the same dev server while it executes.
+- Use Playwright screenshots for visual verification unless the prompt
+  explicitly requires a manual check in the OpenCode in-app browser (which
+  uses a separate browser profile and does not contend with Playwright).
+- The e2e screenshot goldens render on the CI platform (chromium's font
+  rendering is platform-specific): never regenerate them locally — dispatch
+  the workflow with `update_snapshots` (`make goldens`); the run commits
+  the changed goldens. The cargo dump goldens are platform-stable and
+  regenerate locally with `UPDATE_GOLDENS=1 cargo test`.
+- The web selftest is the byte-parity gate between the Rust, AssemblyScript,
+  and WAT demos. Do not weaken an assertion to make a failing check pass;
+  extending the gate to cover a new contract field is allowed. The component
+  outputs it compares stay the source of truth.
 
 ## Multiple sessions
 
