@@ -231,7 +231,6 @@ if (wasmUrl) {
     })
     .then((b) => new Uint8Array(b))
     .catch((err) => {
-      document.getElementById('badge').textContent = 'waui (web) — module load failed';
       document.getElementById('app').textContent =
         'Could not load the wasm module (' + err.message + '). Serve the site over http(s).';
       throw err;
@@ -256,7 +255,6 @@ if (wasmUrl) {
     })
     .then((b) => new Uint8Array(b))
     .catch((err) => {
-      document.getElementById('badge').textContent = 'waui (web) — module load failed';
       document.getElementById('app').textContent =
         'Could not load the wasm module (' + err.message + '). Serve the site over http(s).';
       throw err;

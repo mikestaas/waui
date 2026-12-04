@@ -98,7 +98,6 @@ test.describe('producer parity', () => {
           (page) =>
             page.evaluate(() => ({
               app: document.getElementById('app').outerHTML,
-              badge: document.getElementById('badge').textContent,
             })),
         );
       });

@@ -21,8 +21,9 @@
   re-evaluate settled choices or compare execution modes in prose.
 - Keep reasoning short and linear. State the action and run the tool; reserve
   deep analysis for failing tests, ABI/memory bugs, or ambiguous specs.
-- Ask only when a choice changes external behavior and the code cannot settle
-  it. Otherwise pick the default, proceed, and note what you chose.
+- Ask when the code cannot settle it: a choice that changes external
+  behavior, or a TODO item whose scope is ambiguous. Otherwise pick the
+  default, proceed, and note what you chose.
 - For visual checks, inspect rendered screenshots directly; never decode raw
   pixels or compute geometry manually.
 - Finish and commit one atomic task item before planning or sequencing the next.

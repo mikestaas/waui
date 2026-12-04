@@ -174,14 +174,13 @@ export async function expectView(page, expected, message) {
   expect(actual, message).toEqual(expected);
 }
 
-// The page's badge is set after the component instantiated (web/app.js);
-// a failed module load leaves a different message instead.
+// The component's tree is mounted into #app once it has instantiated and
+// rendered (web/app.js); a failed load leaves only an error message there.
 export async function loadDemo(page, path) {
   await page.goto(path);
-  await page.waitForFunction(
-    () => document.getElementById('badge').textContent.includes('renderer: static html'),
-    { timeout: 15_000 },
-  );
+  await page.waitForFunction(() => document.getElementById('app').children.length > 0, {
+    timeout: 15_000,
+  });
 }
 
 // The computed style of the widget with `id`, for the palette and layout

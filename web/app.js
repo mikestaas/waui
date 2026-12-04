@@ -50,14 +50,9 @@
 const registry = typeof WAUI_REGISTRY !== 'undefined' ? WAUI_REGISTRY : [];
 
 const rootEl = document.getElementById('app');
-const badge = document.getElementById('badge');
 // The windowing side fills the viewport (a stretch-both root fills it); the
 // page's padding is the standalone presentation.
 rootEl.classList.toggle('waui-registry', registry.length > 0);
-badge.textContent =
-  'waui (web) — renderer: static html, host: browser' + (registry.length > 0 ? ', windowing' : '');
-// The menu bar shows the name; the badge would sit on it.
-if (registry.length > 0) badge.style.display = 'none';
 
 // The host's wake loop, armed (or stopped) by the component's `schedule`
 // request. `arm` may run during `createApp`, before `app` is bound, so it

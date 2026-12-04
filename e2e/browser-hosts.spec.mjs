@@ -35,13 +35,12 @@ for (const demo of demos) {
   for (const producer of producers) {
     test(`tui host: ${demo} (${producer})`, async ({ page }) => {
       await page.goto(`/tui/index.html?demo=${demo}&producer=${producer}`);
-      // The page's badge is final once the host is running; a failed load
-      // leaves a different message instead.
-      await expect(page.locator('#badge')).toHaveText(`waui (tui host) — ${demo} (${producer})`, {
-        timeout: 30_000,
-      });
-      // The first frame: the hint bar, always.
-      await expect.poll(() => terminalText(page)).toContain('tab or up/down: focus');
+      // The first frame: the hint bar, always. It renders only once the
+      // host is running, so it is also the load signal (a failed load
+      // leaves no terminal text).
+      await expect
+        .poll(() => terminalText(page), { timeout: 30_000 })
+        .toContain('tab or up/down: focus');
 
       if (demo === 'counter') {
         expect(await terminalText(page)).toContain('│+│');
@@ -250,9 +249,6 @@ for (const demo of demos) {
 // changes the desktop's own rendering.
 test('tui host: desktop (rust) opens a window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
-  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
-    timeout: 30_000,
-  });
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   // The ring starts on the menu bar's link (the first stop); down moves it
   // to the first tile, and Enter on a tile synthesizes the double-click that
@@ -268,9 +264,6 @@ test('tui host: desktop (rust) opens a window', async ({ page }) => {
 // (not the desktop's).
 test('tui host: desktop (rust) enter on a window button updates the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
-  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
-    timeout: 30_000,
-  });
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   await press(page, 'ArrowDown'); // the link -> the first tile (counter)
   await press(page, 'Enter'); // open
@@ -285,9 +278,6 @@ test('tui host: desktop (rust) enter on a window button updates the window', asy
 // the field must show them.
 test('tui host: desktop (rust) typing in a window input shows the text', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
-  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
-    timeout: 30_000,
-  });
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   // The todo is the 7th tile; the ring starts on the menu bar's link.
   for (let i = 0; i < 7; i++) await press(page, 'ArrowDown');
@@ -304,9 +294,6 @@ test('tui host: desktop (rust) typing in a window input shows the text', async (
 
 test('tui host: desktop (rust) enter on the close marker closes the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
-  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
-    timeout: 30_000,
-  });
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   await press(page, 'ArrowDown'); // the link -> the first tile
   await press(page, 'Enter'); // open the counter
@@ -325,9 +312,6 @@ test('tui host: desktop (rust) enter on the close marker closes the window', asy
 // sixel path is live (halfblocks would leave no canvas).
 test('tui host: desktop (rust) renders the registry icons as images', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
-  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
-    timeout: 30_000,
-  });
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   await expect(page.locator('#terminal canvas')).toBeVisible({ timeout: 30_000 });
 });
@@ -338,9 +322,10 @@ test('tui host: desktop (rust) renders the registry icons as images', async ({ p
 // viewport: fit at 1280x720, shrink it, and expect the rows to follow.
 test('tui host: the fit addon resizes the terminal to the viewport', async ({ page }) => {
   await page.goto('/tui/index.html?demo=counter&producer=rust');
-  await expect(page.locator('#badge')).toHaveText('waui (tui host) — counter (rust)', {
-    timeout: 30_000,
-  });
+  // The first frame: the hint bar, always (a failed load leaves no text).
+  await expect
+    .poll(() => terminalText(page), { timeout: 30_000 })
+    .toContain('tab or up/down: focus');
   const size = () => page.evaluate(() => [window.term.cols, window.term.rows]);
   // The first fit (after open) has run by now; record the fitted size.
   const [cols, rows] = await size();
@@ -356,9 +341,6 @@ test('tui host: the fit addon resizes the terminal to the viewport', async ({ pa
 // first tile, Enter opens it) and expect the window.
 test('tui host: desktop (rust) keyboard works on load', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
-  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
-    timeout: 30_000,
-  });
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   // The terminal's input has the page's focus (the page focused it on load).
   await expect
@@ -377,9 +359,6 @@ test('tui host: desktop (rust) keyboard works on load', async ({ page }) => {
 // shift+tab reaches the close marker and Enter closes it.
 test('tui host: desktop (rust) tab and shift+tab move the ring', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
-  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
-    timeout: 30_000,
-  });
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   // The ring starts on the menu bar's link (the first stop); tab moves it
   // to the first tile, and Enter opens it (a synthesized double-click).
@@ -403,9 +382,6 @@ test('tui host: desktop (rust) tab and shift+tab move the ring', async ({ page }
 // stopwatch is front and covered while the counter is.
 test('tui host: desktop (rust) the control+alt+tab chords cycle the windows', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
-  await expect(page.locator('#badge')).toHaveText('waui (tui host) — desktop (rust)', {
-    timeout: 30_000,
-  });
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   // Open the counter (tile 1), then the stopwatch (tile 4): the last opened
   // sits on top. The ring is on the opened window's content, and the tiles
