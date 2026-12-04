@@ -270,6 +270,7 @@ the site chrome, and the contract gaps.
 - [x] Enter on the todo input adds an entry. No host forwards an input's
   enter, and the contract has no input-submit event.
 - [x] The web host's focus ring is janky while tabbing.
+- [ ] The web host's HTML templates carry a badge; they should not.
 - [ ] The iced host's canvas is a tab stop on its web page; it should not be.
 - [ ] The tui host draws a box around a window's close marker. It is a
   close, not a tile.
@@ -278,7 +279,6 @@ the site chrome, and the contract gaps.
   default gap is 0; the web and iced hosts use 8.
 - [ ] The tui host's hint line is a key legend. It is an app concern, not
   the host's.
-- [ ] The web host's HTML templates carry a badge; they should not.
 - [ ] An accented background on the focused window's title bar. The
   frontmost window is the focused one; demo-desktop can accent its bar.
 - [ ] Move and resize sub-app windows on the tui host. It emits no pointer
