@@ -174,11 +174,18 @@
       .waui-cursor-pointer.waui-pressed {
         background: rgb(122 162 247 / 0.16);
       }
-      /* A tile's keyboard focus (a tab stop): the accent, as an inset shadow
-         so it never shifts the layout, matching the click-selection ring
-         (`.waui-border-ring`). `:focus-visible` shows it for keyboard focus
-         only, so a mouse click keeps the selection ring, not a focus ring. */
-      .waui-cursor-pointer:focus-visible {
+      /* A focusable (a tile, a button, an input, a link) sits in an
+         overflow-clip row, which clips the browser's native focus outline
+         (it paints outside the box). `outline: none` drops it; the inset
+         shadow is the focus ring — the accent, matching the click-selection
+         ring (`.waui-border-ring`). `:focus-visible` shows it for keyboard
+         focus only, so a mouse click keeps the selection ring, not a focus
+         ring. */
+      .waui-cursor-pointer:focus-visible,
+      .waui-button:focus-visible,
+      .waui-input:focus-visible,
+      .waui-link:focus-visible {
+        outline: none;
         box-shadow: inset 0 0 0 2px #7aa2f7;
       }
       .waui-cursor-grab {

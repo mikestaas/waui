@@ -269,7 +269,7 @@ the site chrome, and the contract gaps.
   blanks the page; make it a no-op there.
 - [x] Enter on the todo input adds an entry. No host forwards an input's
   enter, and the contract has no input-submit event.
-- [ ] The web host's focus ring is janky while tabbing.
+- [x] The web host's focus ring is janky while tabbing.
 - [ ] The iced host's canvas is a tab stop on its web page; it should not be.
 - [ ] The tui host draws a box around a window's close marker. It is a
   close, not a tile.
