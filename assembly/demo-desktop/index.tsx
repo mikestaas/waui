@@ -345,9 +345,9 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
   return column(kids).id(1).align(ALIGN_START).stretch(STRETCH_BOTH).background(BACKGROUND_NONE);
 }
 
-/// The menu bar: the name, a spacer, the window count, a hint, and the repo
-/// link. The id-less nodes never diff, so only the count (id 4) and the
-/// link (id 5) do. The link's id is the hosts' handle for it: a keyboard
+/// The menu bar: the name, a spacer, the window count, the key legend, and
+/// the repo link. The id-less nodes never diff, so only the count (id 4) and
+/// the link (id 5) do. The link's id is the hosts' handle for it: a keyboard
 /// stop (the WIT's "may omit its id" is for a link the hosts do not reach).
 function menubar(nOpen: i32): Widget {
   const plural = nOpen == 1 ? '' : 's';
@@ -356,7 +356,10 @@ function menubar(nOpen: i32): Widget {
   kids.push(text('wasm ui demos', COLOR_DIM, SIZE_SMALL));
   kids.push(row([]).id(3).stretch(STRETCH_MAIN));
   kids.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
-  kids.push(text('double-click an icon to open', COLOR_DIM, SIZE_SMALL));
+  // The key legend: the hosts' hint lines carry only the host's name, so the
+  // keys are the app's to document. `q` is the tui host's, so it is out (on
+  // the web build it is a no-op).
+  kids.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
   kids.push(link('GitHub', 'https://github.com/mikestaas/waui', COLOR_ACCENT, SIZE_SMALL).id(5));
   return row(kids)
     .id(2)
@@ -450,6 +453,7 @@ function window(w: Win): Widget {
     .height(TITLEBAR_H)
     .background(BACKGROUND_BAR)
     .border(BORDER_LINE)
+    .gap(8)
     .cursor(CURSOR_GRAB);
 
   // The content slot: its id is the handle, and it is empty in this tree.

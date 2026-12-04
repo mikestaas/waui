@@ -171,11 +171,11 @@
   (data (i32.const 65582) "Shift+Tab")
   (data (i32.const 65591) "\E2\9C\95") ;; the close glyph (U+2715)
   (data (i32.const 65594) "wasm ui demos")
-  (data (i32.const 65607) "double-click an icon to open")
-  (data (i32.const 65635) "GitHub")
-  (data (i32.const 65641) "https://github.com/mikestaas/waui")
-   (data (i32.const 65674) "Control+Alt+Tab")
-   (data (i32.const 65689) "Control+Alt+Shift+Tab")
+  (data (i32.const 65607) "tab: focus  enter: click  esc: close")
+  (data (i32.const 65643) "GitHub")
+  (data (i32.const 65649) "https://github.com/mikestaas/waui")
+   (data (i32.const 65682) "Control+Alt+Tab")
+   (data (i32.const 65697) "Control+Alt+Shift+Tab")
 
   ;; ================================================================ the ABI
 
@@ -898,7 +898,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (call $label (i32.const 65607) (i32.const 28)) (ref.null $bytes) (i32.const 4)))
+        (call $label (i32.const 65607) (i32.const 36)) (ref.null $bytes) (i32.const 4)))
     (array.set $flats (local.get $arr) (i32.const 7)
       (struct.new $flat
         (i32.const 5) (i32.const 5) (i32.const 2)
@@ -908,8 +908,8 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (call $label (i32.const 65635) (i32.const 6))
-        (call $label (i32.const 65641) (i32.const 33))
+        (call $label (i32.const 65643) (i32.const 6))
+        (call $label (i32.const 65649) (i32.const 33))
         (i32.const 5)))
     ;; The grid area (6) and the grid (7): the rows (8+r) and the tiles.
     (array.set $flats (local.get $arr) (i32.const 8)
@@ -1049,7 +1049,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
                 (i32.const 0) (i32.const 36)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
+                (i32.const 8) (i32.const 0) (i32.const 1) (i32.const 0)
                 (i32.const 2) (i32.const 1) (i32.const 0) (i32.const 0)
                 (i32.const 2)
                 (ref.null $bytes) (ref.null $bytes) (i32.const 0)))
@@ -2245,7 +2245,7 @@
               (i32.eqz (local.get $what))
               (i32.or
                 (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65582) (i32.const 9))
-                (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65674) (i32.const 15))))
+                (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65682) (i32.const 15))))
           (then
             ;; Shift+tab / Control+Alt+Tab: drop the frontmost below the rest.
             (local.set $what (i32.const 3))
@@ -2253,7 +2253,7 @@
               (call $ssub (call $win-min-z) (i32.const 1)))))
         (if (i32.and
               (i32.eqz (local.get $what))
-              (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65689) (i32.const 21)))
+              (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65697) (i32.const 21)))
           (then
             ;; Control+Alt+Shift+Tab: raise the backmost to the front.
             (local.set $what (i32.const 4))

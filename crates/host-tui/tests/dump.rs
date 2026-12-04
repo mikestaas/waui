@@ -210,7 +210,7 @@ fn assert_counter_frame(path: &Path, producer: &str) {
     let frame = dump(path, &[], None, None);
     let ls = lines(&frame);
     assert!(
-        ls.iter().any(|l| l.plain.contains("q: quit")),
+        ls.iter().any(|l| l.plain.contains("(tui)")),
         "the hint bar is clipped: {:?}",
         ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
     );
@@ -312,7 +312,7 @@ fn assert_todo_frame(path: &Path, producer: &str) {
     let frame = dump(path, &[], None, None);
     let ls = lines(&frame);
     assert!(
-        ls.iter().any(|l| l.plain.contains("q: quit")),
+        ls.iter().any(|l| l.plain.contains("(tui)")),
         "the hint bar is clipped: {:?}",
         ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
     );
@@ -408,10 +408,10 @@ fn counter_dump_wat() {
     assert_counter_frame(&component_path_wat("demo-counter"), "wat");
 }
 
-/// `--width` sizes the dump buffer like a terminal of that width: the
-/// hint bar wraps, every word of it stays visible, and no line overruns
-/// the width. The default buffer (floored at half the hint's length) is
-/// wider than 40 columns, so the flag changes the frame.
+/// `--width` sizes the dump buffer like a terminal of that width: every
+/// word of the hint bar stays visible, and no line overruns the width.
+/// The default buffer (the app's width plus its margins) is narrower than
+/// 40 columns, so the flag changes the frame.
 #[test]
 fn counter_dump_width() {
     let _guard = RUST_BUILD_LOCK
@@ -427,20 +427,7 @@ fn counter_dump_width() {
             words.push(w.to_string());
         }
     }
-    let want = [
-        "waui",
-        "(tui)",
-        "tab",
-        "or",
-        "up/down:",
-        "focus",
-        "enter/space:",
-        "click",
-        "type:",
-        "input",
-        "q:",
-        "quit",
-    ];
+    let want = ["waui", "(tui)"];
     assert!(
         want.iter().all(|w| words.iter().any(|s| s == *w)),
         "the hint bar lost words at 40 columns: {words:?}"
@@ -453,8 +440,9 @@ fn counter_dump_width() {
 
     let default = lines(&dump(&path, &[], None, None));
     assert!(
-        default.iter().any(|l| l.plain.chars().count() > 40),
-        "the default buffer should be wider than 40 columns"
+        default.iter().all(|l| l.plain.chars().count() < 40),
+        "the default buffer should be narrower than 40 columns: {:?}",
+        default.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
     );
 }
 
@@ -553,7 +541,8 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     args.push("100".to_string());
     let frame = run_dump(path, &args, None, width);
     let ls = lines(&frame);
-    // The windowing hint (a window is open): every word stays visible.
+    // The key legend (the app's own, in the menu bar): every word stays
+    // visible.
     let mut words = Vec::new();
     for l in &ls {
         for w in l.plain.split_whitespace() {
@@ -562,7 +551,7 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     }
     assert!(
         words.iter().any(|w| w == "esc:"),
-        "the windowing hint (esc: close) should be visible: {words:?}"
+        "the key legend (esc: close) should be visible: {words:?}"
     );
     assert!(
         ls.iter().any(|l| l.plain.contains("1 window")),

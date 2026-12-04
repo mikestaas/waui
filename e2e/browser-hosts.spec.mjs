@@ -35,12 +35,10 @@ for (const demo of demos) {
   for (const producer of producers) {
     test(`tui host: ${demo} (${producer})`, async ({ page }) => {
       await page.goto(`/tui/index.html?demo=${demo}&producer=${producer}`);
-      // The first frame: the hint bar, always. It renders only once the
-      // host is running, so it is also the load signal (a failed load
-      // leaves no terminal text).
-      await expect
-        .poll(() => terminalText(page), { timeout: 30_000 })
-        .toContain('tab or up/down: focus');
+      // The first frame: the hint bar (the host's name), always. It renders
+      // only once the host is running, so it is also the load signal (a
+      // failed load leaves no terminal text).
+      await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('waui (tui)');
 
       if (demo === 'counter') {
         expect(await terminalText(page)).toContain('│+│');
@@ -322,10 +320,9 @@ test('tui host: desktop (rust) renders the registry icons as images', async ({ p
 // viewport: fit at 1280x720, shrink it, and expect the rows to follow.
 test('tui host: the fit addon resizes the terminal to the viewport', async ({ page }) => {
   await page.goto('/tui/index.html?demo=counter&producer=rust');
-  // The first frame: the hint bar, always (a failed load leaves no text).
-  await expect
-    .poll(() => terminalText(page), { timeout: 30_000 })
-    .toContain('tab or up/down: focus');
+  // The first frame: the hint bar (the host's name), always (a failed load
+  // leaves no text).
+  await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('waui (tui)');
   const size = () => page.evaluate(() => [window.term.cols, window.term.rows]);
   // The first fit (after open) has run by now; record the fitted size.
   const [cols, rows] = await size();

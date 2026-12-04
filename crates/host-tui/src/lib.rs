@@ -56,14 +56,15 @@ use host_shared::{
 // The contract's style tokens, aliased to avoid clashing with ratatui's
 // `Color` and `Style`.
 use host_shared::waui::ui::widget::{
-    Align as WAlign, Color as WColor, Cursor as WCursor, Size as WSize, Stretch as WStretch,
-    Style as WStyle,
+    Align as WAlign, Background as WBackground, Color as WColor, Cursor as WCursor, Size as WSize,
+    Stretch as WStretch, Style as WStyle,
 };
 
 use ratatui::{
     backend::TestBackend,
     layout::{Alignment, Constraint, Layout, Margin, Rect, Size},
     style::{Color, Modifier, Style},
+    text::Line,
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
     Frame, Terminal,
 };
@@ -550,12 +551,15 @@ fn image_slot(width: u32, height: u32) -> Size {
 
 /// A container's box, if it has one: a positioned container (a window) or a
 /// tile (the component's `cursor: pointer` marker, in-flow) is a bordered
-/// box; the rest flow without a box.
-fn is_box(style: &ContainerStyle, has_registry: bool) -> bool {
-    style.positioned || (has_registry && is_tile(style))
+/// box; the rest flow without a box. A pointer container in a window's
+/// content (`in_window`) is window chrome (a close marker), not a grid tile,
+/// so it takes no box: the tile chrome is a registry-host concern, and a
+/// window's content is seated with the registry off.
+fn is_box(style: &ContainerStyle, has_registry: bool, in_window: bool) -> bool {
+    style.positioned || (has_registry && !in_window && is_tile(style))
 }
 
-pub fn width_of(node: &Tree, has_registry: bool) -> u16 {
+pub fn width_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
     match node {
         Tree::Text(content, _) => content.chars().count() as u16,
         // A link is its label: the href is the host's, not the layout's.
@@ -580,15 +584,16 @@ pub fn width_of(node: &Tree, has_registry: bool) -> u16 {
         // child plus the two border columns and the padding (the component's
         // pixel padding scaled to cells).
         Tree::Row(_, _, style, children) | Tree::Column(_, _, style, children)
-            if is_box(style, has_registry) =>
+            if is_box(style, has_registry, in_window) =>
         {
+            let in_window = in_window || style.positioned;
             if style.positioned && style.w > 0 {
                 (style.w / CELL_W).max(1) as u16
             } else {
                 let pad = (style.padding / CELL_W) as u16;
                 children
                     .iter()
-                    .map(|c| width_of(c, false))
+                    .map(|c| width_of(c, false, in_window))
                     .max()
                     .unwrap_or(0)
                     + 2
@@ -597,21 +602,27 @@ pub fn width_of(node: &Tree, has_registry: bool) -> u16 {
         }
         // In-flow: a positioned child (a window) is out of flow, so it takes
         // no space in the row/column's extent.
-        Tree::Row(_, _, _, children) => children
-            .iter()
-            .filter(|c| !is_positioned(c))
-            .map(|c| width_of(c, has_registry))
-            .sum(),
-        Tree::Column(_, _, _, children) => children
-            .iter()
-            .filter(|c| !is_positioned(c))
-            .map(|c| width_of(c, has_registry))
-            .max()
-            .unwrap_or(0),
+        Tree::Row(_, _, style, children) => {
+            let in_window = in_window || style.positioned;
+            children
+                .iter()
+                .filter(|c| !is_positioned(c))
+                .map(|c| width_of(c, has_registry, in_window))
+                .sum()
+        }
+        Tree::Column(_, _, style, children) => {
+            let in_window = in_window || style.positioned;
+            children
+                .iter()
+                .filter(|c| !is_positioned(c))
+                .map(|c| width_of(c, has_registry, in_window))
+                .max()
+                .unwrap_or(0)
+        }
     }
 }
 
-pub fn height_of(node: &Tree, has_registry: bool) -> u16 {
+pub fn height_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
     match node {
         Tree::Text(..) => 1,
         Tree::Link(..) => 1,
@@ -625,15 +636,16 @@ pub fn height_of(node: &Tree, has_registry: bool) -> u16 {
         // child plus the two border rows and the padding (the component's
         // pixel padding scaled to cells).
         Tree::Row(_, _, style, children) | Tree::Column(_, _, style, children)
-            if is_box(style, has_registry) =>
+            if is_box(style, has_registry, in_window) =>
         {
+            let in_window = in_window || style.positioned;
             if style.positioned && style.h > 0 {
                 (style.h / CELL_H).max(1) as u16
             } else {
                 let pad = (style.padding / CELL_H) as u16;
                 children
                     .iter()
-                    .map(|c| height_of(c, false))
+                    .map(|c| height_of(c, false, in_window))
                     .max()
                     .unwrap_or(0)
                     + 2
@@ -642,17 +654,23 @@ pub fn height_of(node: &Tree, has_registry: bool) -> u16 {
         }
         // In-flow: a positioned child (a window) is out of flow, so it takes
         // no space in the row/column's extent.
-        Tree::Row(_, _, _, children) => children
-            .iter()
-            .filter(|c| !is_positioned(c))
-            .map(|c| height_of(c, has_registry))
-            .max()
-            .unwrap_or(0),
-        Tree::Column(_, _, _, children) => children
-            .iter()
-            .filter(|c| !is_positioned(c))
-            .map(|c| height_of(c, has_registry))
-            .sum(),
+        Tree::Row(_, _, style, children) => {
+            let in_window = in_window || style.positioned;
+            children
+                .iter()
+                .filter(|c| !is_positioned(c))
+                .map(|c| height_of(c, has_registry, in_window))
+                .max()
+                .unwrap_or(0)
+        }
+        Tree::Column(_, _, style, children) => {
+            let in_window = in_window || style.positioned;
+            children
+                .iter()
+                .filter(|c| !is_positioned(c))
+                .map(|c| height_of(c, has_registry, in_window))
+                .sum()
+        }
     }
 }
 
@@ -823,8 +841,11 @@ fn fills_cross(node: &Tree, row: bool) -> bool {
 
 /// A child's content size along the main / cross axes, per the container's
 /// direction.
-fn content_main_cross(node: &Tree, row: bool, has_registry: bool) -> (u16, u16) {
-    let (w, h) = (width_of(node, has_registry), height_of(node, has_registry));
+fn content_main_cross(node: &Tree, row: bool, has_registry: bool, in_window: bool) -> (u16, u16) {
+    let (w, h) = (
+        width_of(node, has_registry, in_window),
+        height_of(node, has_registry, in_window),
+    );
     if row {
         (w, h)
     } else {
@@ -850,7 +871,11 @@ fn child_rects(
     style: &ContainerStyle,
     children: &[Tree],
     has_registry: bool,
+    in_window: bool,
 ) -> Vec<(usize, Rect)> {
+    // The children's window context: a positioned container (a window) puts
+    // its children in a window, whatever the container's own context.
+    let in_window = in_window || style.positioned;
     // The content area, inset by the container's padding (the component's
     // pixel padding scaled to cells along each axis).
     let pad_x = (style.padding / CELL_W) as u16;
@@ -887,7 +912,7 @@ fn child_rects(
             } else if fills_main(child, row) {
                 0
             } else {
-                content_main_cross(child, row, has_registry).0
+                content_main_cross(child, row, has_registry, in_window).0
             }
         })
         .sum::<u16>()
@@ -922,7 +947,7 @@ fn child_rects(
         }
         placed_any = true;
         let (ex_main, ex_cross) = explicit_main_cross(child, row);
-        let (c_main, c_cross) = content_main_cross(child, row, has_registry);
+        let (c_main, c_cross) = content_main_cross(child, row, has_registry, in_window);
         let main_sz = if ex_main > 0 {
             ex_main
         } else if fills_main(child, row) {
@@ -960,8 +985,8 @@ fn child_rects(
     for i in positioned {
         let child = &children[i];
         let (w, h) = (
-            width_of(child, has_registry),
-            height_of(child, has_registry),
+            width_of(child, has_registry, in_window),
+            height_of(child, has_registry, in_window),
         );
         let x = inner.x + pos_x(child).min(inner.width.saturating_sub(w.max(1)));
         let y = inner.y + pos_y(child).min(inner.height.saturating_sub(h.max(1)));
@@ -970,11 +995,83 @@ fn child_rects(
     out
 }
 
+/// Whether a node draws anything on an absolute buffer row: a leaf (and a
+/// box, whose border and clear span its whole rect) covers its rect; a plain
+/// container covers only what its children cover. A content slot (a seated
+/// window) covers its rect.
+fn covers_row(
+    node: &Tree,
+    rect: Rect,
+    row: u16,
+    has_registry: bool,
+    in_window: bool,
+    windows: &[Window],
+) -> bool {
+    if rect.y > row || rect.y + rect.height <= row {
+        return false;
+    }
+    match node {
+        Tree::Text(..) | Tree::Link(..) | Tree::Button(..) | Tree::Input(..) | Tree::Image(..) => {
+            true
+        }
+        Tree::Row(id, align, style, children) | Tree::Column(id, align, style, children) => {
+            if is_box(style, has_registry, in_window) {
+                return true;
+            }
+            // A content slot seats a window's tree, which fills the slot.
+            if let Some(i) = *id {
+                if windows.iter().any(|w| w.handle == i) {
+                    return true;
+                }
+            }
+            let row_dir = matches!(node, Tree::Row(..));
+            let placed = child_rects(
+                rect,
+                *align,
+                row_dir,
+                style,
+                children,
+                has_registry,
+                in_window,
+            );
+            placed
+                .iter()
+                .any(|(i, r)| covers_row(&children[*i], *r, row, has_registry, in_window, windows))
+        }
+    }
+}
+
 // --------------------------------------------------------------------------
 // Rendering: the tree as ratatui widgets.
 
+/// The `bar` background token in a terminal: no pixels for a fill, so a
+/// non-box bar container draws a bottom line on its last row, when that row
+/// is free of child content (a bar whose last row is occupied gets none).
+fn bar_bottom_line(
+    frame: &mut Frame,
+    style: &ContainerStyle,
+    node: &Tree,
+    area: Rect,
+    has_registry: bool,
+    in_window: bool,
+    windows: &[Window],
+) {
+    if style.background != WBackground::Bar || area.height == 0 {
+        return;
+    }
+    let row = area.y + area.height - 1;
+    if covers_row(node, area, row, has_registry, in_window, windows) {
+        return;
+    }
+    let line = Line::from("\u{2500}".repeat(area.width as usize))
+        .style(Style::default().fg(Color::DarkGray));
+    frame.buffer_mut().set_line(area.x, row, &line, area.width);
+}
+
 /// Map a node to a widget and render it into `area`. `has_registry` enables
-/// the tile chrome (a bordered box) on the app's tiles. A content slot (a
+/// the tile chrome (a bordered box) on the app's tiles. `in_window` marks a
+/// node in a window's content: its pointer containers are window chrome (a
+/// close marker), not grid tiles, so they take no box. A content slot (a
 /// container whose id is a window's handle) seats the opened component's
 /// tree there, centered in the slot's area.
 fn render(
@@ -983,17 +1080,22 @@ fn render(
     area: Rect,
     focus: Option<u32>,
     has_registry: bool,
+    in_window: bool,
     windows: &[Window],
     images: &mut ImageState,
 ) {
     // A content slot: seat the opened component's tree here (centered). The
-    // slot is empty in the app's tree; the window's tree fills it.
+    // slot is empty in the app's tree; the window's tree fills it, in a
+    // window (its pointer containers are chrome, not tiles).
     if let Some(i) = match node {
         Tree::Row(id, ..) | Tree::Column(id, ..) => *id,
         _ => None,
     } {
         if let Some(win) = windows.iter().find(|w| w.handle == i) {
-            let (cw, ch) = (width_of(&win.tree, false), height_of(&win.tree, false));
+            let (cw, ch) = (
+                width_of(&win.tree, false, true),
+                height_of(&win.tree, false, true),
+            );
             let cw = cw.min(area.width);
             let ch = ch.min(area.height);
             if cw > 0 && ch > 0 {
@@ -1005,6 +1107,7 @@ fn render(
                     Rect::new(x, y, cw, ch),
                     focus,
                     false,
+                    true,
                     windows,
                     images,
                 );
@@ -1121,7 +1224,7 @@ fn render(
         }
         // A box (a tile or a window): a bordered box around its children,
         // the focus ring on the border when a focused tile.
-        Tree::Row(id, align, style, children) if is_box(style, has_registry) => {
+        Tree::Row(id, align, style, children) if is_box(style, has_registry, in_window) => {
             render_box(
                 frame,
                 id,
@@ -1132,11 +1235,12 @@ fn render(
                 area,
                 focus,
                 has_registry,
+                in_window,
                 windows,
                 images,
             );
         }
-        Tree::Column(id, align, style, children) if is_box(style, has_registry) => {
+        Tree::Column(id, align, style, children) if is_box(style, has_registry, in_window) => {
             render_box(
                 frame,
                 id,
@@ -1147,12 +1251,14 @@ fn render(
                 area,
                 focus,
                 has_registry,
+                in_window,
                 windows,
                 images,
             );
         }
         Tree::Row(_, align, style, children) => {
-            let placed = child_rects(area, *align, true, style, children, has_registry);
+            bar_bottom_line(frame, style, node, area, has_registry, in_window, windows);
+            let placed = child_rects(area, *align, true, style, children, has_registry, in_window);
             for (i, child_area) in placed {
                 render(
                     frame,
@@ -1160,13 +1266,23 @@ fn render(
                     child_area,
                     focus,
                     has_registry,
+                    in_window,
                     windows,
                     images,
                 );
             }
         }
         Tree::Column(_, align, style, children) => {
-            let placed = child_rects(area, *align, false, style, children, has_registry);
+            bar_bottom_line(frame, style, node, area, has_registry, in_window, windows);
+            let placed = child_rects(
+                area,
+                *align,
+                false,
+                style,
+                children,
+                has_registry,
+                in_window,
+            );
             for (i, child_area) in placed {
                 render(
                     frame,
@@ -1174,6 +1290,7 @@ fn render(
                     child_area,
                     focus,
                     has_registry,
+                    in_window,
                     windows,
                     images,
                 );
@@ -1197,6 +1314,7 @@ fn render_box(
     area: Rect,
     focus: Option<u32>,
     has_registry: bool,
+    in_window: bool,
     windows: &[Window],
     images: &mut ImageState,
 ) {
@@ -1222,7 +1340,10 @@ fn render_box(
     // A terminal cell keeps whatever was last drawn in it, so a positioned
     // box (a window) must clear its interior to cover what is behind it.
     frame.render_widget(Clear, inner);
-    let placed = child_rects(inner, align, row, style, children, has_registry);
+    // The children's window context: a positioned box (a window) puts its
+    // children in a window, whatever the box's own context.
+    let in_window = in_window || style.positioned;
+    let placed = child_rects(inner, align, row, style, children, has_registry, in_window);
     for (i, child_area) in placed {
         render(
             frame,
@@ -1230,6 +1351,7 @@ fn render_box(
             child_area,
             focus,
             has_registry,
+            in_window,
             windows,
             images,
         );
@@ -1252,27 +1374,21 @@ fn render_image_placeholder(frame: &mut Frame, area: Rect) {
 }
 
 // --------------------------------------------------------------------------
-// The hint bar: the host's key legend, per whether a window is open.
+// The hint bar: the host's name. The key legend is the app's concern (the
+// desktop's menu bar draws its own); the host only identifies itself.
 
 /// Its length floors the default `--dump` buffer's width (half of it), so
 /// the bar wraps to at most two rows.
-pub const HINT: &str =
-    " waui (tui)   tab or up/down: focus   enter/space: click   type: input   q: quit ";
-pub const HINT_WINDOWS: &str =
-    " waui (tui)   tab or up/down: focus   enter: click/open   type: input   esc: close   q: quit ";
+pub const HINT: &str = " waui (tui) ";
 
-pub fn hint_text(has_windows: bool) -> &'static str {
-    if has_windows {
-        HINT_WINDOWS
-    } else {
-        HINT
-    }
+pub fn hint_text() -> &'static str {
+    HINT
 }
 
 /// The hint bar widget: dim, left-aligned, wrapping. `trim: false` keeps
 /// the hint's leading space, so a wide terminal renders the bar unchanged.
-fn hint_bar(has_windows: bool) -> Paragraph<'static> {
-    Paragraph::new(hint_text(has_windows))
+fn hint_bar() -> Paragraph<'static> {
+    Paragraph::new(hint_text())
         .style(Style::default().fg(Color::DarkGray))
         .alignment(Alignment::Left)
         .wrap(Wrap { trim: false })
@@ -1280,8 +1396,8 @@ fn hint_bar(has_windows: bool) -> Paragraph<'static> {
 
 /// The bar's row count at a width: as many rows as the hint wraps to, one
 /// on a wide terminal.
-pub fn hint_rows(width: u16, has_windows: bool) -> u16 {
-    hint_bar(has_windows).line_count(width).max(1) as u16
+pub fn hint_rows(width: u16) -> u16 {
+    hint_bar().line_count(width).max(1) as u16
 }
 
 /// The root's area within `area`: it fills the space along a stretched axis
@@ -1293,11 +1409,11 @@ fn root_area(root: &Tree, area: Rect, has_registry: bool) -> Rect {
             // A row: main = width, cross = height.
             let w = match style.stretch {
                 WStretch::Main | WStretch::Both => area.width,
-                _ => width_of(root, has_registry).min(area.width),
+                _ => width_of(root, has_registry, false).min(area.width),
             };
             let h = match style.stretch {
                 WStretch::Cross | WStretch::Both => area.height,
-                _ => height_of(root, has_registry).min(area.height),
+                _ => height_of(root, has_registry, false).min(area.height),
             };
             (w, h)
         }
@@ -1305,18 +1421,18 @@ fn root_area(root: &Tree, area: Rect, has_registry: bool) -> Rect {
             // A column: main = height, cross = width.
             let w = match style.stretch {
                 WStretch::Cross | WStretch::Both => area.width,
-                _ => width_of(root, has_registry).min(area.width),
+                _ => width_of(root, has_registry, false).min(area.width),
             };
             let h = match style.stretch {
                 WStretch::Main | WStretch::Both => area.height,
-                _ => height_of(root, has_registry).min(area.height),
+                _ => height_of(root, has_registry, false).min(area.height),
             };
             (w, h)
         }
         // A leaf root (a single widget) is centered at its content size.
         _ => (
-            width_of(root, has_registry).min(area.width),
-            height_of(root, has_registry).min(area.height),
+            width_of(root, has_registry, false).min(area.width),
+            height_of(root, has_registry, false).min(area.height),
         ),
     };
     Rect::new(
@@ -1331,9 +1447,8 @@ fn root_area(root: &Tree, area: Rect, has_registry: bool) -> Rect {
 /// are the app's own positioned children (the component draws their chrome
 /// and placement); the host seats each in its content slot. `has_registry`
 /// marks a multi-window host (the tile chrome applies to its tiles whether
-/// or not a window is open); the hint bar's windowing keys apply only while
-/// a window is open. The ring's focus highlights its target wherever it sits
-/// (the app or a seated window).
+/// or not a window is open). The ring's focus highlights its target wherever
+/// it sits (the app or a seated window).
 pub fn draw(
     frame: &mut Frame,
     app: &Tree,
@@ -1344,15 +1459,16 @@ pub fn draw(
     images: &mut ImageState,
 ) {
     let area = frame.area();
-    let has_windows = !windows.is_empty();
     // The bar takes its wrapped rows, at most the terminal's.
-    let rows = hint_rows(area.width, has_windows).min(area.height.max(1));
+    let rows = hint_rows(area.width).min(area.height.max(1));
     let bars: [Rect; 2] =
         Layout::vertical([Constraint::Length(rows), Constraint::Min(0)]).areas(area);
-    frame.render_widget(hint_bar(has_windows), bars[0]);
+    frame.render_widget(hint_bar(), bars[0]);
 
     // The app: its root fills the space along a stretched axis (the app's
-    // root is `stretch: both`) and is centered along the rest.
+    // root is `stretch: both`) and is centered along the rest. The app's
+    // root is not in a window, so its pointer containers are tiles, not
+    // window chrome.
     let root_area = root_area(app, bars[1], has_registry);
     if root_area.width > 0 && root_area.height > 0 {
         render(
@@ -1361,6 +1477,7 @@ pub fn draw(
             root_area,
             app_focus,
             has_registry,
+            false,
             windows,
             images,
         );
@@ -1802,21 +1919,21 @@ pub fn dump_frame(
     has_registry: bool,
     images: &mut ImageState,
 ) -> String {
-    let has_windows = !windows.is_empty();
     // The buffer fits the app whole, floored at half the hint's length, so
     // the bar wraps to at most two rows; it also widens and grows until the
     // app's positioned windows fit.
     let (pos_x, pos_y) = positioned_extent(tree);
     let w = width.unwrap_or_else(|| {
-        let base = width_of(tree, has_registry)
-            .max((hint_text(has_windows).chars().count() / 2) as u16)
-            + 2;
+        let base =
+            width_of(tree, has_registry, false).max((hint_text().chars().count() / 2) as u16) + 2;
         base.max(pos_x)
     });
     // The bar's wrapped rows, then the app with one margin row above and
     // below, and the windows' extent.
-    let hint = hint_rows(w, has_windows);
-    let area_h = height_of(tree, has_registry).max(pos_y).saturating_add(2);
+    let hint = hint_rows(w);
+    let area_h = height_of(tree, has_registry, false)
+        .max(pos_y)
+        .saturating_add(2);
     let h = area_h + hint;
     let mut terminal = Terminal::new(TestBackend::new(w, h)).expect("failed to create terminal");
     // The ring seats on the app's first target (a link, a button, or a
@@ -1913,7 +2030,7 @@ mod tests {
     #[test]
     fn the_hint_bar_wraps_on_a_narrow_terminal() {
         let mut terminal =
-            Terminal::new(TestBackend::new(40, 12)).expect("failed to create terminal");
+            Terminal::new(TestBackend::new(8, 12)).expect("failed to create terminal");
         let tree = Tree::Column(None, WAlign::Center, ContainerStyle::default(), Vec::new());
         terminal
             .draw(|f| draw(f, &tree, None, &[], 0, false, &mut ImageState::default()))
@@ -1922,7 +2039,7 @@ mod tests {
         assert_eq!(
             visible_words(&terminal),
             want,
-            "the hint bar lost words on a 40-column terminal"
+            "the hint bar lost words on an 8-column terminal"
         );
     }
 

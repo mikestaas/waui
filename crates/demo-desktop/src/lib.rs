@@ -347,9 +347,9 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
         .background(Background::None)
 }
 
-/// The menu bar: the name, a spacer, the window count, a hint, and the repo
-/// link. The id-less nodes never diff, so only the count (id 4) and the
-/// link (id 5) do. The link's id is the hosts' handle for it: a keyboard
+/// The menu bar: the name, a spacer, the window count, the key legend, and
+/// the repo link. The id-less nodes never diff, so only the count (id 4) and
+/// the link (id 5) do. The link's id is the hosts' handle for it: a keyboard
 /// stop (the WIT's "may omit its id" is for a link the hosts do not reach).
 fn menubar(n_open: usize) -> Tree {
     let (count, plural) = (n_open.to_string(), if n_open == 1 { "" } else { "s" });
@@ -362,8 +362,11 @@ fn menubar(n_open: usize) -> Tree {
             Style::new(Color::Dim, Size::Small),
         )
         .id(4),
+        // The key legend: the hosts' hint lines carry only the host's name,
+        // so the keys are the app's to document. `q` is the tui host's, so
+        // it is out (on the web build it is a no-op).
         Tree::text(
-            "double-click an icon to open",
+            "tab: focus  enter: click  esc: close",
             Style::new(Color::Dim, Size::Small),
         ),
         Tree::link(
@@ -491,6 +494,7 @@ fn window(w: &Window) -> Tree {
         .height(TITLEBAR_H)
         .background(Background::Bar)
         .border(Border::Line)
+        .gap(8)
         .cursor(Cursor::Grab);
 
     // The content slot: its id is the handle (the host seats the opened

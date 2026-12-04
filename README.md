@@ -273,12 +273,12 @@ the site chrome, and the contract gaps.
 - [x] Remove the badge from the web index and the tui host's web page, and
   all references to it.
 - [ ] The iced host's canvas is a tab stop on its web page; it should not be.
-- [ ] The tui host draws a box around a window's close marker. It is a
+- [x] The tui host draws a box around a window's close marker. It is a
   close, not a tile.
-- [ ] A line under the title bar on the tui host's sub-app windows.
-- [ ] A space between the window icon and title on the tui host. The tui's
+- [x] A line under the title bar on the tui host's sub-app windows.
+- [x] A space between the window icon and title on the tui host. The tui's
   default gap is 0; the web and iced hosts use 8.
-- [ ] The tui host's hint line is a key legend. It is an app concern, not
+- [x] The tui host's hint line is a key legend. It is an app concern, not
   the host's.
 - [ ] An accented background on the focused window's title bar. The
   frontmost window is the focused one; demo-desktop can accent its bar.
