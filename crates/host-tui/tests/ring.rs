@@ -9,6 +9,7 @@
 //! producer only: the ring is host code, and the three producers' trees are
 //! the dump goldens' parity gate.
 
+use host_shared::waui::ui::widget::Cursor as WCursor;
 use host_shared::{build_tree, read_manifest, App, Tree};
 use host_tui::{active_target, focus_newest_window, reseat, step_focus, Host, Surface};
 use wasmtime::component::*;
@@ -75,14 +76,20 @@ fn the_ring_spans_main_and_windows() {
         "the fresh ring should be the main app's stops"
     );
 
-    // Open the counter (tile 100): the window's close marker and its two
-    // buttons join the ring — the close the app's (it is in the app's tree),
-    // the buttons the window's.
+    // Open the counter (tile 100): the window's chrome and content join the
+    // ring — the title bar, the close marker, and the grip are all in the
+    // app's tree, so the app owns them; the buttons are the window's.
     app.call_on_double_click(&mut store, 100)
         .expect("double-click() failed");
     let (tree, ids) = ring(&mut store, &app);
     let mut want = main_stops();
-    want.extend_from_slice(&[(410000, 0), (2, 10000), (4, 10000)]);
+    want.extend_from_slice(&[
+        (210000, 0),
+        (410000, 0),
+        (2, 10000),
+        (4, 10000),
+        (510000, 0),
+    ]);
     assert_eq!(
         ids, want,
         "the open window's stops should inline at its content slot"
@@ -99,7 +106,7 @@ fn the_ring_spans_main_and_windows() {
     }
     assert_eq!(
         active_target(&mut store, &mut surf, 1),
-        (2, false, false, false, 10000),
+        (2, false, false, false, 10000, WCursor::Default),
         "the opened window should take the ring on its first stop"
     );
     let n = surf.targets.len();
@@ -115,8 +122,8 @@ fn the_ring_spans_main_and_windows() {
     );
     assert_eq!(
         active_target(&mut store, &mut surf, 1),
-        (4, false, false, false, 10000),
-        "the back wrap must land on the window's last stop"
+        (510000, false, false, false, 0, WCursor::Resize),
+        "the back wrap must land on the frame's last stop (the grip)"
     );
     step_focus(&mut surf, false);
     assert_eq!(
@@ -137,7 +144,8 @@ fn the_ring_spans_main_and_windows() {
         let windows = &store.data().windows;
         reseat(&tree, true, windows, &mut surf);
     }
-    let (id, _is_input, _is_tile, _is_link, owner) = active_target(&mut store, &mut surf, 0);
+    let (id, _is_input, _is_tile, _is_link, owner, _cursor) =
+        active_target(&mut store, &mut surf, 0);
     assert_eq!(
         owner, 0,
         "after the close the ring must land on a main stop, not a stale window stop ({id})"

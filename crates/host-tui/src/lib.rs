@@ -62,7 +62,7 @@ use host_shared::waui::ui::widget::{
 
 use ratatui::{
     backend::TestBackend,
-    layout::{Alignment, Constraint, Layout, Margin, Rect, Size},
+    layout::{Alignment, Constraint, Layout, Margin, Position, Rect, Size},
     style::{Color, Modifier, Style},
     text::Line,
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
@@ -153,6 +153,11 @@ pub struct Host {
     pub windows: Vec<Window>,
     /// The next window handle (the host's flat id, from [`HANDLE_BASE`]).
     pub next_handle: u32,
+    /// The app area in pixels (the terminal's, minus the hint bar's rows):
+    /// what the world's `viewport` import reports, and the space a pointer
+    /// cell maps into. `(0, 0)` on a dump (the unknown size: a component
+    /// skips viewport-dependent math on it) and until a driver sets it.
+    pub viewport: (u32, u32),
 }
 
 /// The first window handle. The app uses a window's handle as the id of the
@@ -175,6 +180,7 @@ impl Default for Host {
             image: ImageState::default(),
             windows: Vec::new(),
             next_handle: HANDLE_BASE,
+            viewport: (0, 0),
         }
     }
 }
@@ -229,6 +235,8 @@ impl Host {
             },
             windows: Vec::new(),
             next_handle: HANDLE_BASE,
+            // The same size: a window's clamps are against the same terminal.
+            viewport: self.viewport,
         }
     }
 }
@@ -252,10 +260,13 @@ impl AppImports for Host {
             })
             .collect()
     }
-    // This host has no viewport: the unknown size (see the WIT note). A
-    // component skips viewport-dependent math (a drag clamp) on `(0, 0)`.
+    // The app area in pixels, as the driver set it (the terminal's, minus the
+    // hint bar's rows). `(0, 0)` on a dump and until a driver sets it: the
+    // unknown size (see the WIT note), which a component skips
+    // viewport-dependent math (a drag clamp) on.
     fn viewport(&mut self) -> ViewportSize {
-        ViewportSize { w: 0, h: 0 }
+        let (w, h) = self.viewport;
+        ViewportSize { w, h }
     }
     /// Open a window running the entry with `name`: the entry's component
     /// in a new store, seated in the app's content slot (the container whose
@@ -1374,12 +1385,13 @@ fn render_image_placeholder(frame: &mut Frame, area: Rect) {
 }
 
 // --------------------------------------------------------------------------
-// The hint bar: the host's name. The key legend is the app's concern (the
-// desktop's menu bar draws its own); the host only identifies itself.
+// The hint bar: the host's name and its own keys. The app's key legend is
+// the app's concern (the desktop's menu bar draws its own); the host
+// documents only what it does — the arrow keys nudge a window.
 
 /// Its length floors the default `--dump` buffer's width (half of it), so
 /// the bar wraps to at most two rows.
-pub const HINT: &str = " waui (tui) ";
+pub const HINT: &str = " waui (tui)  arrows move or resize a window ";
 
 pub fn hint_text() -> &'static str {
     HINT
@@ -1398,6 +1410,37 @@ fn hint_bar() -> Paragraph<'static> {
 /// on a wide terminal.
 pub fn hint_rows(width: u16) -> u16 {
     hint_bar().line_count(width).max(1) as u16
+}
+
+/// The app area within `area`: below the hint bar's wrapped rows (the render
+/// path's `bars[1]`). Pointer cells and the viewport are in this space.
+pub fn app_area(area: Rect) -> Rect {
+    let rows = hint_rows(area.width).min(area.height.max(1));
+    let bars: [Rect; 2] =
+        Layout::vertical([Constraint::Length(rows), Constraint::Min(0)]).areas(area);
+    bars[1]
+}
+
+/// The app area in pixels (the world's `viewport`): the terminal's, minus the
+/// hint bar's rows, at the cell's pixel size. A component clamps a drag or
+/// resize against it.
+pub fn viewport_size(area: Rect) -> (u32, u32) {
+    let hint = hint_rows(area.width).min(area.height.max(1));
+    (
+        area.width as u32 * CELL_W,
+        area.height.saturating_sub(hint) as u32 * CELL_H,
+    )
+}
+
+/// A terminal cell's pointer position in app-area pixels, or `None` for a
+/// cell in the hint bar (or past the terminal's edge): a pointer payload is
+/// in the app area's pixel space, which begins below the hint bar.
+pub fn pointer_pixels(col: u16, row: u16, terminal: Rect) -> Option<(u32, u32)> {
+    let hint = hint_rows(terminal.width).min(terminal.height.max(1));
+    if row < hint || row >= terminal.height || col >= terminal.width {
+        return None;
+    }
+    Some((col as u32 * CELL_W, (row - hint) as u32 * CELL_H))
 }
 
 /// The root's area within `area`: it fills the space along a stretched axis
@@ -1485,6 +1528,151 @@ pub fn draw(
 }
 
 // --------------------------------------------------------------------------
+// Hit-testing: the node under a terminal cell, for the pointer events the
+// host synthesizes from its own mouse. The walk mirrors the render pass
+// exactly (the same `root_area`, `child_rects`, and content-slot seating),
+// so a cell maps to the node the render drew there.
+
+/// One id'd node's rect in the walk: its id, the surface it belongs to
+/// (0 = the app, else a window's handle — the content slot's, when the node
+/// is seated in a window), and its area.
+type Hit = (u32, u32, Rect);
+
+/// Push every id'd node in `node`'s subtree, in draw order (parents before
+/// children, positioned children in `z` order), with the rect the render
+/// pass draws it in. Mirrors [`render`]: a content slot descends into the
+/// seated window's tree (centered in the slot); a box insets its border; a
+/// plain container lays its children out in place. `in_window` and `owner`
+/// carry down as the render's do.
+fn node_rects(
+    node: &Tree,
+    area: Rect,
+    has_registry: bool,
+    in_window: bool,
+    windows: &[Window],
+    owner: u32,
+    out: &mut Vec<Hit>,
+) {
+    // A content slot (id = a window's handle): seat the opened component's
+    // tree here, centered in the slot — the render's math, exactly. The
+    // slot's own rect is not pushed (the render draws the tree, not the
+    // slot); the seated nodes are owned by the window.
+    if let Some(i) = match node {
+        Tree::Row(id, ..) | Tree::Column(id, ..) => *id,
+        _ => None,
+    } {
+        if let Some(win) = windows.iter().find(|w| w.handle == i) {
+            let (cw, ch) = (
+                width_of(&win.tree, false, true),
+                height_of(&win.tree, false, true),
+            );
+            let cw = cw.min(area.width);
+            let ch = ch.min(area.height);
+            if cw > 0 && ch > 0 {
+                let x = area.x + (area.width - cw) / 2;
+                let y = area.y + (area.height - ch) / 2;
+                node_rects(
+                    &win.tree,
+                    Rect::new(x, y, cw, ch),
+                    has_registry,
+                    true,
+                    windows,
+                    i,
+                    out,
+                );
+            }
+            return;
+        }
+    }
+    match node {
+        // Text is display-only and has no id; it is never hit.
+        Tree::Text(..) => {}
+        // A leaf the component gave an id: hit in its whole rect.
+        Tree::Button(id, ..) | Tree::Input(id, ..) | Tree::Image(id, ..) | Tree::Link(id, ..) => {
+            if let Some(i) = id {
+                out.push((*i, owner, area));
+            }
+        }
+        Tree::Row(id, align, style, children) | Tree::Column(id, align, style, children) => {
+            if let Some(i) = id {
+                out.push((*i, owner, area));
+            }
+            let row = matches!(node, Tree::Row(..));
+            // A positioned box (a window) puts its children in a window.
+            let in_window = in_window || style.positioned;
+            // A box insets its border, like the render; a plain container
+            // lays its children out in its whole area.
+            let inner = if is_box(style, has_registry, in_window) {
+                area.inner(Margin {
+                    horizontal: 1,
+                    vertical: 1,
+                })
+            } else {
+                area
+            };
+            let placed = child_rects(inner, *align, row, style, children, has_registry, in_window);
+            for (i, child_area) in placed {
+                node_rects(
+                    &children[i],
+                    child_area,
+                    has_registry,
+                    in_window,
+                    windows,
+                    owner,
+                    out,
+                );
+            }
+        }
+    }
+}
+
+/// The node under a terminal cell: the deepest id'd node the render drew
+/// there. The walk is in draw order (parents before children, later `z`
+/// after earlier), so the last entry containing the cell is the topmost
+/// node — the one a pointer press lands on. A cell in the hint bar, or past
+/// the terminal's edge, hits nothing.
+pub fn hit_test(
+    tree: &Tree,
+    col: u16,
+    row: u16,
+    terminal: Rect,
+    has_registry: bool,
+    windows: &[Window],
+) -> Option<Hit> {
+    // The app area is the terminal minus the hint bar; a cell outside it
+    // (the hint bar, or past the edge) hits nothing.
+    let app = app_area(terminal);
+    if !app.contains(Position { x: col, y: row }) {
+        return None;
+    }
+    let root = root_area(tree, app, has_registry);
+    let mut table = Vec::new();
+    node_rects(tree, root, has_registry, false, windows, 0, &mut table);
+    // The last entry containing the cell is the topmost (drawn last).
+    let p = Position { x: col, y: row };
+    table.iter().rev().find(|(_, _, r)| r.contains(p)).copied()
+}
+
+/// The rect of the node with `id` (the hit-test table's entry for it): the
+/// keyboard nudge synthesizes a press at its top-left corner.
+pub fn target_rect(
+    tree: &Tree,
+    id: u32,
+    terminal: Rect,
+    has_registry: bool,
+    windows: &[Window],
+) -> Option<(u32, Rect)> {
+    let app = app_area(terminal);
+    let root = root_area(tree, app, has_registry);
+    let mut table = Vec::new();
+    node_rects(tree, root, has_registry, false, windows, 0, &mut table);
+    table
+        .iter()
+        .find(|(i, _, _)| *i == id)
+        .map(|(i, _, r)| (*i, *r))
+}
+
+// --------------------------------------------------------------------------
 // Focus: a host-local ring over a surface's actionable widgets — buttons,
 // inputs, links, and (on a multi-window host) tiles and the windows' close
 // markers — in pre-order.
@@ -1492,9 +1680,10 @@ pub fn draw(
 /// One widget the focus ring can move to: its id, whether it is a text
 /// input (printable keys type into it; enter/space does not activate it),
 /// whether it is a tile (enter opens its entry, not a click), whether it is
-/// a link (enter opens its URL, the host's action), and the surface it
-/// belongs to (0 = the app, else a window's handle) — events activate the
-/// owning surface's component.
+/// a link (enter opens its URL, the host's action), the surface it belongs
+/// to (0 = the app, else a window's handle) — events activate the owning
+/// surface's component — and the node's cursor (a `grab` or `resize` cursor
+/// marks window chrome the arrow keys move, a nudge).
 #[derive(Clone, Copy)]
 pub struct FocusTarget {
     pub id: u32,
@@ -1502,6 +1691,7 @@ pub struct FocusTarget {
     pub is_tile: bool,
     pub is_link: bool,
     pub owner: u32,
+    pub cursor: WCursor,
 }
 
 /// The ring's targets in pre-order: every actionable widget — a button, an
@@ -1530,6 +1720,7 @@ fn focusables(
                     is_tile: false,
                     is_link: false,
                     owner,
+                    cursor: WCursor::Default,
                 });
             }
         }
@@ -1543,6 +1734,7 @@ fn focusables(
                     is_tile: false,
                     is_link: false,
                     owner,
+                    cursor: WCursor::Default,
                 });
             }
         }
@@ -1557,6 +1749,7 @@ fn focusables(
                     is_tile: false,
                     is_link: true,
                     owner,
+                    cursor: WCursor::Default,
                 });
             }
         }
@@ -1570,18 +1763,27 @@ fn focusables(
                     return;
                 }
             }
-            // A pointer container with an id is actionable. A grid tile
-            // (a registry host, outside a window): enter opens its entry
-            // (a synthesized double-click). One in a window (its close
-            // marker): enter clicks it (a close).
+            // A container with an id and an actionable cursor is a stop. A
+            // pointer container: a grid tile (a registry host, outside a
+            // window) opens its entry on enter (a synthesized
+            // double-click); one in a window (its close marker) clicks on
+            // enter (a close). A `grab` or `resize` container is window
+            // chrome (a title bar, a grip): enter clicks it (a no-op on the
+            // desktop), and the arrow keys nudge it (a move or resize).
             if let Some(i) = id {
-                if is_tile(style) && (in_window || has_registry) {
+                let actionable =
+                    is_tile(style) || matches!(style.cursor, WCursor::Grab | WCursor::Resize);
+                if actionable && (in_window || has_registry) {
                     out.push(FocusTarget {
                         id: *i,
                         is_input: false,
-                        is_tile: has_registry && !in_window,
+                        // The tile's double-click-open is for pointer
+                        // containers only; a grab/resize chrome gets a
+                        // click, never an open.
+                        is_tile: has_registry && !in_window && is_tile(style),
                         is_link: false,
                         owner,
+                        cursor: style.cursor,
                     });
                 }
             }
@@ -1761,18 +1963,36 @@ pub fn active_tree<'a>(store: &'a Store<Host>, tree: &'a Tree, active: usize) ->
 
 /// The active surface's ring target, as values (a key handler that also
 /// needs the store cannot hold a borrow of the surface): the id, whether it
-/// is a text input, whether it is a tile, whether it is a link, and its
-/// owner (0 = the app, else a window's handle). The ring is the app's
-/// (unified), so the target is read from it regardless of `active`.
+/// is a text input, whether it is a tile, whether it is a link, its owner
+/// (0 = the app, else a window's handle), and the node's cursor (a `grab`
+/// or `resize` marks window chrome the arrow keys nudge). The ring is the
+/// app's (unified), so the target is read from it regardless of `active`.
 pub fn active_target(
     _store: &mut Store<Host>,
     app: &mut Surface,
     _active: usize,
-) -> (u32, bool, bool, bool, u32) {
+) -> (u32, bool, bool, bool, u32, WCursor) {
     app.targets
         .get(app.focus_idx)
-        .map(|t| (t.id, t.is_input, t.is_tile, t.is_link, t.owner))
-        .unwrap_or((0, false, false, false, 0))
+        .map(|t| (t.id, t.is_input, t.is_tile, t.is_link, t.owner, t.cursor))
+        .unwrap_or((0, false, false, false, 0, WCursor::Default))
+}
+
+/// A window handle's 1-based z-order index: 0 for the app (handle 0), and 0
+/// when the window is gone (a stale press then drives the app, whose window
+/// manager ignores pointer events for a closed window).
+pub fn owner_index(store: &Store<Host>, owner: u32) -> usize {
+    if owner == 0 {
+        0
+    } else {
+        store
+            .data()
+            .windows
+            .iter()
+            .position(|w| w.handle == owner)
+            .map(|i| i + 1)
+            .unwrap_or(0)
+    }
 }
 
 /// Mark the active surface's component as driven since the last `changes`
@@ -2079,6 +2299,7 @@ mod tests {
                     is_tile: false,
                     is_link: false,
                     owner: 0,
+                    cursor: WCursor::Default,
                 })
                 .collect(),
             ..Surface::default()

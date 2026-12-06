@@ -22,12 +22,39 @@ async function terminalText(page) {
   return page.evaluate(() => document.querySelector('.xterm-rows')?.innerText ?? '');
 }
 
+// The terminal's buffer rows, one string per row, empty rows included.
+// `terminalText` reads innerText, which drops empty rows, so its line indices
+// stop tracking buffer rows once a frame has a blank line. The pointer tests
+// aim at buffer rows (a cell's page position is its buffer row), so their
+// geometry lookups read the buffer directly.
+async function bufferLines(page) {
+  return page.evaluate(() => {
+    const buf = window.term.buffer.active;
+    const rows = window.term.rows;
+    const out = [];
+    for (let r = 0; r < rows; r++) {
+      const line = buf.getLine(buf.viewportY + r);
+      out.push(line ? line.translateToString(true) : '');
+    }
+    return out;
+  });
+}
+
 // Whether any terminal line matches `re`.
 const hasLine = (text, re) => text.split('\n').some((l) => re.test(l));
 
+// Focus the terminal's input. The page focuses it on load (xterm's `focus`),
+// so this re-focus is a no-op unless something blurred it. It focuses
+// programmatically rather than clicking the helper textarea: a click would
+// also emit a spurious SGR mouse event (the host has mouse reporting on),
+// which perturbs the focus ring and the window stack.
+async function focusTerminal(page) {
+  await page.evaluate(() => window.term.focus());
+}
+
 // Focus the terminal's input and send one key, as a user's keydown does.
 async function press(page, key) {
-  await page.locator('.xterm-helper-textarea').click();
+  await focusTerminal(page);
   await page.keyboard.press(key);
 }
 
@@ -67,7 +94,7 @@ for (const demo of demos) {
         expect(t).toContain('buy milk');
         expect(t).toContain('2 left');
         // Move the ring to the input field (target 6 of 9) and type.
-        await page.locator('.xterm-helper-textarea').click();
+        await focusTerminal(page);
         for (let i = 0; i < 6; i++) {
           await page.keyboard.press('ArrowDown');
         }
@@ -284,7 +311,7 @@ test('tui host: desktop (rust) typing in a window input shows the text', async (
   // The ring is on the window's first stop (a checkbox); the input is the
   // 7th stop (the six rows' checkbox/delete pairs precede it).
   for (let i = 0; i < 6; i++) await press(page, 'ArrowDown');
-  await page.locator('.xterm-helper-textarea').click();
+  await focusTerminal(page);
   await page.keyboard.type('abc');
   // The input field is a bordered box; its content is left-aligned in it.
   await expect.poll(async () => hasLine(await terminalText(page), /│abc\s*│/)).toBe(true);
@@ -400,6 +427,134 @@ test('tui host: desktop (rust) the control+alt+tab chords cycle the windows', as
   // Reverse: the backmost (stopwatch) rises back to the front.
   await press(page, 'Control+Alt+Shift+Tab');
   await expect.poll(hasStart).toBe(true);
+});
+
+// The host's own mouse drives the component's pointer handlers. On the page,
+// the host enables xterm's SGR mouse reporting, so a real pointer drag on the
+// terminal arrives as SGR sequences through onData (the keyboard comes
+// through onKey). These tests use page.keyboard (not press, whose textarea
+// click would itself be a mouse event) and assert on the terminal's text.
+
+// The page-pixel center of a terminal cell: the fit addon sizes the buffer
+// to the viewport, and xterm renders every cell at the same size, so a cell
+// is the .xterm-rows origin plus (col, row) cell units.
+async function cellCenter(page, col, row) {
+  return page.evaluate(
+    ([col, row]) => {
+      const r = document.querySelector('.xterm-rows').getBoundingClientRect();
+      const [cols, rows] = [window.term.cols, window.term.rows];
+      return {
+        x: r.left + ((col + 0.5) / cols) * r.width,
+        y: r.top + ((row + 0.5) / rows) * r.height,
+      };
+    },
+    [col, row],
+  );
+}
+
+// The window's title bar row (the entry's label and the close marker share
+// it) and the label's column in it.
+async function titleBar(page) {
+  const lines = await bufferLines(page);
+  const row = lines.findIndex((l) => l.includes('Counter') && l.includes('✕'));
+  if (row < 0) return null;
+  return { row, col: lines[row].indexOf('Counter') };
+}
+
+// Press on the title bar and drag it down-right; the window (and its title)
+// follows the pointer. A press is a pointer-down on the title bar (the
+// desktop starts a move); the motions continue it; the release ends it.
+test('tui host: desktop (rust) a title-bar drag moves the window', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await page.keyboard.press('ArrowDown'); // the menu bar's link -> the first tile
+  await page.keyboard.press('Enter'); // open the counter
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  const t0 = await titleBar(page);
+  expect(t0).not.toBeNull();
+  const from = await cellCenter(page, t0.col, t0.row);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  // Five cells down-right: the window shifts by the press-to-release delta.
+  const to = await cellCenter(page, t0.col + 5, t0.row + 5);
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  // The title bar (and the window) follow the drag: the label lands five
+  // cells down and five right of where it was.
+  await expect
+    .poll(async () => {
+      const t = await titleBar(page);
+      return !!t && t.row === t0.row + 5 && t.col === t0.col + 5;
+    })
+    .toBe(true);
+});
+
+// Arrows on window chrome nudge it: with the ring on the title bar (a grab
+// cursor), ArrowRight synthesizes a pointer press, a move by one cell, and a
+// release, and the window shifts by the delta.
+test('tui host: desktop (rust) an arrow nudges the window from its title bar', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await page.keyboard.press('ArrowDown'); // the link -> the first tile
+  await page.keyboard.press('Enter'); // open the counter
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  // The ring seats on the window's first content stop (the counter's "+");
+  // two ups reach the title bar (the close marker is between them).
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  const t0 = await titleBar(page);
+  expect(t0).not.toBeNull();
+  await page.keyboard.press('ArrowRight');
+  await expect
+    .poll(async () => {
+      const t = await titleBar(page);
+      return !!t && t.row === t0.row && t.col === t0.col + 1;
+    })
+    .toBe(true);
+});
+
+// The grip is a resize cursor: with the ring on it, ArrowRight synthesizes a
+// pointer drag from the grip, and the window grows by the delta. The ring
+// reaches it forward from the counter's last content stop (the "-").
+test('tui host: desktop (rust) an arrow resizes the window from its grip', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await page.keyboard.press('ArrowDown'); // the link -> the first tile
+  await page.keyboard.press('Enter'); // open the counter
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  // From the counter's "+" (the ring's seat): down to the "-", down to the grip.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  // The title bar row carries the window's right edge (the close marker sits
+  // at the bar's end): the edge's column is the row's last non-space cell.
+  const lines0 = await bufferLines(page);
+  const row0 = lines0.findIndex((l) => l.includes('Counter') && l.includes('✕'));
+  const edge0 = lines0[row0].search(/\S$/);
+  await page.keyboard.press('ArrowRight');
+  await expect
+    .poll(async () => {
+      const lines = await bufferLines(page);
+      const row = lines.findIndex((l) => l.includes('Counter') && l.includes('✕'));
+      return row >= 0 && lines[row].search(/\S$/) === edge0 + 1;
+    })
+    .toBe(true);
+});
+
+// A click (a press and a release on the same cell) on the close marker
+// closes the window: the host synthesizes on-click from the SGR press and
+// release.
+test('tui host: desktop (rust) a click on the close marker closes the window', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await page.keyboard.press('ArrowDown'); // the link -> the first tile
+  await page.keyboard.press('Enter'); // open the counter
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  const lines = await bufferLines(page);
+  const row = lines.findIndex((l) => l.includes('Counter') && l.includes('✕'));
+  expect(row).toBeGreaterThanOrEqual(0);
+  const at = await cellCenter(page, lines[row].indexOf('✕'), row);
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => terminalText(page)).toContain('0 windows');
 });
 
 test('iced host: desktop (rust) opens a window', async ({ page }) => {

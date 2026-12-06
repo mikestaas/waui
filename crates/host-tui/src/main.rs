@@ -32,23 +32,29 @@ use wasmtime::{Engine, Store};
 
 // The world's bindings and the node-list→tree rebuild live in the shared
 // host core; this crate is only its renderer.
-use host_shared::{build_tree, App, Retained};
+use host_shared::{build_tree, App, Retained, Tree};
 // The renderer, focus ring, and `--dump` frame, shared with the browser
 // module.
+use host_shared::waui::ui::widget::Cursor as WCursor;
 use host_shared::EntrySpec;
 use host_tui::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, input_content, link_href, mark_active_pending, now_ms, open_url,
-    report_input, report_input_submit, reseat_active, step_focus, Host, ImageMode, Surface,
+    focus_newest_window, hit_test, input_content, link_href, mark_active_pending, now_ms, open_url,
+    owner_index, pointer_pixels, report_input, report_input_submit, reseat_active, step_focus,
+    target_rect, viewport_size, Host, ImageMode, Surface,
 };
 use ratatui_image::picker::Picker;
 
 use crossterm::{
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    event::{
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
+        MouseButton, MouseEvent, MouseEventKind,
+    },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use ratatui::backend::CrosstermBackend;
+use ratatui::layout::Rect;
 use ratatui::Terminal;
 
 /// Restores the terminal on drop (including on panic).
@@ -57,7 +63,12 @@ struct TerminalGuard;
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
         let _ = disable_raw_mode();
-        let _ = execute!(io::stdout(), LeaveAlternateScreen, crossterm::cursor::Show);
+        let _ = execute!(
+            io::stdout(),
+            LeaveAlternateScreen,
+            crossterm::cursor::Show,
+            DisableMouseCapture
+        );
     }
 }
 
@@ -122,6 +133,114 @@ fn combine(base: String, ctrl: bool, alt: bool, shift: bool) -> String {
         base
     } else {
         format!("{prefix}+{base}")
+    }
+}
+
+/// The app area in pixels, as the terminal reports it (the terminal's, minus
+/// the hint bar's rows): the world's `viewport`. A component clamps a drag or
+/// resize against it.
+fn set_viewport(store: &mut Store<Host>, terminal: &Terminal<CrosstermBackend<io::Stdout>>) {
+    if let Ok(size) = terminal.size() {
+        store.data_mut().viewport = viewport_size(Rect::new(0, 0, size.width, size.height));
+    }
+}
+
+/// One left-button mouse event, as the world's pointer events. A press
+/// hit-tests the cell to the deepest id'd node and opens a press on its
+/// surface (the app, or the window whose content slot holds the node); a
+/// motion forwards while a press is tracked; a release closes it (a click on
+/// the same cell). The host's own mouse drives the component's pointer
+/// handlers, mirroring the iced host. `press` is the driver's tracked press
+/// (id, owner, press pixel, press cell); `pending` marks the driven surface.
+fn handle_mouse(
+    store: &mut Store<Host>,
+    app: &App,
+    app_surf: &mut Surface,
+    active: &mut usize,
+    tree: &Tree,
+    has_registry: bool,
+    press: &mut Option<(u32, u32, u32, u32, u16, u16)>,
+    pending: &mut bool,
+    term: Rect,
+    ev: MouseEvent,
+) {
+    // Only left-button events drive the pointer; the wheel, the other
+    // buttons, and hover motion are ignored.
+    let (is_press, is_move, is_release) = match ev.kind {
+        MouseEventKind::Down(MouseButton::Left) => (true, false, false),
+        MouseEventKind::Up(MouseButton::Left) => (false, false, true),
+        MouseEventKind::Drag(MouseButton::Left) => (false, true, false),
+        _ => return,
+    };
+    let (col, row) = (ev.column, ev.row);
+    let px_py = pointer_pixels(col, row, term);
+    // The surface this event drives, by its owner (the app, or the window
+    // whose content slot holds the node): a press hit-tests the cell to the
+    // node under it; a motion or release continues the press on the surface
+    // it began on (the iced host drives one app with a whole press — the
+    // pointer may move over other nodes, and the tree may not have re-rendered
+    // to the window's new position yet, so the cell would hit the wrong node).
+    let (hit, surf_idx) = if is_press {
+        let hit = {
+            let windows = &store.data().windows;
+            hit_test(tree, col, row, term, has_registry, windows)
+        };
+        let owner = hit.map(|(_, o, _)| o).unwrap_or(0);
+        (hit, owner_index(store, owner))
+    } else {
+        let owner = press.map(|(_, o, _, _, _, _)| o).unwrap_or(0);
+        (None, owner_index(store, owner))
+    };
+    if is_press {
+        if let (Some((id, owner, _)), Some((px, py))) = (hit, px_py) {
+            *press = Some((id, owner, px, py, col, row));
+            // The ring moves to the pressed node iff it is a stop (a
+            // focusable target); else it clears (a press on plain content, a
+            // window's background).
+            let stop_idx = app_surf.targets.iter().position(|t| t.id == id);
+            match stop_idx {
+                Some(idx) => {
+                    app_surf.focus_idx = idx;
+                    app_surf.focus = Some(id);
+                    derive_active(store, app_surf, active);
+                }
+                None => app_surf.focus = None,
+            }
+            {
+                let (a, s) = active_app(store, app, surf_idx);
+                a.call_on_pointer_down(s, id, px, py)
+                    .expect("on-pointer-down() failed");
+            }
+        } else {
+            *press = None;
+        }
+        mark_active_pending(store, surf_idx, pending);
+    } else if is_move {
+        if press.is_some() {
+            if let Some((px, py)) = px_py {
+                let (a, s) = active_app(store, app, surf_idx);
+                a.call_on_pointer_move(s, px, py)
+                    .expect("on-pointer-move() failed");
+            }
+            mark_active_pending(store, surf_idx, pending);
+        }
+    } else if is_release {
+        if let Some((id, _, _, _, pcol, prow)) = *press {
+            *press = None;
+            {
+                let (a, s) = active_app(store, app, surf_idx);
+                if let Some((px, py)) = px_py {
+                    a.call_on_pointer_up(&mut *s, px, py)
+                        .expect("on-pointer-up() failed");
+                }
+                // A click: the release on the same cell as the press (the
+                // cell-granular equivalent of the iced host's ≤4px rule).
+                if (col, row) == (pcol, prow) {
+                    a.call_on_click(&mut *s, id).expect("on-click() failed");
+                }
+            }
+            mark_active_pending(store, surf_idx, pending);
+        }
     }
 }
 
@@ -381,6 +500,14 @@ fn main() {
     // it. A dump never reaches here (it returns above in halfblocks mode).
     let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
     store.data_mut().image.mode = ImageMode::Protocol(picker);
+    // The app area in pixels (the terminal's, minus the hint bar's rows): the
+    // world's `viewport`. The component clamps a drag or resize against it;
+    // it is refreshed on a terminal resize.
+    set_viewport(&mut store, &terminal);
+    // The host's own mouse drives the component's pointer handlers (a title
+    // bar drag, a grip resize, a close click). Mouse capture is on for the
+    // whole loop and off on drop (the guard).
+    let _ = execute!(io::stdout(), EnableMouseCapture);
 
     let poll = Duration::from_millis(50);
     // `retained` and `tree` are the startup snapshot above, as the loop
@@ -404,6 +531,9 @@ fn main() {
     // field, per the WIT): re-synced from the active surface's tree each
     // iteration; only the keystrokes between syncs are local.
     let mut input_buf = String::new();
+    // The tracked left-button press (id, owner, press pixel, press cell): a
+    // motion forwards while it is set, a release closes it.
+    let mut press: Option<(u32, u32, u32, u32, u16, u16)> = None;
 
     while !quit {
         // Read every pending event before acting on them.
@@ -417,11 +547,15 @@ fn main() {
                         // Whether the ring moved for this key: it decides the
                         // forward below (a moved ring consumes the tab).
                         let mut ring_moved = false;
+                        // Whether an arrow nudged the window chrome (a
+                        // synthesized pointer drag): it consumes the key.
+                        let mut nudged = false;
                         // The app's ring target (the ring is unified),
                         // from the last re-seat: it decides what the key
                         // does (a 'q' typed into the input types; only
-                        // outside it quits).
-                        let (t_id, t_is_input, t_is_tile, t_is_link, _t_owner) =
+                        // outside it quits; a `grab`/`resize` cursor makes
+                        // the arrows nudge the window).
+                        let (t_id, t_is_input, t_is_tile, t_is_link, _t_owner, t_cursor) =
                             active_target(&mut store, &mut app_surf, active);
                         match key.code {
                             // Escape: the host quits only when there are no
@@ -431,6 +565,61 @@ fn main() {
                             // close.
                             KeyCode::Esc if store.data().windows.is_empty() => {
                                 quit = true;
+                            }
+                            // An arrow on window chrome (a `grab` title bar,
+                            // a `resize` grip) nudges it: a synthesized press
+                            // at the target's top-left cell, a move by the
+                            // key's delta, and a release. The delta is one
+                            // cell (8px wide, 16px tall) times four with
+                            // shift; the desktop does the move or resize in
+                            // pixel space, so the window shifts by the delta
+                            // in cells. The guard fails on a `pointer` close
+                            // marker, a tile, or plain content, and the key
+                            // falls through to the ring step below.
+                            KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right
+                                if matches!(t_cursor, WCursor::Grab | WCursor::Resize) =>
+                            {
+                                nudged = true;
+                                let step: i32 = if shift { 4 } else { 1 };
+                                let (sx, sy) = match key.code {
+                                    KeyCode::Up => (0, -1),
+                                    KeyCode::Down => (0, 1),
+                                    KeyCode::Left => (-1, 0),
+                                    KeyCode::Right => (1, 0),
+                                    _ => unreachable!(),
+                                };
+                                // The press pixel and delta are computed
+                                // before `active_app` borrows the store
+                                // mutably. The press is the target's top-left
+                                // cell, in app-area pixels; the move is the
+                                // press plus the key's delta.
+                                let (px, py, dx, dy) = {
+                                    let windows = &store.data().windows;
+                                    let mut out = (0u32, 0u32, 0i32, 0i32);
+                                    if let Ok(size) = terminal.size() {
+                                        let term = Rect::new(0, 0, size.width, size.height);
+                                        if let Some((_, rect)) =
+                                            target_rect(&tree, t_id, term, has_registry, windows)
+                                        {
+                                            if let Some((px, py)) =
+                                                pointer_pixels(rect.x, rect.y, term)
+                                            {
+                                                out = (px, py, sx * 8 * step, sy * 16 * step);
+                                            }
+                                        }
+                                    }
+                                    out
+                                };
+                                let mx = (px as i32 + dx).max(0) as u32;
+                                let my = (py as i32 + dy).max(0) as u32;
+                                let (a, s) = active_app(&mut store, &app, 0);
+                                a.call_on_pointer_down(&mut *s, t_id, px, py)
+                                    .expect("on-pointer-down() failed");
+                                a.call_on_pointer_move(&mut *s, mx, my)
+                                    .expect("on-pointer-move() failed");
+                                a.call_on_pointer_up(&mut *s, mx, my)
+                                    .expect("on-pointer-up() failed");
+                                mark_active_pending(&mut store, 0, &mut pending);
                             }
                             // Move the focus ring to the previous/next
                             // focusable widget (wrapping). Tab and
@@ -529,15 +718,18 @@ fn main() {
                         // Forward the key to the component (`on-key`), unless
                         // a text input is focused (its keys go to `on-text`,
                         // per the WIT), a link consumed it (enter/space open
-                        // the URL, the host's action), a tab moved the ring,
-                        // or the host is quitting. A tab held with control
-                        // does not move the ring, so the window-switching
-                        // chord reaches the app. It always routes to the main
-                        // component: when it is a window manager (esc closes
-                        // the frontmost; a tab with no stops raises it); on a
-                        // standalone demo it is the demo itself. A component
-                        // that manages no key-driven UI ignores it.
+                        // the URL, the host's action), an arrow nudged the
+                        // window chrome (it synthesized pointer events, not a
+                        // key), a tab moved the ring, or the host is quitting.
+                        // A tab held with control does not move the ring, so
+                        // the window-switching chord reaches the app. It always
+                        // routes to the main component: when it is a window
+                        // manager (esc closes the frontmost; a tab with no
+                        // stops raises it); on a standalone demo it is the demo
+                        // itself. A component that manages no key-driven UI
+                        // ignores it.
                         let consumed = t_is_input
+                            || nudged
                             || (t_is_link
                                 && matches!(key.code, KeyCode::Enter | KeyCode::Char(' ')))
                             || matches!(key.code, KeyCode::Tab | KeyCode::BackTab) && ring_moved;
@@ -547,6 +739,33 @@ fn main() {
                             a.call_on_key(s, &name).expect("on-key() failed");
                             pending = true;
                         }
+                    }
+                    // The host's own mouse drives the component's pointer
+                    // handlers: a title-bar drag, a grip resize, a close
+                    // click. The cell is the terminal's (the hit-test and the
+                    // pointer pixels are in that space).
+                    Event::Mouse(ev) => {
+                        if let Ok(size) = terminal.size() {
+                            handle_mouse(
+                                &mut store,
+                                &app,
+                                &mut app_surf,
+                                &mut active,
+                                &tree,
+                                has_registry,
+                                &mut press,
+                                &mut pending,
+                                Rect::new(0, 0, size.width, size.height),
+                                ev,
+                            );
+                        }
+                    }
+                    // A terminal resize: grow the buffer and refresh the
+                    // viewport (the component clamps a drag or resize against
+                    // it).
+                    Event::Resize(w, h) => {
+                        let _ = terminal.resize(Rect::new(0, 0, w, h));
+                        set_viewport(&mut store, &terminal);
                     }
                     _ => {}
                 }

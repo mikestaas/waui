@@ -410,8 +410,9 @@ fn counter_dump_wat() {
 
 /// `--width` sizes the dump buffer like a terminal of that width: every
 /// word of the hint bar stays visible, and no line overruns the width.
-/// The default buffer (the app's width plus its margins) is narrower than
-/// 40 columns, so the flag changes the frame.
+/// The default buffer (the wider of the app's width and half the hint's
+/// length, plus margins) is narrower than 40 columns, so the flag changes
+/// the frame.
 #[test]
 fn counter_dump_width() {
     let _guard = RUST_BUILD_LOCK

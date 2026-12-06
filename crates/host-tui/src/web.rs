@@ -19,20 +19,21 @@ use std::sync::{Arc, Mutex};
 use js_sys::{Array, Function, Object, Reflect};
 use ratatui::backend::{Backend, ClearType, WindowSize};
 use ratatui::buffer::{Cell as RatatuiCell, CellWidth};
-use ratatui::layout::{Position, Size};
+use ratatui::layout::{Position, Rect, Size};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::Terminal;
 use wasm_bindgen::prelude::*;
 
+use host_shared::waui::ui::widget::Cursor as WCursor;
 use host_shared::{build_tree, App, Retained, Tree};
 use wasmtime::component::*;
 use wasmtime::{Engine, Store};
 
 use crate::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, input_content, link_href, mark_active_pending, now_ms, open_url,
-    report_input, report_input_submit, reseat, reseat_active, step_focus, Host, ImageMode, Surface,
-    Wake,
+    focus_newest_window, hit_test, input_content, link_href, mark_active_pending, now_ms, open_url,
+    owner_index, pointer_pixels, report_input, report_input_submit, reseat, reseat_active,
+    step_focus, target_rect, viewport_size, Host, ImageMode, Surface, Wake,
 };
 
 // --------------------------------------------------------------------------
@@ -323,6 +324,9 @@ struct WebHost {
     /// The focused input's buffer (the component owns the field, per the
     /// WIT): re-synced from the active surface's tree each pass.
     input_buf: String,
+    /// The tracked left-button press (id, owner, press pixel, press cell): a
+    /// motion forwards while it is set, a release closes it.
+    press: Option<(u32, u32, u32, u32, u16, u16)>,
     /// Whether the host quit (Escape with no windows): the terminal is
     /// cleared, and the host stops redrawing (a page cannot exit).
     quit: bool,
@@ -417,6 +421,40 @@ fn compose(base: &str, ctrl: bool, alt: bool, shift: bool) -> String {
     }
 }
 
+/// One SGR mouse sequence from xterm's `onData` (`\x1b[<code;col;row M|m`,
+/// 1-based coordinates; the `M`/`m` is press/motion vs release), if the data
+/// is exactly one: the button state and the 0-based cell. Keys reach the
+/// host through `onKey`; the mouse reaches it only through this (the page
+/// enables xterm's SGR mouse reporting, which routes it here).
+fn sgr_mouse(data: &str) -> Option<(bool, bool, bool, u16, u16)> {
+    let rest = data.strip_prefix("\x1b[<")?;
+    let (params, is_release_seq) = match rest.as_bytes().last()? {
+        b'm' => (&rest[..rest.len() - 1], true),
+        b'M' => (&rest[..rest.len() - 1], false),
+        _ => return None,
+    };
+    let mut parts = params.split(';');
+    let code = parts.next()?.parse::<u32>().ok()?;
+    let col = parts.next()?.parse::<u16>().ok()?;
+    let row = parts.next()?.parse::<u16>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let button = code & 3;
+    let is_press = !is_release_seq && button == 0 && (code & 32) == 0 && (code & 64) == 0;
+    let is_motion = !is_release_seq && button == 0 && (code & 32) != 0 && (code & 64) == 0;
+    // A release is the same button as the press (a left release is code 0,
+    // not 3): it is distinguished from press and motion by the `m`.
+    let is_release = is_release_seq && button == 0 && (code & 32) == 0;
+    Some((
+        is_press,
+        is_motion,
+        is_release,
+        col.saturating_sub(1),
+        row.saturating_sub(1),
+    ))
+}
+
 impl WebHost {
     /// The page's 50ms tick: wake the components whose refresh period has
     /// elapsed, apply the diffs, re-seat, fire activations, and redraw.
@@ -459,10 +497,14 @@ impl WebHost {
         // Whether the ring moved for this key: it decides the forward below
         // (a moved ring consumes the tab).
         let mut ring_moved = false;
+        // Whether an arrow nudged the window chrome (a synthesized pointer
+        // drag): it consumes the key.
+        let mut nudged = false;
         // The app's ring target (the ring is unified), from the last
         // re-seat: it decides what the key does (a 'q' typed into the input
-        // types; outside it a page has no action for it).
-        let (t_id, t_is_input, t_is_tile, t_is_link, _t_owner) =
+        // types; outside it a page has no action for it; a `grab`/`resize`
+        // cursor makes the arrows nudge the window).
+        let (t_id, t_is_input, t_is_tile, t_is_link, _t_owner, t_cursor) =
             active_target(&mut self.store, &mut self.app_surf, self.active);
         match key {
             // Escape: the host quits only when there are no windows (a page
@@ -475,6 +517,58 @@ impl WebHost {
                 if let Some(term) = &mut self.terminal {
                     let _ = term.clear();
                 }
+            }
+            // An arrow on window chrome (a `grab` title bar, a `resize`
+            // grip) nudges it: a synthesized press at the target's top-left
+            // cell, a move by the key's delta, and a release. The delta is
+            // one cell (8px wide, 16px tall) times four with shift; the
+            // desktop does the move or resize in pixel space, so the window
+            // shifts by the delta in cells. The guard fails on a `pointer`
+            // close marker, a tile, or plain content, and the key falls
+            // through to the ring step below.
+            "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"
+                if matches!(t_cursor, WCursor::Grab | WCursor::Resize) =>
+            {
+                nudged = true;
+                let step: i32 = if shift { 4 } else { 1 };
+                let (sx, sy) = match key {
+                    "ArrowUp" => (0, -1),
+                    "ArrowDown" => (0, 1),
+                    "ArrowLeft" => (-1, 0),
+                    "ArrowRight" => (1, 0),
+                    _ => unreachable!(),
+                };
+                // The press pixel and delta are computed before the mutable
+                // borrow below. The press is the target's top-left cell, in
+                // app-area pixels; the move is the press plus the key's
+                // delta.
+                let (px, py, dx, dy) = {
+                    let windows = &self.store.data().windows;
+                    let mut out = (0u32, 0u32, 0i32, 0i32);
+                    if let Some(terminal) = self.terminal.as_ref() {
+                        if let Ok(size) = terminal.size() {
+                            let term = Rect::new(0, 0, size.width, size.height);
+                            if let Some((_, rect)) =
+                                target_rect(&self.tree, t_id, term, self.has_registry, windows)
+                            {
+                                if let Some((px, py)) = pointer_pixels(rect.x, rect.y, term) {
+                                    out = (px, py, sx * 8 * step, sy * 16 * step);
+                                }
+                            }
+                        }
+                    }
+                    out
+                };
+                let mx = (px as i32 + dx).max(0) as u32;
+                let my = (py as i32 + dy).max(0) as u32;
+                let (a, s) = active_app(&mut self.store, &self.app, 0);
+                a.call_on_pointer_down(&mut *s, t_id, px, py)
+                    .expect("on-pointer-down() failed");
+                a.call_on_pointer_move(&mut *s, mx, my)
+                    .expect("on-pointer-move() failed");
+                a.call_on_pointer_up(&mut *s, mx, my)
+                    .expect("on-pointer-up() failed");
+                mark_active_pending(&mut self.store, 0, &mut self.pending);
             }
             // Move the focus ring to the previous/next focusable widget
             // (wrapping). Tab and shift+tab move it as on the iced host;
@@ -552,15 +646,18 @@ impl WebHost {
         }
         // Forward the key to the component (`on-key`), unless a text input is
         // focused (its keys go to `on-text`, per the WIT), a link consumed
-        // it (enter/space open the URL, the host's action), a tab moved the
-        // ring, or the host is quitting. 'q' is a host key (quit on the
-        // native host; no action on a page), so it is consumed too. A tab
-        // held with control does not move the ring, so the window-switching
-        // chord reaches the app. It always routes to the main component: the
-        // window manager on a multi-window host (esc closes the frontmost; a
-        // tab with no stops raises it), the demo itself standalone. A
-        // component that manages no key-driven UI ignores it.
+        // it (enter/space open the URL, the host's action), an arrow nudged
+        // the window chrome (it synthesized pointer events, not a key), a
+        // tab moved the ring, or the host is quitting. 'q' is a host key
+        // (quit on the native host; no action on a page), so it is consumed
+        // too. A tab held with control does not move the ring, so the
+        // window-switching chord reaches the app. It always routes to the
+        // main component: the window manager on a multi-window host (esc
+        // closes the frontmost; a tab with no stops raises it), the demo
+        // itself standalone. A component that manages no key-driven UI
+        // ignores it.
         let consumed = t_is_input
+            || nudged
             || (t_is_link && (key == "Enter" || key == " "))
             || key == "q"
             || (key == "Tab" || key == "Shift+Tab") && ring_moved;
@@ -571,6 +668,115 @@ impl WebHost {
             self.pending = true;
         }
         if !self.quit {
+            self.run_pipeline();
+        }
+    }
+
+    /// One left-button mouse event (a press, a motion, or a release, and the
+    /// cell): drive the component's pointer handlers, mirroring the iced
+    /// host. A press hit-tests the cell to the deepest id'd node and opens a
+    /// press on its surface (the app, or the window whose content slot holds
+    /// the node); a motion forwards while a press is tracked, to the same
+    /// surface; a release closes it (a click on the same cell). After an
+    /// event that drove the component, the pipeline runs.
+    fn handle_mouse(
+        &mut self,
+        is_press: bool,
+        is_motion: bool,
+        is_release: bool,
+        col: u16,
+        row: u16,
+    ) {
+        if self.quit {
+            return;
+        }
+        let Some(terminal) = self.terminal.as_ref() else {
+            return;
+        };
+        let Ok(size) = terminal.size() else {
+            return;
+        };
+        let term = Rect::new(0, 0, size.width, size.height);
+        let px_py = pointer_pixels(col, row, term);
+        // The surface this event drives, by its owner: a press hit-tests the
+        // cell to the node under it; a motion or release continues the press
+        // on the surface it began on (the iced host drives one app with a
+        // whole press — the pointer may move over other nodes, and the tree
+        // may not have re-rendered to the window's new position yet, so the
+        // cell would hit the wrong node).
+        let (hit, surf_idx) = if is_press {
+            let hit = {
+                let windows = &self.store.data().windows;
+                hit_test(&self.tree, col, row, term, self.has_registry, windows)
+            };
+            let owner = hit.map(|(_, o, _)| o).unwrap_or(0);
+            (hit, owner_index(&self.store, owner))
+        } else {
+            let owner = self.press.map(|(_, o, _, _, _, _)| o).unwrap_or(0);
+            (None, owner_index(&self.store, owner))
+        };
+        // Whether the event drove the component (a call to a pointer
+        // handler): the pipeline runs only then (a hover motion, or a
+        // motion into the hint bar, drives nothing).
+        let mut drove = false;
+        if is_press {
+            if let (Some((id, owner, _)), Some((px, py))) = (hit, px_py) {
+                self.press = Some((id, owner, px, py, col, row));
+                // The ring moves to the pressed node iff it is a stop (a
+                // focusable target); else it clears (a press on plain
+                // content, a window's background) — as on the iced host.
+                let stop_idx = self.app_surf.targets.iter().position(|t| t.id == id);
+                match stop_idx {
+                    Some(idx) => {
+                        self.app_surf.focus_idx = idx;
+                        self.app_surf.focus = Some(id);
+                        derive_active(&self.store, &self.app_surf, &mut self.active);
+                    }
+                    None => self.app_surf.focus = None,
+                }
+                let (a, s) = active_app(&mut self.store, &self.app, surf_idx);
+                a.call_on_pointer_down(&mut *s, id, px, py)
+                    .expect("on-pointer-down() failed");
+                mark_active_pending(&mut self.store, surf_idx, &mut self.pending);
+                drove = true;
+            } else {
+                // A press on the hint bar (or past the edge) has no app-area
+                // pixel: it is the host's own chrome, not the component's.
+                self.press = None;
+            }
+        } else if is_motion {
+            if self.press.is_some() {
+                if let Some((px, py)) = px_py {
+                    let (a, s) = active_app(&mut self.store, &self.app, surf_idx);
+                    a.call_on_pointer_move(&mut *s, px, py)
+                        .expect("on-pointer-move() failed");
+                    mark_active_pending(&mut self.store, surf_idx, &mut self.pending);
+                    drove = true;
+                }
+            }
+        } else if is_release {
+            if let Some((id, _, _, _, pcol, prow)) = self.press {
+                self.press = None;
+                let (a, s) = active_app(&mut self.store, &self.app, surf_idx);
+                let mut called = false;
+                if let Some((px, py)) = px_py {
+                    a.call_on_pointer_up(&mut *s, px, py)
+                        .expect("on-pointer-up() failed");
+                    called = true;
+                }
+                // A click: the release on the same cell as the press (the
+                // cell-granular equivalent of the iced host's ≤4px rule).
+                if (col, row) == (pcol, prow) {
+                    a.call_on_click(&mut *s, id).expect("on-click() failed");
+                    called = true;
+                }
+                if called {
+                    mark_active_pending(&mut self.store, surf_idx, &mut self.pending);
+                    drove = true;
+                }
+            }
+        }
+        if drove {
             self.run_pipeline();
         }
     }
@@ -804,6 +1010,12 @@ pub fn run(
     let retained = Retained::from_view(nodes);
     let tree = build_tree(retained.nodes());
     let terminal = open_terminal().map_err(|e| JsValue::from_str(&e))?;
+    // The app area in pixels (the terminal's, minus the hint bar's rows):
+    // the world's `viewport`, refreshed on a resize. A component clamps a
+    // drag or resize against it.
+    if let Ok(size) = terminal.size() {
+        store.data_mut().viewport = viewport_size(Rect::new(0, 0, size.width, size.height));
+    }
 
     let mut web_host = WebHost {
         store,
@@ -820,6 +1032,7 @@ pub fn run(
         click_pending: false,
         double_click_pending: false,
         input_buf: String::new(),
+        press: None,
         quit: false,
     };
     // The first frame: the app's ring on its first focusable.
@@ -857,9 +1070,31 @@ pub fn run(
             host.handle_key(key, ctrl, alt, shift);
         });
     }) as Box<dyn FnMut(JsValue)>);
+    let on_data = Closure::wrap(Box::new(|ev: JsValue| {
+        with_host(|host| {
+            // xterm's `onData` passes the data string directly (the keyboard
+            // comes through `onKey`, which passes an object); the host's own
+            // mouse arrives as SGR sequences through this.
+            let data = ev.as_string().unwrap_or_default().to_string();
+            if let Some((is_press, is_motion, is_release, col, row)) = sgr_mouse(&data) {
+                if is_press || is_motion || is_release {
+                    host.handle_mouse(is_press, is_motion, is_release, col, row);
+                }
+            }
+        });
+    }) as Box<dyn FnMut(JsValue)>);
     let on_resize = Closure::wrap(Box::new(|_ev: JsValue| {
-        // The backend reads the live size on each draw; a redraw applies it.
-        with_host(|host| host.redraw());
+        with_host(|host| {
+            // The backend reads the live size on each draw; a redraw applies
+            // it. The viewport (the app area in pixels) refreshes with it.
+            if let Some(terminal) = host.terminal.as_ref() {
+                if let Ok(size) = terminal.size() {
+                    host.store.data_mut().viewport =
+                        viewport_size(Rect::new(0, 0, size.width, size.height));
+                }
+            }
+            host.redraw();
+        });
     }) as Box<dyn FnMut(JsValue)>);
     let term = HOST.with(|h| {
         h.borrow()
@@ -872,9 +1107,22 @@ pub fn run(
             let f: Function = f.unchecked_into();
             let _ = Reflect::apply(&f, &term, &Array::from_iter([on_key.into_js_value()]));
         }
+        if let Ok(f) = Reflect::get(&term, &JsValue::from_str("onData")) {
+            let f: Function = f.unchecked_into();
+            let _ = Reflect::apply(&f, &term, &Array::from_iter([on_data.into_js_value()]));
+        }
         if let Ok(f) = Reflect::get(&term, &JsValue::from_str("onResize")) {
             let f: Function = f.unchecked_into();
             let _ = Reflect::apply(&f, &term, &Array::from_iter([on_resize.into_js_value()]));
+        }
+        // The host's own mouse drives the component's pointer handlers (a
+        // title-bar drag, a grip resize, a close click): enable xterm's SGR
+        // mouse reporting (button events, drag, SGR coordinates for a grid
+        // past 223 columns).
+        if let Ok(f) = Reflect::get(&term, &JsValue::from_str("write")) {
+            let f: Function = f.unchecked_into();
+            let seq = "\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h";
+            let _ = Reflect::apply(&f, &term, &Array::from_iter([JsValue::from_str(seq)]));
         }
     }
     Ok(())
