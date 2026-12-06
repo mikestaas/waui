@@ -272,7 +272,7 @@ the site chrome, and the contract gaps.
 - [x] The web host's focus ring is janky while tabbing.
 - [x] Remove the badge from the web index and the tui host's web page, and
   all references to it.
-- [ ] The iced host's canvas is a tab stop on its web page; it should not be.
+- [x] The iced host's canvas is a tab stop on its web page; it should not be.
 - [x] The tui host draws a box around a window's close marker. It is a
   close, not a tile.
 - [x] A line under the title bar on the tui host's sub-app windows.

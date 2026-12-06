@@ -15,12 +15,18 @@
   resolves (components_add), so a double-click opens its window once the
   fetch has landed. window.entriesReady flips once all have settled.
 
-  The page owns the body: iced's Web runtime appends its canvas to it,
+  The page owns the body: iced's Web runtime appends its canvas to it
+  (winit creates it and gives it tabindex 0 so key events reach it),
   and the canvas fills the body (width/height 100%), so the body is the
   viewport: every demo runs full-window. No terminal here — iced handles
   the pointer and the keyboard on the canvas, and its own 50ms clock
   drives the host's tick. A failed load leaves a message in the body
   instead of a blank one.
+
+  The tabindex 0 makes the canvas a tab stop. The page takes it out of
+  the tab order (tabIndex -1 is still focusable by a click or .focus())
+  and focuses it on load, so a key reaches the host without a click (the
+  tui page's precedent).
 -->
 <html>
   <head>
@@ -47,6 +53,12 @@
           monospace;
         overflow: hidden;
       }
+      /* The page focuses the canvas on load; the canvas fills the viewport,
+         so the browser's focus outline would paint at its edge. The host
+         draws its own ring on the focused widget. */
+      canvas {
+        outline: none;
+      }
     </style>
   </head>
   <body>
@@ -71,6 +83,20 @@
         for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
         return btoa(binary);
       };
+      // The canvas iced's Web runtime appends lands on the first frame
+      // after run spawns the loop; wait for it.
+      const waitForCanvas = (timeout) =>
+        new Promise((resolve, reject) => {
+          const deadline = performance.now() + timeout;
+          const tick = () => {
+            const c = document.querySelector('canvas');
+            if (c) return resolve(c);
+            if (performance.now() >= deadline)
+              return reject(new Error('the canvas never appeared'));
+            requestAnimationFrame(tick);
+          };
+          tick();
+        });
 
       // The desktop's nine entry artifacts, in the background: the page
       // fetches each from the shared components directory and hands the
@@ -133,6 +159,11 @@
         // `null` components: the grid's first frame never waits for the
         // entry artifacts; they are added as the background fetches resolve.
         mod.run(bytes, manifest, assets, null);
+        // The canvas lands on the first frame after run spawns the loop;
+        // wait for it, take it out of the tab order, and focus it.
+        const canvas = await waitForCanvas(10_000);
+        canvas.tabIndex = -1;
+        canvas.focus();
         if (demo === 'desktop') {
           prefetchComponents(mod, manifest);
         }
