@@ -136,6 +136,8 @@ interface widget {
     panel,
     /// A flat bar (a title bar, a menu bar).
     bar,
+    /// The host's accent color.
+    accent,
   }
 
   /// A semantic border.

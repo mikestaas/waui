@@ -778,10 +778,11 @@ test('iced host: desktop (rust) the control+alt+tab chords cycle the windows', a
   await expect.poll(countContent).toBeGreaterThan(0);
   for (let i = 0; i < 7; i++) await page.keyboard.press('Shift+Tab'); // back to the stopwatch tile
   await page.keyboard.press('Enter'); // open the stopwatch
-  // The stopwatch's title text (app 80..232 x 82..108, inside the overlap
-  // with the counter window). The light-ink count is the z-order: the title
-  // is drawn while its window is on top, covered by the counter's body when
-  // it is behind. The poll doubles as the open check.
+  // The stopwatch's title text (app 80..232 x 83..108, inside the overlap
+  // with the counter window; below the counter's accent title bar). The
+  // light-ink count is the z-order: the title is drawn while its window is
+  // on top, covered by the counter's body when it is behind. The poll doubles
+  // as the open check.
   const titleInk = () =>
     page.evaluate(() => {
       const c = document.querySelector('canvas');
@@ -794,9 +795,9 @@ test('iced host: desktop (rust) the control+alt+tab chords cycle the windows', a
       ctx.drawImage(c, 0, 0);
       const d = ctx.getImageData(
         Math.floor(80 * sx),
-        Math.floor(82 * sy),
+        Math.floor(83 * sy),
         Math.ceil(152 * sx),
-        Math.ceil(26 * sy),
+        Math.ceil(25 * sy),
       ).data;
       let n = 0;
       for (let i = 0; i < d.length; i += 4) {

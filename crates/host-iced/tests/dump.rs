@@ -474,10 +474,12 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         px(&buf, w, 100, 0)
     );
     // The window's chrome (the app draws it): its panel fill, its title bar
-    // (bar fill), and its border (line), present at the first cascade
-    // position. The bar-fill count also includes the menu bar.
+    // (accent fill on the frontmost window, bar fill otherwise), and its
+    // border (line), present at the first cascade position. The bar-fill
+    // count includes the menu bar.
     let panel = count_near(&buf, w, h, BUTTON_FILL, 8);
     let titlebar = count_near(&buf, w, h, TITLEBAR, 8);
+    let accent = count_near(&buf, w, h, ACCENT, 8);
     let border = count_near(&buf, w, h, BORDER, 8);
     assert!(
         panel > 50_000,
@@ -485,18 +487,22 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     );
     assert!(
         titlebar > 5_000,
-        "the window's title bar (and the menu bar) are missing: {titlebar} px"
+        "the menu bar's bar fill is missing or too small: {titlebar} px"
+    );
+    assert!(
+        accent > 5_000,
+        "the frontmost window's accent title bar is missing or too small: {accent} px"
     );
     assert!(
         border > 500,
         "the window's and the tiles' borders are missing: {border} px"
     );
     // The first cascade position (24, 48): the title bar, then the body.
-    // The title bar's left edge is the entry's icon, so the bar fill is
-    // sampled past the label.
+    // The title bar's left edge is the entry's icon, so the fill is
+    // sampled past the label. The single window is frontmost: accent.
     assert!(
-        near(px(&buf, w, 150, 60), TITLEBAR, 8),
-        "the window's title bar should be at the first cascade position: {:?}",
+        near(px(&buf, w, 150, 60), ACCENT, 8),
+        "the frontmost window's title bar should be accent at the first cascade position: {:?}",
         px(&buf, w, 150, 60)
     );
     assert!(
@@ -516,9 +522,14 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     args.push("103".to_string());
     let (w, h, buf, bytes) = run_dump(path, &args, None);
     let titlebar_two = count_near(&buf, w, h, TITLEBAR, 8);
+    let accent_two = count_near(&buf, w, h, ACCENT, 8);
     assert!(
         titlebar_two > titlebar,
-        "the second panel's title bar should add pixels: {titlebar} -> {titlebar_two}"
+        "the non-frontmost window's bar title bar should add pixels: {titlebar} -> {titlebar_two}"
+    );
+    assert!(
+        accent_two > 0,
+        "the frontmost window's accent title bar should be present: {accent_two} px"
     );
     // The second window's title text (light ink), inside the overlap with
     // the first: drawn while its window is on top.
@@ -541,7 +552,10 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     args.push("--key".to_string());
     args.push("Control+Alt+Tab".to_string());
     let (w, h, buf, bytes) = run_dump(path, &args, None);
-    let title_ink = count_light(&buf, w, 80, 82, 152, 26, 400);
+    // The counter's body (panel fill) covers the stopwatch's title bar.
+    // Sample below the counter's title bar (its accent fill is light) to
+    // probe the stopwatch's title text against the counter's body.
+    let title_ink = count_light(&buf, w, 80, 83, 152, 25, 400);
     assert_eq!(
         title_ink, 0,
         "the stopwatch's title bar should be covered by the counter: {title_ink} light px"
@@ -561,9 +575,14 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     args.push("410000".to_string());
     let (w, h, buf, bytes) = run_dump(path, &args, None);
     let titlebar_after = count_near(&buf, w, h, TITLEBAR, 8);
+    let accent_after = count_near(&buf, w, h, ACCENT, 8);
     assert!(
         titlebar_after < titlebar_two,
         "the closed window's title bar should be gone: {titlebar_two} -> {titlebar_after}"
+    );
+    assert!(
+        accent_after > 0,
+        "the surviving window's accent title bar should be present: {accent_after} px"
     );
     assert_png_golden(&bytes, "desktop-close.png");
     save_producer_golden(&bytes, producer, "desktop-close.png");

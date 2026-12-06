@@ -99,7 +99,7 @@
 //                   3 = both)
 //   bytes [53]      container: overflow (u8: 0 = clip, 1 = scroll)
 //   bytes [54]      container: background (u8: 0 = none, 1 = panel,
-//                   2 = bar)
+//                   2 = bar, 3 = accent)
 //   bytes [55]      container: border (u8: 0 = none, 1 = line, 2 = ring)
 //   bytes [56]      container: radius (u8: 0 = none, 1 = small, 2 = large)
 //   bytes [57]      container: shadow (u8: 0 = none, 1 = raised)
@@ -260,7 +260,7 @@ const SIZES = ['small', 'medium', 'large'];
 const ALIGNS = ['start', 'center', 'end'];
 const STRETCHES = ['none', 'main', 'cross', 'both'];
 const OVERFLOWS = ['clip', 'scroll'];
-const BACKGROUNDS = ['none', 'panel', 'bar'];
+const BACKGROUNDS = ['none', 'panel', 'bar', 'accent'];
 const BORDERS = ['none', 'line', 'ring'];
 const RADII = ['none', 'small', 'large'];
 const SHADOWS = ['none', 'raised'];

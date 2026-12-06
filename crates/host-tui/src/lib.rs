@@ -1055,9 +1055,10 @@ fn covers_row(
 // --------------------------------------------------------------------------
 // Rendering: the tree as ratatui widgets.
 
-/// The `bar` background token in a terminal: no pixels for a fill, so a
-/// non-box bar container draws a bottom line on its last row, when that row
-/// is free of child content (a bar whose last row is occupied gets none).
+/// The `bar` and `accent` background tokens in a terminal: no pixels for a
+/// fill, so a non-box container with either draws a bottom line on its last
+/// row, when that row is free of child content (a container whose last row is
+/// occupied gets none). `bar` takes the line color; `accent` takes the accent.
 fn bar_bottom_line(
     frame: &mut Frame,
     style: &ContainerStyle,
@@ -1067,15 +1068,19 @@ fn bar_bottom_line(
     in_window: bool,
     windows: &[Window],
 ) {
-    if style.background != WBackground::Bar || area.height == 0 {
+    let color = match style.background {
+        WBackground::Bar => Color::DarkGray,
+        WBackground::Accent => tint(WColor::Accent),
+        WBackground::None | WBackground::Panel => return,
+    };
+    if area.height == 0 {
         return;
     }
     let row = area.y + area.height - 1;
     if covers_row(node, area, row, has_registry, in_window, windows) {
         return;
     }
-    let line = Line::from("\u{2500}".repeat(area.width as usize))
-        .style(Style::default().fg(Color::DarkGray));
+    let line = Line::from("\u{2500}".repeat(area.width as usize)).style(Style::default().fg(color));
     frame.buffer_mut().set_line(area.x, row, &line, area.width);
 }
 

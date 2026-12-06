@@ -280,7 +280,7 @@ the site chrome, and the contract gaps.
   default gap is 0; the web and iced hosts use 8.
 - [x] The tui host's hint line is a key legend. It is an app concern, not
   the host's.
-- [ ] An accented background on the focused window's title bar. The
+- [x] An accented background on the focused window's title bar. The
   frontmost window is the focused one; demo-desktop can accent its bar.
 - [x] Move and resize sub-app windows on the tui host. The host synthesizes
   pointer events from its own mouse and keyboard; a title-bar drag moves a

@@ -67,7 +67,7 @@
     (field $padding i32)       ;; containers: the host's units
     (field $stretch i32)       ;; containers: 0 none, 1 main, 2 cross, 3 both
     (field $overflow i32)      ;; containers: 0 clip, 1 scroll
-    (field $background i32)    ;; containers: 0 none, 1 panel, 2 bar
+    (field $background i32)    ;; containers: 0 none, 1 panel, 2 bar, 3 accent
     (field $border i32)        ;; containers: 0 none, 1 line, 2 ring
     (field $radius i32)        ;; containers: 0 none, 1 small, 2 large
     (field $shadow i32)        ;; containers: 0 none, 1 raised

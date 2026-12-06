@@ -38,6 +38,7 @@ import { arenaAlloc, cabi_post_changes, cabi_post_view, cabi_realloc } from '../
 import {
   ALIGN_CENTER,
   ALIGN_START,
+  BACKGROUND_ACCENT,
   BACKGROUND_BAR,
   BACKGROUND_NONE,
   BACKGROUND_PANEL,
@@ -341,7 +342,17 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
   const kids: Widget[] = new Array<Widget>();
   kids.push(menubar(windows.length));
   kids.push(gridArea(entries));
-  for (let i = 0; i < windows.length; i++) kids.push(window(windows[i]));
+  // The frontmost window (the highest z; z values are unique) is the focused
+  // one, and its title bar is accented.
+  let frontIdx = -1;
+  let frontZ = 0;
+  for (let i = 0; i < windows.length; i++) {
+    if (frontIdx == -1 || windows[i].z > frontZ) {
+      frontIdx = i;
+      frontZ = windows[i].z;
+    }
+  }
+  for (let i = 0; i < windows.length; i++) kids.push(window(windows[i], frontIdx == i));
   return column(kids).id(1).align(ALIGN_START).stretch(STRETCH_BOTH).background(BACKGROUND_NONE);
 }
 
@@ -416,8 +427,9 @@ function tile(e: EntryMeta, i: i32): Widget {
 
 /// One window: the title bar, the content slot, and the grip. The content
 /// slot's id is the handle (the host seats the opened component's tree there);
-/// it is empty in this tree.
-function window(w: Win): Widget {
+/// it is empty in this tree. `front` is the focused window (the highest z):
+/// its title bar is accented.
+function window(w: Win, front: bool): Widget {
   const base = w.handle;
   // The title bar.
   const bar: Widget[] = new Array<Widget>();
@@ -451,7 +463,7 @@ function window(w: Win): Widget {
     .align(ALIGN_CENTER)
     .stretch(STRETCH_MAIN)
     .height(TITLEBAR_H)
-    .background(BACKGROUND_BAR)
+    .background(front ? BACKGROUND_ACCENT : BACKGROUND_BAR)
     .border(BORDER_LINE)
     .gap(8)
     .cursor(CURSOR_GRAB);

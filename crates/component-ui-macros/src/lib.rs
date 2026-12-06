@@ -99,6 +99,7 @@ pub fn to_node(input: TokenStream) -> TokenStream {
                         component_ui::Background::None => {wit}::Background::None,
                         component_ui::Background::Panel => {wit}::Background::Panel,
                         component_ui::Background::Bar => {wit}::Background::Bar,
+                        component_ui::Background::Accent => {wit}::Background::Accent,
                     }},
                     border: match c.border {{
                         component_ui::Border::None => {wit}::Border::None,

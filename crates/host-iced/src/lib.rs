@@ -1671,6 +1671,7 @@ fn iced_background(b: WBackground) -> Option<iced::Background> {
         WBackground::None => return None,
         WBackground::Panel => iced::Background::Color(iced::Color::from_rgb8(0x24, 0x28, 0x3b)),
         WBackground::Bar => iced::Background::Color(iced::Color::from_rgb8(0x1e, 0x21, 0x30)),
+        WBackground::Accent => iced::Background::Color(iced::Color::from_rgb8(0x7a, 0xa2, 0xf7)),
     })
 }
 

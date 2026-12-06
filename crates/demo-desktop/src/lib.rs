@@ -337,8 +337,11 @@ impl<'a> Parser<'a> {
 /// The whole UI, nested: the menu bar, the grid, and the open windows.
 fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
     let mut children = vec![menubar(windows.len()), grid_area(entries)];
+    // The frontmost window (the max z; z values are unique) is the focused
+    // one, and its title bar is accented.
+    let front = windows.iter().map(|w| w.z).max();
     for w in windows {
-        children.push(window(w));
+        children.push(window(w, front == Some(w.z)));
     }
     Tree::column(children)
         .id(1)
@@ -450,8 +453,9 @@ fn tile(e: &EntryMeta, i: usize) -> Tree {
     t
 }
 
-/// One window: the title bar, the content slot, and the grip.
-fn window(w: &Window) -> Tree {
+/// One window: the title bar, the content slot, and the grip. `front` is the
+/// window that is focused (the max z): its title bar is accented.
+fn window(w: &Window, front: bool) -> Tree {
     let base = w.handle;
     let mut bar = Vec::new();
     // Left padding for the icon: the contract's padding is uniform and
@@ -492,7 +496,11 @@ fn window(w: &Window) -> Tree {
         .align(Align::Center)
         .stretch(Stretch::Main)
         .height(TITLEBAR_H)
-        .background(Background::Bar)
+        .background(if front {
+            Background::Accent
+        } else {
+            Background::Bar
+        })
         .border(Border::Line)
         .gap(8)
         .cursor(Cursor::Grab);

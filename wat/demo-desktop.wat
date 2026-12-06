@@ -82,7 +82,7 @@
     (field $padding i32)       ;; containers: the host's units
     (field $stretch i32)       ;; containers: 0 none, 1 main, 2 cross, 3 both
     (field $overflow i32)      ;; containers: 0 clip, 1 scroll
-    (field $background i32)    ;; containers: 0 none, 1 panel, 2 bar
+    (field $background i32)    ;; containers: 0 none, 1 panel, 2 bar, 3 accent
     (field $border i32)        ;; containers: 0 none, 1 line, 2 ring
     (field $radius i32)        ;; containers: 0 none, 1 small, 2 large
     (field $shadow i32)        ;; containers: 0 none, 1 raised
@@ -811,6 +811,7 @@
     (local $c i32)
     (local $i i32)
     (local $wi i32)
+    (local $front i32)
     (local $e (ref $entry))
     (local $w (ref $win))
     (local $base i32)
@@ -1024,6 +1025,7 @@
       (then)
       (else
         (local.set $wn (ref.cast (ref $wins) (local.get $wins)))
+        (local.set $front (call $win-top))
         (local.set $wi (i32.const 0))
         (block $done
           (loop $lp-wins
@@ -1050,7 +1052,10 @@
                 (i32.const 0) (i32.const 36)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 8) (i32.const 0) (i32.const 1) (i32.const 0)
-                (i32.const 2) (i32.const 1) (i32.const 0) (i32.const 0)
+                (if (result i32) (i32.eq (local.get $front) (local.get $wi))
+                  (then (i32.const 3))
+                  (else (i32.const 2)))
+                (i32.const 1) (i32.const 0) (i32.const 0)
                 (i32.const 2)
                 (ref.null $bytes) (ref.null $bytes) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))

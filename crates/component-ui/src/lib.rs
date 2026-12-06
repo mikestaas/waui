@@ -137,6 +137,7 @@ pub enum Background {
     None,
     Panel,
     Bar,
+    Accent,
 }
 
 impl Default for Background {

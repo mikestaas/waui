@@ -61,6 +61,7 @@ export const OVERFLOW_SCROLL = 1;
 export const BACKGROUND_NONE = 0;
 export const BACKGROUND_PANEL = 1;
 export const BACKGROUND_BAR = 2;
+export const BACKGROUND_ACCENT = 3;
 export const BORDER_NONE = 0;
 export const BORDER_LINE = 1;
 export const BORDER_RING = 2;
