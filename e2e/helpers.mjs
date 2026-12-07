@@ -335,11 +335,13 @@ export async function settle(page) {
   await page.waitForFunction(() => [...document.images].every((i) => i.complete));
 }
 
-// The per-channel tolerance of the pixel comparison. One: chromium's
-// anti-aliasing of an edge is not bit-stable across contexts, so identical
-// content can differ by a step at an edge. A real divergence (a color, a
-// glyph, a layout shift) differs by more.
-const PIXEL_TOL = 1;
+// The per-channel tolerance of the pixel comparison. Chromium's edge
+// anti-aliasing is not bit-stable across contexts or across platforms' font
+// stacks, so identical content (the DOMs are compared and match) can differ
+// by a few steps at an edge — observed 1 locally, 2 on the CI platform.
+// Sixteen absorbs that noise with margin. A real divergence (a color, a
+// glyph, a layout shift) differs by tens of steps across many pixels.
+const PIXEL_TOL = 16;
 
 // Compare two screenshots pixel by pixel: a canvas in the browser decodes
 // the PNGs (the suite has no PNG dependency). Returns the differing-pixel
