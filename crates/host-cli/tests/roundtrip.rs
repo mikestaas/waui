@@ -41,6 +41,9 @@ impl AppImports for Host {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0)
     }
+    fn host_name(&mut self) -> String {
+        "test".to_string()
+    }
     fn schedule(&mut self, period: u64) {
         self.last_period = period;
         self.calls += 1;
@@ -249,8 +252,10 @@ fn assert_changes_bootstrap(app: &mut App, store: &mut Store<Host>) {
     let mutations = app.call_changes(&mut *store).expect("changes failed");
     assert_eq!(
         mutations.len(),
-        4,
-        "first-ever changes() should export the whole tree"
+        6,
+        "first-ever changes() should export the whole tree: the counter's four \
+         nodes plus the title line's row and link (the id-less texts and \
+         spacers do not enter the diff)"
     );
     assert!(
         mutations
@@ -479,7 +484,12 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
     assert_eq!(style_of(&nodes, 110).unwrap().color, Color::Warning);
     assert_eq!(style_of(&nodes, 109).unwrap().color, Color::Positive);
     assert_eq!(style_of(&nodes, 111).unwrap().color, Color::Negative);
-    assert_eq!(nodes.len(), 22, "the seeded tree has 22 id'd nodes");
+    assert_eq!(
+        nodes.len(),
+        29,
+        "the seeded tree: the 22 id'd nodes plus the title line (row and link \
+         id'd, host and producer texts not) and its two id-less spacers"
+    );
 
     // Type: the component stores the buffer.
     app.call_on_text(&mut *store, 8, "buy coffee")
@@ -522,6 +532,12 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
         nodes.iter().map(node_id).collect::<Vec<_>>(),
         vec![
             Some(1),
+            Some(12),
+            None,
+            Some(11),
+            None,
+            None,
+            None,
             Some(2),
             Some(3),
             Some(4),
@@ -546,7 +562,8 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
             Some(7),
             Some(8),
             Some(9),
-            Some(10)
+            Some(10),
+            None
         ],
         "view() must be what the diff application yields"
     );
@@ -642,8 +659,9 @@ fn assert_todo_bootstrap(app: &mut App, store: &mut Store<Host>) {
     let mutations = app.call_changes(&mut *store).expect("changes failed");
     assert_eq!(
         mutations.len(),
-        22,
-        "first-ever changes() should export the whole tree: {}",
+        24,
+        "first-ever changes() should export the whole tree (the 22 id'd nodes \
+         plus the title line's row and link): {}",
         mutations
             .iter()
             .map(mutation_summary)

@@ -37,6 +37,9 @@
 
 use std::sync::Mutex;
 
+mod title;
+pub use title::title_line;
+
 /// A semantic color, mirroring `waui:ui/widget`'s `color` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Color {

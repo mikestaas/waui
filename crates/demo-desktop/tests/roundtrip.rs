@@ -50,6 +50,9 @@ impl AppImports for Host {
     fn now(&mut self) -> u64 {
         0
     }
+    fn host_name(&mut self) -> String {
+        "test".to_string()
+    }
     fn schedule(&mut self, _period: u64) {}
 
     fn list_entries(&mut self) -> Vec<Entry> {

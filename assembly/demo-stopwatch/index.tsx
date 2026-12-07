@@ -24,16 +24,21 @@ import {
   SIZE_MEDIUM,
   STRETCH_BOTH,
 } from '../abi/node';
-import { now, schedule } from '../abi/root';
-import { Widget, button, diffOf, h, text, viewOf } from '../ui/tree';
+import { hostName, now, schedule } from '../abi/root';
+import { title_line } from '../ui/title';
+import { Widget, button, diffOf, h, spacer, text, viewOf } from '../ui/tree';
 
 // The canonical-ABI post functions and the on-text allocator (../abi/arena).
 export { cabi_post_changes, cabi_post_view, cabi_realloc };
 
-// Widget ids (the contract's identity convention).
+// Widget ids (the contract's identity convention). The shared title line is
+// the row (6) and its repo link (5); the host/producer texts and the spacers
+// are id-less.
 const BOX = 1;
 const READOUT = 2;
 const BUTTON = 3;
+const TITLE = 6;
+const LINK = 5;
 
 /// The requested refresh period while running, in ms.
 const REFRESH_PERIOD: i64 = 250;
@@ -70,14 +75,19 @@ function apply(e: i64, r: i32): void {
     .style(r != 0 ? COLOR_WARNING : COLOR_POSITIVE, SIZE_MEDIUM);
 }
 
-/// The stopwatch's whole UI, nested: the structure is rebuilt, the readout
-/// and the button are the persistent leaves.
+/// The stopwatch's whole UI, nested: the shared title line, a spacer, the
+/// stopwatch, and a spacer (the spacers center the content under the bar).
+/// The structure is rebuilt, the readout and the button are the persistent
+/// leaves.
 function tree(e: i64, r: i32): Widget {
   apply(e, r);
   return (
     <column id={BOX} stretch={STRETCH_BOTH}>
+      {title_line(TITLE, hostName(), 'as', LINK, [])}
+      {spacer()}
       {readout}
       {control}
+      {spacer()}
     </column>
   );
 }

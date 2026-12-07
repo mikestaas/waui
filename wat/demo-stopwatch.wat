@@ -24,6 +24,11 @@
 ;; The elapsed reading is sampled once per export, so one exported list
 ;; never mixes two clock readings.
 (module
+  ;; The world's `host-name`, in raw canonical-ABI form: the guest passes a
+  ;; return pointer (an 8-byte {ptr, len} region in the guest's memory); the
+  ;; host allocates the name in the guest's memory (through `cabi_realloc`),
+  ;; writes the bytes, and stores the descriptor there.
+  (import "$root" "host-name" (func $host-name (param $ret-ptr i32)))
   (import "$root" "now" (func $now (result i64)))
   (import "$root" "schedule" (func $schedule (param i64)))
   (memory (export "memory") 2)
@@ -38,7 +43,7 @@
   ;; array (null = none). The contract's tree is a flat, pre-ordered list,
   ;; so the list is the tree.
   (type $flat (struct
-    (field $kind i32)          ;; 0 text, 1 button, 2 container, 3 input
+    (field $kind i32)          ;; 0 text, 1 button, 2 container, 3 input, 4 image, 5 link
     (field $id i32)            ;; 0 = none
     (field $parent i32)        ;; 0 = none
     (field $color i32)         ;; the WIT color token
@@ -61,6 +66,7 @@
     (field $shadow i32)        ;; containers: 0 none, 1 raised
     (field $cursor i32)        ;; containers: 0 default, 1 pointer, 2 grab, 3 grabbing, 4 resize
     (field $label (ref null $bytes))
+    (field $href (ref null $bytes))  ;; links: the URL the host opens (null = none)
     (field $index i32)         ;; position among the parent's children
   ))
   (type $flats (array (mut (ref null $flat))))
@@ -72,6 +78,7 @@
   (global $frozen (mut i64) (i64.const 0))
   (global $running (mut i32) (i32.const 0))
   (global $last (mut (ref null $flats)) (ref.null $flats))
+  (global $host-name (mut (ref null $bytes)) (ref.null $bytes))
 
   ;; The result arena's cursor (8-aligned by construction).
   (global $arena (mut i32) (i32.const 0))
@@ -82,6 +89,10 @@
   (data $ms (i32.const 65536) " ms")
   (data $start-label (i32.const 65539) "start")
   (data $pause-label (i32.const 65544) "pause")
+  (data $wordmark (i32.const 65549) "waui")
+  (data $gh-label (i32.const 65553) "GitHub")
+  (data $gh-href (i32.const 65559) "https://github.com/mikestaas/waui")
+  (data $producer (i32.const 65592) "wat")
 
   ;; ================================================================ the ABI
 
@@ -177,8 +188,8 @@
 
   ;; ======================================================== labels and text
 
-  ;; A static literal, as a fresh GC byte array: the bytes are copied out of
-  ;; the data segment.
+  ;; A run of bytes in linear memory (a static literal, or the host's scratch
+  ;; region), as a fresh GC byte array.
   (func $label (param $d i32) (param $len i32) (result (ref $bytes))
     (local $a (ref $bytes))
     (local $i i32)
@@ -192,6 +203,24 @@
         (br $lp)
       ))
     (local.get $a)
+  )
+  ;; The host's name, fetched once from `host-name` and retained: the guest
+  ;; passes an 8-byte descriptor (from the result arena); the host allocates
+  ;; the name in the guest's scratch (through `cabi_realloc`), writes the
+  ;; bytes, and stores the {ptr, len} descriptor. The guest copies the name
+  ;; into a GC byte array and frees the scratch (a free returns it to base).
+  (func $fetch-host-name (result (ref $bytes))
+    (local $desc i32)
+    (local $ptr i32)
+    (local $len i32)
+    (local $name (ref $bytes))
+    (local.set $desc (call $arena-alloc (i32.const 8)))
+    (call $host-name (local.get $desc))
+    (local.set $ptr (i32.load (local.get $desc)))
+    (local.set $len (i32.load (i32.add (local.get $desc) (i32.const 4))))
+    (local.set $name (call $label (local.get $ptr) (local.get $len)))
+    (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
+    (local.get $name)
   )
 
   ;; "N ms" for the elapsed milliseconds, in a fresh GC byte array. The
@@ -270,6 +299,39 @@
      (i32.store (i32.add (local.get $rec) (i32.const 24)) (local.get $len))
   )
 
+  ;; Copy a link's href bytes into the arena; store the (ptr, len) at the
+  ;; record's href slot (+28/+32). A twin of $emit-label, whose slot is
+  ;; +20/+24. A null or empty href stores (0, 0).
+  (func $emit-href (param $rec i32) (param $href (ref null $bytes))
+    (local $a (ref $bytes))
+    (local $len i32)
+    (local $i i32)
+    (local $dst i32)
+    (local.set $dst (i32.const 0))
+    (local.set $len (i32.const 0))
+    (if (ref.is_null (local.get $href))
+      (then)
+      (else
+        (local.set $a (ref.cast (ref $bytes) (local.get $href)))
+        (local.set $len (array.len (local.get $a)))
+        (if (i32.eqz (local.get $len))
+          (then)
+          (else
+            (local.set $dst (call $arena-alloc (local.get $len)))
+            (block $done
+              (loop $lp
+                (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
+                (i32.store8 (i32.add (local.get $dst) (local.get $i))
+                  (array.get $bytes (local.get $a) (local.get $i)))
+                (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                (br $lp)
+              ))
+          ))
+      ))
+    (i32.store (i32.add (local.get $rec) (i32.const 28)) (local.get $dst))
+    (i32.store (i32.add (local.get $rec) (i32.const 32)) (local.get $len))
+  )
+
   ;; =========================================================== the records
 
   ;; The 60-byte node record for f at rec. Every byte a host reads is
@@ -331,14 +393,36 @@
       )
       (else
         (call $emit-label (local.get $rec) (struct.get $flat $label (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 28))
-          (struct.get $flat $color (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 29))
-          (struct.get $flat $size (local.get $f)))
-        (if (i32.eq (local.get $kind) (i32.const 3))
+        (if (i32.eq (local.get $kind) (i32.const 4))
           (then
-            (i32.store (i32.add (local.get $rec) (i32.const 32))
+            ;; An image: the width and the height, not the style bytes.
+            (i32.store (i32.add (local.get $rec) (i32.const 28))
               (struct.get $flat $width (local.get $f)))
+            (i32.store (i32.add (local.get $rec) (i32.const 32))
+              (struct.get $flat $height (local.get $f)))
+          )
+          (else
+            (if (i32.eq (local.get $kind) (i32.const 5))
+              (then
+                ;; A link: the href at +28/+32 (not the style bytes), the
+                ;; style at +36/+37.
+                (call $emit-href (local.get $rec) (struct.get $flat $href (local.get $f)))
+                (i32.store8 (i32.add (local.get $rec) (i32.const 36))
+                  (struct.get $flat $color (local.get $f)))
+                (i32.store8 (i32.add (local.get $rec) (i32.const 37))
+                  (struct.get $flat $size (local.get $f)))
+              )
+              (else
+                (i32.store8 (i32.add (local.get $rec) (i32.const 28))
+                  (struct.get $flat $color (local.get $f)))
+                (i32.store8 (i32.add (local.get $rec) (i32.const 29))
+                  (struct.get $flat $size (local.get $f)))
+                (if (i32.eq (local.get $kind) (i32.const 3))
+                  (then
+                    (i32.store (i32.add (local.get $rec) (i32.const 32))
+                      (struct.get $flat $width (local.get $f)))
+                  ))
+              ))
           ))
       ))
   )
@@ -576,7 +660,10 @@
     (local $arr (ref $flats))
     (local $running i32)
     (local.set $running (global.get $running))
-    (local.set $arr (array.new_default $flats (i32.const 3)))
+    ;; The host name, fetched once and cached (constant for the session).
+    (if (ref.is_null (global.get $host-name))
+      (then (global.set $host-name (call $fetch-host-name))))
+    (local.set $arr (array.new_default $flats (i32.const 10)))
     (array.set $flats (local.get $arr) (i32.const 0)
             (struct.new $flat
               (i32.const 2) (i32.const 1) (i32.const 0)
@@ -586,10 +673,75 @@
               (i32.const 0) (i32.const 0) (i32.const 3) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (ref.null $bytes) (i32.const 0)))
-    ;; The readout takes the accent color while running; the button's label
-    ;; and color name the action.
+              (ref.null $bytes) (ref.null $bytes) (i32.const 0))
+  )
     (array.set $flats (local.get $arr) (i32.const 1)
+            (struct.new $flat
+              (i32.const 2) (i32.const 6) (i32.const 1)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
+              (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 12) (i32.const 16) (i32.const 1) (i32.const 0)
+              (i32.const 2) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0)
+              (ref.null $bytes) (ref.null $bytes) (i32.const 0))
+  )
+    (array.set $flats (local.get $arr) (i32.const 2)
+            (struct.new $flat
+              (i32.const 0) (i32.const 0) (i32.const 6)
+              (i32.const 1) (i32.const 2) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0)
+              (call $label (i32.const 65549) (i32.const 4)) (ref.null $bytes) (i32.const 0))
+  )
+    (array.set $flats (local.get $arr) (i32.const 3)
+            (struct.new $flat
+              (i32.const 5) (i32.const 5) (i32.const 6)
+              (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0)
+              (call $label (i32.const 65553) (i32.const 6)) (call $label (i32.const 65559) (i32.const 33)) (i32.const 1))
+  )
+    (array.set $flats (local.get $arr) (i32.const 4)
+            (struct.new $flat
+              (i32.const 0) (i32.const 0) (i32.const 6)
+              (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0)
+              (global.get $host-name) (ref.null $bytes) (i32.const 2))
+  )
+    (array.set $flats (local.get $arr) (i32.const 5)
+            (struct.new $flat
+              (i32.const 0) (i32.const 0) (i32.const 6)
+              (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0)
+              (call $label (i32.const 65592) (i32.const 3)) (ref.null $bytes) (i32.const 3))
+  )
+    (array.set $flats (local.get $arr) (i32.const 6)
+            (struct.new $flat
+              (i32.const 2) (i32.const 0) (i32.const 1)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
+              (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0)
+              (ref.null $bytes) (ref.null $bytes) (i32.const 1))
+  )
+    (array.set $flats (local.get $arr) (i32.const 7)
             (struct.new $flat
               (i32.const 0) (i32.const 2) (i32.const 1)
               (if (result i32) (local.get $running) (then (i32.const 1)) (else (i32.const 0))) (i32.const 2) (i32.const 0) (i32.const 1)
@@ -598,8 +750,9 @@
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (call $ms-label (call $elapsed)) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 2)
+              (call $ms-label (call $elapsed)) (ref.null $bytes) (i32.const 2))
+  )
+    (array.set $flats (local.get $arr) (i32.const 8)
             (struct.new $flat
               (i32.const 1) (i32.const 3) (i32.const 1)
               (if (result i32) (local.get $running) (then (i32.const 4)) (else (i32.const 2))) (i32.const 1) (i32.const 0) (i32.const 1)
@@ -608,9 +761,19 @@
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (if (result (ref $bytes)) (local.get $running)
-          (then (call $label (i32.const 65544) (i32.const 5)))
-          (else (call $label (i32.const 65539) (i32.const 5)))) (i32.const 1)))
+              (if (result (ref $bytes)) (local.get $running) (then (call $label (i32.const 65544) (i32.const 5))) (else (call $label (i32.const 65539) (i32.const 5)))) (ref.null $bytes) (i32.const 3))
+  )
+    (array.set $flats (local.get $arr) (i32.const 9)
+            (struct.new $flat
+              (i32.const 2) (i32.const 0) (i32.const 1)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
+              (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0)
+              (ref.null $bytes) (ref.null $bytes) (i32.const 4))
+  )
     (local.get $arr)
   )
 

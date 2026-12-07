@@ -19,16 +19,22 @@ import {
   SIZE_MEDIUM,
   STRETCH_BOTH,
 } from '../abi/node';
-import { Widget, diffOf, h, text, viewOf } from '../ui/tree';
+import { hostName } from '../abi/root';
+import { title_line } from '../ui/title';
+import { Widget, diffOf, h, spacer, text, viewOf } from '../ui/tree';
 
 // The canonical-ABI post functions and the on-text allocator (../abi/arena).
 export { cabi_post_changes, cabi_post_view, cabi_realloc };
 
-// Widget ids (the contract's identity convention).
+// Widget ids (the contract's identity convention). The shared title line is
+// the row (6) and its repo link (5); the host/producer texts and the spacers
+// are id-less.
 const BOX = 1;
 const INC = 2;
 const READOUT = 3;
 const DEC = 4;
+const TITLE = 6;
+const LINK = 5;
 
 var value: i32 = 0;
 /// The readout, the only state-dependent node. A module global, so it
@@ -41,15 +47,19 @@ function applyReadout(v: i32): void {
   readout.label(`${v}`).style(v < 0 ? COLOR_NEGATIVE : COLOR_NEUTRAL, SIZE_LARGE);
 }
 
-/// The counter's whole UI, nested: the structure is rebuilt, the readout is
-/// the persistent leaf.
+/// The counter's whole UI, nested: the shared title line, a spacer, the
+/// counter, and a spacer (the spacers center the content under the bar). The
+/// structure is rebuilt, the readout is the persistent leaf.
 function tree(v: i32): Widget {
   applyReadout(v);
   return (
     <column id={BOX} stretch={STRETCH_BOTH}>
+      {title_line(TITLE, hostName(), 'as', LINK, [])}
+      {spacer()}
       <button id={INC} label="+" color={COLOR_POSITIVE} size={SIZE_MEDIUM} />
       {readout}
       <button id={DEC} label="-" color={COLOR_NEGATIVE} size={SIZE_MEDIUM} />
+      {spacer()}
     </column>
   );
 }

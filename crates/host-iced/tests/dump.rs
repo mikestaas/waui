@@ -12,9 +12,9 @@
 //!
 //! Each scenario runs against the three producer languages: the Rust
 //! component, its AssemblyScript one, and its hand-rolled WAT one. The
-//! counter's content is deterministic, so the three producers must render
-//! byte-identical PNGs; the stopwatch's readout is wall-clock time, so its
-//! running state runs on a fake clock that advances (`--now <base> <step>`).
+//! counter's content is deterministic; the stopwatch's readout is
+//! wall-clock time, so its running state runs on a fake clock that
+//! advances (`--now <base> <step>`).
 //!
 //! The multi-component scenario (`--registry` manifest, `--double-click`
 //! tiles, `--key` a window-switching chord, `--click` the window's close
@@ -28,8 +28,8 @@
 //! fake clock is needed.
 //!
 //! The goldens in `tests/goldens/` are the visual regression layer: the
-//! whole frame, byte-exact, shared by the three producers (the shared
-//! golden is also the parity check). Regenerate with
+//! whole frame, byte-exact, per producer (the title line renders the
+//! producer's name, so the three frames differ there). Regenerate with
 //! `UPDATE_GOLDENS=1 cargo test -p host-iced`.
 
 use std::path::{Path, PathBuf};
@@ -248,25 +248,24 @@ fn golden(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// Compare the dump's PNG bytes against its golden: the shared byte-exact
-/// check, with the differing pixels in the failure message.
-fn assert_png_golden(bytes: &[u8], name: &str) {
-    assert_golden(bytes, &golden(name), png_diff);
-}
-
-/// Save the PNG as a per-producer reference golden: the shared golden's
-/// name with `-{producer}` before the extension, in the e2e convention
-/// (`counter-as-0`). Never compared; the Rust producer's reference is the
-/// shared golden itself, so it writes nothing.
-fn save_producer_golden(bytes: &[u8], producer: &str, name: &str) {
-    if producer == "rust" {
-        return;
-    }
+/// The golden file for `name` and `producer`: the shared name for rust,
+/// with `-{producer}` before the extension for the others (the title line
+/// renders the producer's name, so the producers' frames differ there).
+fn golden_for(producer: &str, name: &str) -> PathBuf {
     let p = golden(name);
+    if producer == "rust" {
+        return p;
+    }
     let stem = p.file_stem().unwrap_or_default().to_string_lossy();
     let ext = p.extension().unwrap_or_default().to_string_lossy();
-    let file = p.with_file_name(format!("{stem}-{producer}.{ext}"));
-    std::fs::write(&file, bytes).expect("failed to write the producer golden");
+    p.with_file_name(format!("{stem}-{producer}.{ext}"))
+}
+
+/// Compare the dump's PNG bytes against its per-producer golden: the
+/// byte-exact check, with the differing pixels in the failure message.
+/// `UPDATE_GOLDENS=1` writes the golden instead.
+fn assert_png_golden(bytes: &[u8], producer: &str, name: &str) {
+    assert_golden(bytes, &golden_for(producer, name), png_diff);
 }
 
 /// The differing pixels, for a failure message: the count and their
@@ -326,13 +325,11 @@ fn assert_counter_frame(path: &Path, producer: &str) {
     let (w, h, buf, bytes) = dump(path, &[], None);
     assert_counter(w, h, &buf, 0);
     let fresh_negative = count_near(&buf, w, h, NEGATIVE, 24);
-    assert_png_golden(&bytes, "counter-0.png");
-    save_producer_golden(&bytes, producer, "counter-0.png");
+    assert_png_golden(&bytes, producer, "counter-0.png");
 
     let (w, h, buf, bytes) = dump(path, &[2, 2, 4], None); // + + - = 1
     assert_counter(w, h, &buf, 1);
-    assert_png_golden(&bytes, "counter-1.png");
-    save_producer_golden(&bytes, producer, "counter-1.png");
+    assert_png_golden(&bytes, producer, "counter-1.png");
 
     let (w, h, buf, bytes) = dump(path, &[4, 4, 4], None); // - - - = -3
     assert_counter(w, h, &buf, -3);
@@ -342,14 +339,15 @@ fn assert_counter_frame(path: &Path, producer: &str) {
         minus3_negative > fresh_negative,
         "the negative readout should add red pixels: {fresh_negative} -> {minus3_negative}"
     );
-    assert_png_golden(&bytes, "counter--3.png");
-    save_producer_golden(&bytes, producer, "counter--3.png");
+    assert_png_golden(&bytes, producer, "counter--3.png");
 }
 
 /// The stopwatch's two states, each against its golden. The running state
 /// runs on a fake clock that advances, so the readout is a fixed 100 ms.
 fn assert_stopwatch_frame(path: &Path, producer: &str) {
-    // Paused: the readout is neutral, the button reads start (positive).
+    // Paused: the readout is neutral, the button reads start (positive). The
+    // title line's wordmark and link are accent, so the frame carries a fixed
+    // accent baseline; the readout adds none while paused.
     let (w, h, buf, bytes) = dump(path, &[], None);
     assert_background(w, h, &buf);
     assert_centered(w, h, &buf);
@@ -360,9 +358,7 @@ fn assert_stopwatch_frame(path: &Path, producer: &str) {
     );
     assert!(fresh.0 > 0, "a paused readout should be neutral");
     assert!(fresh.1 > 0, "the start button should be positive");
-    assert_eq!(fresh.2, 0, "a paused readout must not be accent");
-    assert_png_golden(&bytes, "stopwatch-paused.png");
-    save_producer_golden(&bytes, producer, "stopwatch-paused.png");
+    assert_png_golden(&bytes, producer, "stopwatch-paused.png");
 
     // Started: the readout takes the accent color, the button reads pause
     // (warning). The fake clock advances 50 ms per call, so the readout is
@@ -376,7 +372,11 @@ fn assert_stopwatch_frame(path: &Path, producer: &str) {
         count_near(&buf, w, h, ACCENT, 24),
         count_near(&buf, w, h, WARNING, 24),
     );
-    assert!(accent > 0, "a running readout should be accent");
+    assert!(
+        accent > fresh.2,
+        "a running readout should add accent on the title line's baseline: {} -> {accent}",
+        fresh.2
+    );
     assert!(warning > 0, "the pause button should be warning");
     assert!(
         neutral < fresh.0,
@@ -384,8 +384,7 @@ fn assert_stopwatch_frame(path: &Path, producer: &str) {
         fresh.0
     );
     assert_eq!(positive, 0, "the pause button must not be positive");
-    assert_png_golden(&bytes, "stopwatch-running.png");
-    save_producer_golden(&bytes, producer, "stopwatch-running.png");
+    assert_png_golden(&bytes, producer, "stopwatch-running.png");
 }
 
 /// The todo's frame: the chrome, the header's accent, and the rows'
@@ -419,13 +418,11 @@ fn assert_todo(width: u32, height: u32, buf: &[u8]) {
 fn assert_todo_frame(path: &Path, producer: &str) {
     let (w, h, buf, bytes) = dump(path, &[], None);
     assert_todo(w, h, &buf);
-    assert_png_golden(&bytes, "todo.png");
-    save_producer_golden(&bytes, producer, "todo.png");
+    assert_png_golden(&bytes, producer, "todo.png");
 
     let (w, h, buf, bytes) = dump(path, &[9], None);
     assert_todo(w, h, &buf);
-    assert_png_golden(&bytes, "todo-added.png");
-    save_producer_golden(&bytes, producer, "todo-added.png");
+    assert_png_golden(&bytes, producer, "todo-added.png");
 }
 
 /// The registry's `--registry` argv element: the manifest at the repo root
@@ -510,8 +507,7 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         "the window's body should be below its title bar: {:?}",
         px(&buf, w, 30, 200)
     );
-    assert_png_golden(&bytes, "desktop-1.png");
-    save_producer_golden(&bytes, producer, "desktop-1.png");
+    assert_png_golden(&bytes, producer, "desktop-1.png");
 
     // Two windows: the stopwatch cascades down-right of the counter; its
     // title bar adds pixels on top.
@@ -538,8 +534,7 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         title_ink > 0,
         "the top window's title text should be visible: {title_ink} light px"
     );
-    assert_png_golden(&bytes, "desktop-2.png");
-    save_producer_golden(&bytes, producer, "desktop-2.png");
+    assert_png_golden(&bytes, producer, "desktop-2.png");
 
     // The window-switching chord: the frontmost (the stopwatch, last opened)
     // drops below the counter, whose body covers the stopwatch's title bar
@@ -560,8 +555,7 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         title_ink, 0,
         "the stopwatch's title bar should be covered by the counter: {title_ink} light px"
     );
-    assert_png_golden(&bytes, "desktop-switched.png");
-    save_producer_golden(&bytes, producer, "desktop-switched.png");
+    assert_png_golden(&bytes, producer, "desktop-switched.png");
 
     // Close the first window (the counter, under the stopwatch): click its
     // close marker (the app's own, id = handle + the close offset). The
@@ -584,8 +578,7 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         accent_after > 0,
         "the surviving window's accent title bar should be present: {accent_after} px"
     );
-    assert_png_golden(&bytes, "desktop-close.png");
-    save_producer_golden(&bytes, producer, "desktop-close.png");
+    assert_png_golden(&bytes, producer, "desktop-close.png");
 }
 
 /// The desktop scenario's registry spans all three producers (the manifest's

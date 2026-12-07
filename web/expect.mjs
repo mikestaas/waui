@@ -12,74 +12,109 @@
 // produce the selftest's string format, so the expectations live here once:
 // the component's output is the source of truth, and the two suites compare
 // against the same copy of it.
+//
+// Each view is a function of the producer (`rust`/`as`/`wat`): the title
+// line's producer token is the only producer-dependent part, and the three
+// producers emit identical node lists otherwise. The host name is always
+// "web" here (both suites run the web host).
+
+// The shared title line's bar row. `chrome` adds the desktop menu bar's
+// height, z, and border (a plain demo's row has none).
+function titleRow(rowId, { h, z, border } = {}) {
+  const parts = [`id:${rowId}`, 'parent:1', 'dir:row', 'align:center'];
+  if (h) parts.push(`h:${h}`);
+  if (z) parts.push(`z:${z}`);
+  parts.push('gap:12', 'pad:16', 'stretch:main', 'bg:bar');
+  if (border) parts.push(`border:${border}`);
+  return `container{${parts.join(',')}}`;
+}
+
+// The title line: the bar row, the "waui" wordmark, the GitHub link, the
+// host name, the producer name, then the demo's extras (the desktop's window
+// count and key legend). The producer and host are the only variable tokens.
+function titleLine(producer, rowId, linkId, chrome = {}, extra = []) {
+  return [
+    titleRow(rowId, chrome),
+    `text{id:null,parent:${rowId},content:"waui",style:accent:large}`,
+    `link{id:${linkId},parent:${rowId},label:"GitHub",href:"https://github.com/mikestaas/waui",style:accent:small}`,
+    `text{id:null,parent:${rowId},content:"web",style:dim:small}`,
+    `text{id:null,parent:${rowId},content:"${producer}",style:dim:small}`,
+    ...extra,
+  ];
+}
+
+// The id-less stretch spacer that centers a plain demo's content between the
+// title line and the root's edges: a row with Stretch::Cross in the root
+// column. The root is always id 1, so one token serves all three demos.
+const spacer = 'container{id:null,parent:1,dir:row,align:center,stretch:cross}';
 
 // The counter (crates/demo-counter, assembly/demo-counter).
 export const counter = {
   // The initial view: the readout at zero.
-  zero: [
+  zero: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,stretch:both}',
+    ...titleLine(producer, 6, 5),
+    spacer,
     'button{id:2,parent:1,label:"+",style:positive:medium}',
     'text{id:3,parent:1,content:"0",style:neutral:large}',
     'button{id:4,parent:1,label:"-",style:negative:medium}',
+    spacer,
   ],
   // After two decrements: the readout's content and color both change.
-  minusOne: [
+  minusOne: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,stretch:both}',
+    ...titleLine(producer, 6, 5),
+    spacer,
     'button{id:2,parent:1,label:"+",style:positive:medium}',
     'text{id:3,parent:1,content:"-1",style:negative:large}',
     'button{id:4,parent:1,label:"-",style:negative:medium}',
+    spacer,
   ],
 };
 
 // The stopwatch (crates/demo-stopwatch, assembly/demo-stopwatch).
 export const stopwatch = {
   // The initial view: stopped at zero.
-  idle: [
+  idle: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,stretch:both}',
+    ...titleLine(producer, 6, 5),
+    spacer,
     'text{id:2,parent:1,content:"0 ms",style:neutral:large}',
     'button{id:3,parent:1,label:"start",style:positive:medium}',
+    spacer,
   ],
 };
 
 // The todo list (crates/demo-todo, assembly/demo-todo). The states follow
 // the selftest's sequence: seed, type, add, toggle, remove, clear done.
-
-const todoSeeded = [
-  'container{id:1,parent:null,dir:column,align:center,stretch:both}',
-  'text{id:2,parent:1,content:"todos",style:accent:large}',
-  'container{id:3,parent:1,dir:column,align:start}',
-  'container{id:4,parent:3,dir:column,align:start}',
-  'container{id:104,parent:4,dir:row,align:center}',
-  'button{id:105,parent:104,label:"○",style:neutral:medium}',
-  'text{id:106,parent:104,content:"walk the dog",style:neutral:medium}',
-  'button{id:107,parent:104,label:"✕",style:negative:medium}',
-  'container{id:100,parent:4,dir:row,align:center}',
-  'button{id:101,parent:100,label:"○",style:neutral:medium}',
-  'text{id:102,parent:100,content:"buy milk",style:neutral:medium}',
-  'button{id:103,parent:100,label:"✕",style:negative:medium}',
-  'container{id:5,parent:3,dir:column,align:start}',
-  'container{id:508,parent:5,dir:row,align:center}',
-  'button{id:109,parent:508,label:"✓",style:positive:medium}',
-  'text{id:110,parent:508,content:"water plants",style:warning:medium}',
-  'button{id:111,parent:508,label:"✕",style:negative:medium}',
-  'container{id:6,parent:1,dir:row,align:center}',
-  'text{id:7,parent:6,content:"2 left",style:neutral:small}',
-  'input{id:8,parent:6,content:"",style:neutral:medium,width:12}',
-  'button{id:9,parent:6,label:"add",style:positive:medium}',
-  'button{id:10,parent:6,label:"clear done",style:negative:medium}',
-];
-
-export const todo = {
-  // Seeded: two active (newest first), one done, "2 left".
-  seeded: todoSeeded,
-  // The typed buffer, echoed into the field.
-  typed: todoSeeded.map((s) =>
-    s.startsWith('input{id:8,') ? s.replace('content:""', 'content:"buy coffee"') : s,
-  ),
-  // "add" with the typed text: the new row at the top of the active column,
-  // the count, the cleared field.
+// Each is the same content (the "todos" heading, the active and done
+// columns, the input row) with different rows and count; the root, the
+// title line, and the spacers are added by the views.
+const todoContent = {
+  seeded: [
+    'text{id:2,parent:1,content:"todos",style:accent:large}',
+    'container{id:3,parent:1,dir:column,align:start}',
+    'container{id:4,parent:3,dir:column,align:start}',
+    'container{id:104,parent:4,dir:row,align:center}',
+    'button{id:105,parent:104,label:"○",style:neutral:medium}',
+    'text{id:106,parent:104,content:"walk the dog",style:neutral:medium}',
+    'button{id:107,parent:104,label:"✕",style:negative:medium}',
+    'container{id:100,parent:4,dir:row,align:center}',
+    'button{id:101,parent:100,label:"○",style:neutral:medium}',
+    'text{id:102,parent:100,content:"buy milk",style:neutral:medium}',
+    'button{id:103,parent:100,label:"✕",style:negative:medium}',
+    'container{id:5,parent:3,dir:column,align:start}',
+    'container{id:508,parent:5,dir:row,align:center}',
+    'button{id:109,parent:508,label:"✓",style:positive:medium}',
+    'text{id:110,parent:508,content:"water plants",style:warning:medium}',
+    'button{id:111,parent:508,label:"✕",style:negative:medium}',
+    'container{id:6,parent:1,dir:row,align:center}',
+    'text{id:7,parent:6,content:"2 left",style:neutral:small}',
+    'input{id:8,parent:6,content:"",style:neutral:medium,width:12}',
+    'button{id:9,parent:6,label:"add",style:positive:medium}',
+    'button{id:10,parent:6,label:"clear done",style:negative:medium}',
+  ],
   added: [
-    'container{id:1,parent:null,dir:column,align:center,stretch:both}',
     'text{id:2,parent:1,content:"todos",style:accent:large}',
     'container{id:3,parent:1,dir:column,align:start}',
     'container{id:4,parent:3,dir:column,align:start}',
@@ -106,10 +141,7 @@ export const todo = {
     'button{id:9,parent:6,label:"add",style:positive:medium}',
     'button{id:10,parent:6,label:"clear done",style:negative:medium}',
   ],
-  // "walk the dog" toggled: re-added under a new id (504) in the done
-  // column, its children re-parented, the count, the old row removed.
   afterToggle: [
-    'container{id:1,parent:null,dir:column,align:center,stretch:both}',
     'text{id:2,parent:1,content:"todos",style:accent:large}',
     'container{id:3,parent:1,dir:column,align:start}',
     'container{id:4,parent:3,dir:column,align:start}',
@@ -136,9 +168,7 @@ export const todo = {
     'button{id:9,parent:6,label:"add",style:positive:medium}',
     'button{id:10,parent:6,label:"clear done",style:negative:medium}',
   ],
-  // "buy milk" removed: the count, then the row and its children.
   afterRemove: [
-    'container{id:1,parent:null,dir:column,align:center,stretch:both}',
     'text{id:2,parent:1,content:"todos",style:accent:large}',
     'container{id:3,parent:1,dir:column,align:start}',
     'container{id:4,parent:3,dir:column,align:start}',
@@ -161,10 +191,7 @@ export const todo = {
     'button{id:9,parent:6,label:"add",style:positive:medium}',
     'button{id:10,parent:6,label:"clear done",style:negative:medium}',
   ],
-  // "clear done": only the done rows — the count (the active list) is
-  // unchanged, so it is not reported.
   afterClear: [
-    'container{id:1,parent:null,dir:column,align:center,stretch:both}',
     'text{id:2,parent:1,content:"todos",style:accent:large}',
     'container{id:3,parent:1,dir:column,align:start}',
     'container{id:4,parent:3,dir:column,align:start}',
@@ -181,18 +208,71 @@ export const todo = {
   ],
 };
 
+// The todo's seeded view, the base the other states derive from.
+const todoSeeded = (producer) => [
+  'container{id:1,parent:null,dir:column,align:center,stretch:both}',
+  ...titleLine(producer, 12, 11),
+  spacer,
+  ...todoContent.seeded,
+  spacer,
+];
+
+export const todo = {
+  // Seeded: two active (newest first), one done, "2 left".
+  seeded: todoSeeded,
+  // The typed buffer, echoed into the field.
+  typed: (producer) =>
+    todoSeeded(producer).map((s) =>
+      s.startsWith('input{id:8,') ? s.replace('content:""', 'content:"buy coffee"') : s,
+    ),
+  // "add" with the typed text: the new row at the top of the active column,
+  // the count, the cleared field.
+  added: (producer) => [
+    'container{id:1,parent:null,dir:column,align:center,stretch:both}',
+    ...titleLine(producer, 12, 11),
+    spacer,
+    ...todoContent.added,
+    spacer,
+  ],
+  // "walk the dog" toggled: re-added under a new id (504) in the done
+  // column, its children re-parented, the count, the old row removed.
+  afterToggle: (producer) => [
+    'container{id:1,parent:null,dir:column,align:center,stretch:both}',
+    ...titleLine(producer, 12, 11),
+    spacer,
+    ...todoContent.afterToggle,
+    spacer,
+  ],
+  // "buy milk" removed: the count, then the row and its children.
+  afterRemove: (producer) => [
+    'container{id:1,parent:null,dir:column,align:center,stretch:both}',
+    ...titleLine(producer, 12, 11),
+    spacer,
+    ...todoContent.afterRemove,
+    spacer,
+  ],
+  // "clear done": only the done rows — the count (the active list) is
+  // unchanged, so it is not reported.
+  afterClear: (producer) => [
+    'container{id:1,parent:null,dir:column,align:center,stretch:both}',
+    ...titleLine(producer, 12, 11),
+    spacer,
+    ...todoContent.afterClear,
+    spacer,
+  ],
+};
+
 // The desktop (crates/demo-desktop, assembly/demo-desktop, wat/demo-desktop),
-// with an empty registry: the menu bar and the empty grid area.
+// with an empty registry. The menu bar is the shared title line plus the
+// window count and the key legend; the grid area is empty.
 export const desktop = {
-  initial: [
+  initial: (producer) => [
     'container{id:1,parent:null,dir:column,align:start,stretch:both}',
-    'container{id:2,parent:1,dir:row,align:center,h:34,z:1000,gap:12,pad:16,stretch:main,bg:bar,border:line}',
-    'text{id:null,parent:2,content:"waui",style:accent:large}',
-    'text{id:null,parent:2,content:"wasm ui demos",style:dim:small}',
-    'container{id:3,parent:2,dir:row,align:center,stretch:main}',
-    'text{id:4,parent:2,content:"0 windows",style:dim:small}',
-    'text{id:null,parent:2,content:"tab: focus  enter: click  esc: close",style:dim:small}',
-    'link{id:5,parent:2,label:"GitHub",href:"https://github.com/mikestaas/waui",style:accent:small}',
+    ...titleLine(producer, 2, 5, { h: 34, z: 1000, border: 'line' }, [
+      'container{id:3,parent:2,dir:row,align:center,stretch:main}',
+      'text{id:4,parent:2,content:"0 windows",style:dim:small}',
+      'text{id:null,parent:2,content:"tab: focus  enter: click  esc: close",style:dim:small}',
+    ]),
     'container{id:6,parent:1,dir:row,align:center,stretch:both}',
     'container{id:7,parent:6,dir:column,align:center,gap:28,stretch:cross}',
   ],

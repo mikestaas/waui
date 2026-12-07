@@ -31,6 +31,17 @@ const [counterPath, stopwatchPath, todoPath, desktopPath] = [
   process.argv[5] ?? 'target/wasm32-unknown-unknown/release/demo_desktop.wasm',
 ];
 
+// The producer, from the wasm path: the AssemblyScript and WAT builds live
+// under target/assembly and target/wat, the Rust builds elsewhere. The title
+// line's producer token is the only producer-dependent part of the views.
+const producerOf = (p) => (p.includes('/assembly/') ? 'as' : p.includes('/wat/') ? 'wat' : 'rust');
+const [counterProd, stopwatchProd, todoProd, desktopProd] = [
+  producerOf(counterPath),
+  producerOf(stopwatchPath),
+  producerOf(todoPath),
+  producerOf(desktopPath),
+];
+
 // A container into the selftest's node string: `dir` and `align` always
 // (the contract's core layout), the other tokens only when non-default —
 // the format the e2e DOM serializer (e2e/helpers.mjs) produces, so the two
@@ -88,14 +99,14 @@ function mutation(m) {
     );
   };
 
-  expect(counter.zero);
+  expect(counter.zero(counterProd));
 
   // The diff channel: a click dirties exactly the readout — never the
   // whole tree.
   app.click(2);
   assert.deepEqual(
     app.changes().map(mutation),
-    ['changed text{id:3,parent:1,content:"1",style:neutral:large} index:1'],
+    ['changed text{id:3,parent:1,content:"1",style:neutral:large} index:3'],
     'one click should report exactly the changed readout',
   );
 
@@ -121,13 +132,14 @@ function mutation(m) {
   app.click(4);
   app.click(4);
   assert.deepEqual(app.changes().map(mutation), [
-    'changed text{id:3,parent:1,content:"-1",style:negative:large} index:1',
+    'changed text{id:3,parent:1,content:"-1",style:negative:large} index:3',
   ]);
-  expect(counter.minusOne);
+  expect(counter.minusOne(counterProd));
 
-  // The WIT bootstrap rule.
+  // The WIT bootstrap rule: the whole tree's id'd nodes (the title line
+  // adds the row and the link).
   const app2 = await createApp(readFileSync(rel(counterPath)));
-  assert.equal(app2.changes().length, 4, 'first-ever changes() should export the whole tree');
+  assert.equal(app2.changes().length, 6, 'first-ever changes() should export the whole tree');
 
   // No unbounded growth: 60 more view() and 60 changes() calls must not
   // grow memory (both return guest-allocated buffers the host posts back).
@@ -149,15 +161,15 @@ function mutation(m) {
   const app = await createApp(readFileSync(rel(stopwatchPath)));
   const view = () => app.view().map(node);
 
-  assert.deepEqual(view(), stopwatch.idle);
+  assert.deepEqual(view(), stopwatch.idle(stopwatchProd));
 
   // Start: both the readout (its color) and the button (label + color)
   // change — two mutations.
   app.click(3);
   let muts = app.changes().map(mutation);
   assert.equal(muts.length, 2);
-  assert.match(muts[0], /^changed text\{.*content:"\d+ ms",style:accent:large\} index:0$/);
-  assert.equal(muts[1], 'changed button{id:3,parent:1,label:"pause",style:warning:medium} index:1');
+  assert.match(muts[0], /^changed text\{.*content:"\d+ ms",style:accent:large\} index:2$/);
+  assert.equal(muts[1], 'changed button{id:3,parent:1,label:"pause",style:warning:medium} index:3');
 
   // Let real time pass, tick: while running, only the readout changes.
   await new Promise((r) => setTimeout(r, 400));
@@ -167,16 +179,16 @@ function mutation(m) {
   const ms = Number(muts[0].match(/content:"(-?\d+) ms"/)[1]);
   assert.ok(ms >= 200 && ms < 2000, `unexpected elapsed time: ${ms} ms`);
   assert.match(muts[0], /style:accent:large/);
-  assert.match(muts[0], /index:0$/);
+  assert.match(muts[0], /index:2$/);
 
   // Pause: the readout and the button change again...
   app.click(3);
   muts = app.changes().map(mutation);
   assert.equal(muts.length, 2);
-  assert.match(muts[0], /^changed text\{.*content:"\d+ ms",style:neutral:large\} index:0$/);
+  assert.match(muts[0], /^changed text\{.*content:"\d+ ms",style:neutral:large\} index:2$/);
   assert.equal(
     muts[1],
-    'changed button{id:3,parent:1,label:"start",style:positive:medium} index:1',
+    'changed button{id:3,parent:1,label:"start",style:positive:medium} index:3',
   );
 
   // ...and a further tick while paused reports an *empty* diff: the
@@ -185,15 +197,16 @@ function mutation(m) {
   app.tick();
   assert.deepEqual(app.changes(), [], 'paused stopwatch must report no changes');
 
-  // view() is still the full truth, and the reading is frozen.
-  const [, text] = view();
+  // view() is still the full truth, and the reading is frozen. The readout
+  // is the seventh node (after the title line and its spacer).
+  const text = view()[7];
   assert.match(text, /style:neutral:large/);
   const frozenMs = Number(text.match(/content:"(-?\d+) ms"/)[1]);
   await new Promise((r) => setTimeout(r, 300));
   app.tick();
   assert.deepEqual(app.changes(), []);
   assert.equal(
-    Number(view()[1].match(/content:"(-?\d+) ms"/)[1]),
+    Number(view()[7].match(/content:"(-?\d+) ms"/)[1]),
     frozenMs,
     'paused stopwatch kept advancing',
   );
@@ -208,7 +221,7 @@ function mutation(m) {
   const view = () => app.view().map(node);
 
   // Seeded: two active (newest first), one done, "2 left".
-  assert.deepEqual(view(), todo.seeded);
+  assert.deepEqual(view(), todo.seeded(todoProd));
 
   // Type one char at a time: the host reports the whole buffer on each
   // keystroke, so each is a fresh buffer the guest owns, and the previous
@@ -250,7 +263,7 @@ function mutation(m) {
 
   // view() is the full truth, and it is what the diff application yields:
   // the moved row at the top of the done column, newest first.
-  assert.deepEqual(view(), todo.afterToggle);
+  assert.deepEqual(view(), todo.afterToggle(todoProd));
 
   // Delete: the count, then the row and its children. Five mutations.
   app.click(103);
@@ -303,9 +316,10 @@ function mutation(m) {
   app.tick();
   assert.deepEqual(app.changes(), []);
 
-  // The WIT bootstrap rule.
+  // The WIT bootstrap rule: the whole tree's id'd nodes (the title line
+  // adds the row and the link).
   const app2 = await createApp(readFileSync(rel(todoPath)));
-  assert.equal(app2.changes().length, 22, 'first-ever changes() should export the whole tree');
+  assert.equal(app2.changes().length, 24, 'first-ever changes() should export the whole tree');
 
   // No unbounded growth: 60 more view() and 60 changes() calls must not
   // grow memory (both return guest-allocated buffers the host posts back).
@@ -333,10 +347,9 @@ function mutation(m) {
   });
   const view = () => app.view().map(node);
 
-  // The menu bar: the name, the tagline, a spacer, the count, a hint, and
-  // the repo link (a `link` node: a label, an href, a style — id 5, the
-  // hosts' handle for it as a keyboard stop).
-  assert.deepEqual(view(), desktop.initial);
+  // The menu bar (the shared title line): the name, the repo link, the host
+  // and producer names, a spacer, the window count, and the key hint.
+  assert.deepEqual(view(), desktop.initial(desktopProd));
 
   // The diff channel never carries the id-less nodes (the WIT's identity
   // rule): a first-ever changes() exports the seven id'd ones.

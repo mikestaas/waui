@@ -62,6 +62,9 @@ fn the_ring_spans_main_and_windows() {
     let engine = host.engine.clone();
     let mut linker = host.linker.clone();
     App::add_to_linker::<_, HasSelf<_>>(&mut linker, |h| h).expect("failed to link world imports");
+    // open_entry instantiates a sub-app with the host's own linker, so the
+    // world's imports must be on the host, not only on this copy.
+    host.linker = linker.clone();
     let component = Component::from_file(&engine, component_path("demo-desktop").to_str().unwrap())
         .expect("failed to load the desktop component");
     let mut store = Store::new(&engine, host);
@@ -83,9 +86,12 @@ fn the_ring_spans_main_and_windows() {
         .expect("double-click() failed");
     let (tree, ids) = ring(&mut store, &app);
     let mut want = main_stops();
+    // The window's chrome, its content's stops (the title line's link first,
+    // then the buttons), and the grip.
     want.extend_from_slice(&[
         (210000, 0),
         (410000, 0),
+        (5, 10000),
         (2, 10000),
         (4, 10000),
         (510000, 0),
@@ -96,8 +102,9 @@ fn the_ring_spans_main_and_windows() {
     );
 
     // The reported bug, end to end: the window takes the ring (its first
-    // stop), the user walks it back to the first stop (the link), and steps
-    // back once more — it must wrap to the last stop, not an arbitrary one.
+    // stop, the title line's link), the user walks it back to the first
+    // stop (the link), and steps back once more — it must wrap to the last
+    // stop, not an arbitrary one.
     let mut surf = Surface::default();
     {
         let windows = &store.data().windows;
@@ -106,7 +113,7 @@ fn the_ring_spans_main_and_windows() {
     }
     assert_eq!(
         active_target(&mut store, &mut surf, 1),
-        (2, false, false, false, 10000, WCursor::Default),
+        (5, false, false, true, 10000, WCursor::Default),
         "the opened window should take the ring on its first stop"
     );
     let n = surf.targets.len();

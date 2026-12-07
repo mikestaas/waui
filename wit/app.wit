@@ -127,6 +127,10 @@ world app {
   /// The host's clock, in milliseconds (arbitrary, monotonic epoch).
   import now: func() -> u64;
 
+  /// The host's name, a string the host chooses (`"web"`, `"iced"`, ...). A
+  /// component cannot tell which host runs it by any other means.
+  import host-name: func() -> string;
+
   /// The host's viewport size, in the host's units (pixels on the web
   /// host). A host with no notion of a viewport reports `(0, 0)`, which a
   /// component treats as unknown and skips viewport-dependent math (a

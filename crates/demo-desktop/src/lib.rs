@@ -27,14 +27,22 @@ wit_bindgen::generate!({
 });
 
 use component_ui::{
-    Align, Background, Border, Color, Cursor, Overflow, Radius, Shadow, Size, Stretch, Style, Tree,
+    title_line, Align, Background, Border, Color, Cursor, Overflow, Radius, Shadow, Size, Stretch,
+    Style, Tree,
 };
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use waui::ui::widget as wit;
 
 // Project the ergonomic tree onto this crate's generated types.
 component_ui::to_node!(wit);
+
+/// The host's name (the world's `host-name`), fetched once: it is constant
+/// for the session, so the title line re-derives it from the cache.
+fn host_name_cached() -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(host_name).as_str()
+}
 
 // --------------------------------------------------------------------------
 // Layout constants, in the host's units (pixels on the web host).
@@ -350,44 +358,33 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
         .background(Background::None)
 }
 
-/// The menu bar: the name, a spacer, the window count, the key legend, and
-/// the repo link. The id-less nodes never diff, so only the count (id 4) and
-/// the link (id 5) do. The link's id is the hosts' handle for it: a keyboard
-/// stop (the WIT's "may omit its id" is for a link the hosts do not reach).
+/// The menu bar: the shared title line (the name, the repo link, the host's
+/// name, the producer's name) plus the desktop's extras — a spacer, the window
+/// count, and the key legend — and its chrome (a fixed height, a high z, a
+/// border). The id-less nodes never diff, so only the count (id 4) and the
+/// link (id 5) do. The link's id is the hosts' handle for it: a keyboard stop
+/// (the WIT's "may omit its id" is for a link the hosts do not reach).
 fn menubar(n_open: usize) -> Tree {
     let (count, plural) = (n_open.to_string(), if n_open == 1 { "" } else { "s" });
-    Tree::row(vec![
-        Tree::text("waui", Style::new(Color::Accent, Size::Large)),
-        Tree::text("wasm ui demos", Style::new(Color::Dim, Size::Small)),
+    // The key legend: the hosts' hint lines carry only the host's name, so the
+    // keys are the app's to document. `q` is the tui host's, so it is out (on
+    // the web build it is a no-op).
+    let extra = vec![
         Tree::row(Vec::new()).id(3).stretch(Stretch::Main),
         Tree::text(
             format!("{count} window{plural}"),
             Style::new(Color::Dim, Size::Small),
         )
         .id(4),
-        // The key legend: the hosts' hint lines carry only the host's name,
-        // so the keys are the app's to document. `q` is the tui host's, so
-        // it is out (on the web build it is a no-op).
         Tree::text(
             "tab: focus  enter: click  esc: close",
             Style::new(Color::Dim, Size::Small),
         ),
-        Tree::link(
-            "GitHub",
-            "https://github.com/mikestaas/waui",
-            Style::new(Color::Accent, Size::Small),
-        )
-        .id(5),
-    ])
-    .id(2)
-    .align(Align::Center)
-    .stretch(Stretch::Main)
-    .height(MENUBAR_H)
-    .z(1000)
-    .background(Background::Bar)
-    .border(Border::Line)
-    .gap(12)
-    .padding(16)
+    ];
+    title_line(2, host_name_cached(), "rust", 5, extra)
+        .height(MENUBAR_H)
+        .z(1000)
+        .border(Border::Line)
 }
 
 /// The grid's area: it fills the space below the menu bar and centers the grid.

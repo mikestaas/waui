@@ -72,14 +72,19 @@ for (const demo of demos) {
         expect(await terminalText(page)).toContain('│-│');
         // The readout line; `\s*$` for the cursor cell, which may trail it.
         expect(hasLine(await terminalText(page), /0\s*$/)).toBe(true);
-        // Enter activates the focused button (the ring seats on "+").
+        // The ring seats on the title line's link (the first focusable); a
+        // tab moves it to "+", which enter then activates.
+        await press(page, 'Tab');
         await press(page, 'Enter');
         await expect.poll(async () => hasLine(await terminalText(page), /1\s*$/)).toBe(true);
       } else if (demo === 'stopwatch') {
         const t = await terminalText(page);
         expect(t).toContain('0 ms');
         expect(t).toContain('│start│');
-        // Enter starts it: the button flips to pause.
+        // Enter starts it: the button flips to pause. The ring seats on the
+        // title line's link, so a tab first (enter on a link opens its URL
+        // and never reaches the component).
+        await press(page, 'Tab');
         await press(page, 'Enter');
         await expect
           .poll(async () => {
@@ -93,9 +98,10 @@ for (const demo of demos) {
         expect(t).toContain('walk the dog');
         expect(t).toContain('buy milk');
         expect(t).toContain('2 left');
-        // Move the ring to the input field (target 6 of 9) and type.
+        // Move the ring to the input field (the 8th stop: the title line's
+        // link precedes the six rows' checkbox/delete pairs) and type.
         await focusTerminal(page);
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 7; i++) {
           await page.keyboard.press('ArrowDown');
         }
         await page.keyboard.type('buy coffee');
@@ -293,7 +299,9 @@ test('tui host: desktop (rust) enter on a window button updates the window', asy
   await press(page, 'ArrowDown'); // the link -> the first tile (counter)
   await press(page, 'Enter'); // open
   await expect.poll(() => terminalText(page)).toContain('1 window');
-  // The ring is on the window's first stop (the counter's "+"); Enter clicks it.
+  // The ring is on the window's first stop (the title line's link); a down
+  // moves it to the counter's "+", which enter then clicks.
+  await press(page, 'ArrowDown');
   await press(page, 'Enter');
   // The readout sits on its own row inside the window's border.
   await expect.poll(async () => hasLine(await terminalText(page), /│\s+1\s+│/)).toBe(true);
@@ -308,9 +316,10 @@ test('tui host: desktop (rust) typing in a window input shows the text', async (
   for (let i = 0; i < 7; i++) await press(page, 'ArrowDown');
   await press(page, 'Enter'); // open
   await expect.poll(() => terminalText(page)).toContain('1 window');
-  // The ring is on the window's first stop (a checkbox); the input is the
-  // 7th stop (the six rows' checkbox/delete pairs precede it).
-  for (let i = 0; i < 6; i++) await press(page, 'ArrowDown');
+  // The ring is on the window's first stop (the title line's link); the
+  // input is the 8th stop (the link and the six rows' checkbox/delete pairs
+  // precede it).
+  for (let i = 0; i < 7; i++) await press(page, 'ArrowDown');
   await focusTerminal(page);
   await page.keyboard.type('abc');
   // The input field is a bordered box; its content is left-aligned in it.
@@ -522,7 +531,9 @@ test('tui host: desktop (rust) an arrow resizes the window from its grip', async
   await page.keyboard.press('ArrowDown'); // the link -> the first tile
   await page.keyboard.press('Enter'); // open the counter
   await expect.poll(() => terminalText(page)).toContain('1 window');
-  // From the counter's "+" (the ring's seat): down to the "-", down to the grip.
+  // From the counter's link (the ring's seat): down to the "+", down to the
+  // "-", down to the grip.
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   // The title bar row carries the window's right edge (the close marker sits

@@ -225,6 +225,10 @@ export const demoPages = {
 // The producer labels, in demoPages order.
 export const producers = ['Rust', 'AssemblyScript', 'WAT'];
 
+// The title line's producer token, in demoPages order: the site's `?producer=`
+// values, the same constants the components emit.
+export const producerIds = ['rust', 'as', 'wat'];
+
 // The desktop, per producer: the `demo-desktop` component (the index page's
 // default demo), in its three source languages, on the windowing host.
 export const desktopPages = [

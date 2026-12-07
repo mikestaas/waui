@@ -58,8 +58,10 @@ import {
   SIZE_SMALL,
   STRETCH_BOTH,
 } from '../abi/node';
+import { hostName } from '../abi/root';
 import { readUtf8 } from '../abi/utf8';
-import { button, diffOf, h, input, text, viewOf, Widget } from '../ui/tree';
+import { title_line } from '../ui/title';
+import { button, diffOf, h, input, spacer, text, viewOf, Widget } from '../ui/tree';
 
 // The canonical-ABI post functions and the on-text allocator (../abi/arena).
 export { cabi_post_changes, cabi_post_view, cabi_realloc };
@@ -75,6 +77,11 @@ const COUNT = 7;
 const INPUT = 8;
 const ADD = 9;
 const CLEAR = 10;
+// The shared title line: the row (12) and its repo link (11). The row ids
+// start at 100, so 11 and 12 are free; the host/producer texts and the
+// spacers are id-less.
+const TITLE = 12;
+const LINK = 11;
 
 /// One todo. `idx` is its creation index, the source of its node ids (never
 /// reused); `label` is the typed text or a preset; `done` picks its column
@@ -189,13 +196,17 @@ function withFront(list: Todo[], t: Todo): Todo[] {
   return out;
 }
 
-/// The todo list's whole UI, nested: the structure is rebuilt, the count,
-/// the input, and the footer's buttons are the persistent leaves.
+/// The todo list's whole UI, nested: the shared title line, a spacer, the
+/// lists, the footer, and a spacer (the spacers center the content under the
+/// bar). The structure is rebuilt, the count, the input, and the footer's
+/// buttons are the persistent leaves.
 function tree(): Widget {
   applyCount(active.length);
   inputField.label(inputText);
   return (
     <column id={BOX} stretch={STRETCH_BOTH}>
+      {title_line(TITLE, hostName(), 'as', LINK, [])}
+      {spacer()}
       <text id={HEADER} label="todos" color={COLOR_ACCENT} size={SIZE_LARGE} />
       <column id={WRAPPER} align={ALIGN_START}>
         <column id={ACTIVE_COL} align={ALIGN_START}>
@@ -211,6 +222,7 @@ function tree(): Widget {
         {addBtn}
         {clearBtn}
       </row>
+      {spacer()}
     </column>
   );
 }

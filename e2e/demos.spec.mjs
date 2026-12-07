@@ -13,6 +13,7 @@ import {
   expectView,
   loadDemo,
   palette,
+  producerIds,
   producers,
   sizes,
   widgetStyle,
@@ -21,7 +22,7 @@ import {
 for (let i = 0; i < 3; i++) {
   test(`counter (${producers[i]})`, async ({ page }) => {
     await loadDemo(page, demoPages.counter[i]);
-    await expectView(page, counter.zero, 'initial view');
+    await expectView(page, counter.zero(producerIds[i]), 'initial view');
 
     // The palette: the readout inherits the body color, the buttons take
     // their semantic tokens.
@@ -58,7 +59,7 @@ for (let i = 0; i < 3; i++) {
       'in-place restyle replaced the readout element',
     ).toBe(true);
     expect((await widgetStyle(page, 3)).color).toBe(palette.negative);
-    await expectView(page, counter.minusOne, 'after two decrements');
+    await expectView(page, counter.minusOne(producerIds[i]), 'after two decrements');
   });
 
   test(`stopwatch (${producers[i]})`, async ({ page }) => {
@@ -69,7 +70,7 @@ for (let i = 0; i < 3; i++) {
     await page.clock.install({ time: new Date(1_700_000_000_000) });
     await loadDemo(page, demoPages.stopwatch[i]);
     await page.clock.pauseAt(new Date(1_700_000_000_000 + 60_000));
-    await expectView(page, stopwatch.idle, 'initial view');
+    await expectView(page, stopwatch.idle(producerIds[i]), 'initial view');
 
     // Start: the button flips to pause/warning, the readout takes the
     // accent, and the clock advances exactly.
@@ -90,18 +91,18 @@ for (let i = 0; i < 3; i++) {
 
   test(`todo (${producers[i]})`, async ({ page }) => {
     await loadDemo(page, demoPages.todo[i]);
-    await expectView(page, todo.seeded, 'initial view');
+    await expectView(page, todo.seeded(producerIds[i]), 'initial view');
 
     // Type one char at a time, like the selftest: each keystroke is a fresh
     // buffer through on-text, and the field's content re-derives.
     await page.locator('input[data-id="8"]').type('buy coffee');
     await expect(page.locator('input[data-id="8"]')).toHaveValue('buy coffee');
-    await expectView(page, todo.typed, 'after typing');
+    await expectView(page, todo.typed(producerIds[i]), 'after typing');
 
     // Add: the new row at the top of the active column, the count, the
     // cleared field.
     await page.locator('button[data-id="9"]').click();
-    await expectView(page, todo.added, 'after add');
+    await expectView(page, todo.added(producerIds[i]), 'after add');
 
     // A structural diff rebuilds the whole tree: even an unchanged row's
     // element is replaced.
@@ -115,14 +116,14 @@ for (let i = 0; i < 3; i++) {
     ).toBe(false);
     // The old row is gone, its label re-parented under the new row.
     expect(await page.evaluate(() => document.querySelector('[data-id="104"]'))).toBeNull();
-    await expectView(page, todo.afterToggle, 'after toggle');
+    await expectView(page, todo.afterToggle(producerIds[i]), 'after toggle');
 
     // Remove.
     await page.locator('button[data-id="103"]').click();
-    await expectView(page, todo.afterRemove, 'after remove');
+    await expectView(page, todo.afterRemove(producerIds[i]), 'after remove');
 
     // Clear done: the count is unchanged, only the done rows go.
     await page.locator('button[data-id="10"]').click();
-    await expectView(page, todo.afterClear, 'after clear done');
+    await expectView(page, todo.afterClear(producerIds[i]), 'after clear done');
   });
 }

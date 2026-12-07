@@ -15,15 +15,23 @@ wit_bindgen::generate!({
 });
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::OnceLock;
 // `Node` and `Mutation` are emitted by `generate!` at this scope; the
 // ergonomic tree and its token mirrors come from the shared component-side
 // crate, and the generated records/variants live in the package module.
-use component_ui::{ui, Color, Size, Stretch, Tree};
+use component_ui::{title_line, ui, Color, Size, Stretch, Tree};
 use waui::ui::widget as wit;
 
 const NOT_RUNNING: u64 = 0;
 /// The requested refresh period while running, in ms.
 const REFRESH_PERIOD: u64 = 250;
+
+/// The host's name (the world's `host-name`), fetched once: it is constant
+/// for the session, so the title line re-derives it from the cache.
+fn host_name_cached() -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(host_name).as_str()
+}
 
 static START: AtomicU64 = AtomicU64::new(NOT_RUNNING);
 static FROZEN: AtomicU64 = AtomicU64::new(0);
@@ -62,12 +70,16 @@ fn button(running: bool) -> Tree {
     }
 }
 
-/// The stopwatch's whole UI, nested.
+/// The stopwatch's whole UI, nested: the shared title line, a spacer, the
+/// stopwatch, and a spacer (the spacers center the content under the bar).
 fn tree(elapsed: u64, running: bool) -> Tree {
     ui! {
         column id = 1, stretch = Stretch::Both, {
+            title_line(6, host_name_cached(), "rust", 5, Vec::new()),
+            Tree::row(Vec::new()).stretch(Stretch::Cross),
             readout(elapsed, running),
             button(running),
+            Tree::row(Vec::new()).stretch(Stretch::Cross),
         }
     }
 }

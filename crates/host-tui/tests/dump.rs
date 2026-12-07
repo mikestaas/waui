@@ -16,12 +16,12 @@
 //! producers, so the scenario builds all three suites.
 //!
 //! The goldens in `tests/goldens/` are the visual regression layer: the
-//! whole frame, byte-exact, shared by the three producers (they must render
-//! identically, so the shared golden is also the parity check). The frame is
+//! whole frame, byte-exact, per producer (the title line renders the
+//! producer's name, so the three frames differ there). The frame is
 //! text, so the goldens are platform-stable and run everywhere. The
-//! stopwatch's running state reads the clock, so it runs on a fake one that
-//! advances (`--now <base> <step>`); a paused one never does. Regenerate
-//! with `UPDATE_GOLDENS=1 cargo test -p host-tui`.
+//! stopwatch's running state reads the clock, so it runs on a fake
+//! one that advances (`--now <base> <step>`); a paused one never does.
+//! Regenerate with `UPDATE_GOLDENS=1 cargo test -p host-tui`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -151,25 +151,24 @@ fn golden(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// Compare the frame against its golden: the shared byte-exact check, with
-/// the first differing lines in the failure message.
-fn assert_frame_golden(frame: &str, name: &str) {
-    assert_golden(frame.as_bytes(), &golden(name), frame_diff);
-}
-
-/// Save the frame as a per-producer reference golden: the shared golden's
-/// name with `-{producer}` before the extension, in the e2e convention
-/// (`counter-as-0`). Never compared; the Rust producer's reference is the
-/// shared golden itself, so it writes nothing.
-fn save_producer_golden(frame: &str, producer: &str, name: &str) {
-    if producer == "rust" {
-        return;
-    }
+/// The golden file for `name` and `producer`: the shared name for rust,
+/// with `-{producer}` before the extension for the others (the title line
+/// renders the producer's name, so the producers' frames differ there).
+fn golden_for(producer: &str, name: &str) -> PathBuf {
     let p = golden(name);
+    if producer == "rust" {
+        return p;
+    }
     let stem = p.file_stem().unwrap_or_default().to_string_lossy();
     let ext = p.extension().unwrap_or_default().to_string_lossy();
-    let file = p.with_file_name(format!("{stem}-{producer}.{ext}"));
-    std::fs::write(&file, frame).expect("failed to write the producer golden");
+    p.with_file_name(format!("{stem}-{producer}.{ext}"))
+}
+
+/// Compare the frame against its per-producer golden: the byte-exact
+/// check, with the first differing lines in the failure message.
+/// `UPDATE_GOLDENS=1` writes the golden instead.
+fn assert_frame_golden(frame: &str, producer: &str, name: &str) {
+    assert_golden(frame.as_bytes(), &golden_for(producer, name), frame_diff);
 }
 
 /// The first differing lines (and a length note), for a failure message.
@@ -202,11 +201,12 @@ fn frame_diff(want: &[u8], actual: &[u8]) -> String {
     out
 }
 
-/// The counter's frame: the focus ring on the first button, the readout's
-/// color following the value's sign, the hint bar whole, and the whole
-/// frame against the golden.
+/// The counter's frame: the focus ring on the title line's link (the first
+/// focusable), the buttons' colors, the readout's color following the
+/// value's sign, the hint bar whole, and the whole frame against the golden.
 fn assert_counter_frame(path: &Path, producer: &str) {
-    // Fresh: 0, neutral, and the "+" button (the first focusable) focused.
+    // Fresh: 0, neutral. The title line's link is the first focusable, so
+    // the ring is on it and neither button carries it.
     let frame = dump(path, &[], None, None);
     let ls = lines(&frame);
     assert!(
@@ -216,8 +216,12 @@ fn assert_counter_frame(path: &Path, producer: &str) {
     );
     let plus = find(&ls, "│+│");
     assert!(
-        plus.raw.contains(SGR_CYAN_BOLD),
-        "the focused + button should be cyan bold"
+        plus.raw.contains(SGR_GREEN),
+        "an unfocused + button should be positive (green)"
+    );
+    assert!(
+        !plus.raw.contains(SGR_CYAN_BOLD),
+        "the + button must not carry the focus ring"
     );
     let readout = find(&ls, "0");
     assert!(
@@ -231,8 +235,7 @@ fn assert_counter_frame(path: &Path, producer: &str) {
         !minus.raw.contains(SGR_CYAN_BOLD),
         "the - button must not carry the focus ring"
     );
-    assert_frame_golden(&frame, "counter-0.txt");
-    save_producer_golden(&frame, producer, "counter-0.txt");
+    assert_frame_golden(&frame, producer, "counter-0.txt");
 
     // + + - = 1: still non-negative, still neutral.
     let frame = dump(path, &[2, 2, 4], None, None);
@@ -240,8 +243,7 @@ fn assert_counter_frame(path: &Path, producer: &str) {
     let readout = find(&ls, "1");
     assert!(readout.raw.contains(SGR_WHITE_BOLD));
     assert!(!readout.raw.contains(SGR_RED));
-    assert_frame_golden(&frame, "counter-1.txt");
-    save_producer_golden(&frame, producer, "counter-1.txt");
+    assert_frame_golden(&frame, producer, "counter-1.txt");
 
     // - - - = -3: the readout takes the negative tone.
     let frame = dump(path, &[4, 4, 4], None, None);
@@ -251,8 +253,7 @@ fn assert_counter_frame(path: &Path, producer: &str) {
         readout.raw.contains(SGR_RED),
         "a negative readout should be red"
     );
-    assert_frame_golden(&frame, "counter--3.txt");
-    save_producer_golden(&frame, producer, "counter--3.txt");
+    assert_frame_golden(&frame, producer, "counter--3.txt");
 }
 
 /// The stopwatch's frame: the readout's color and the button's label follow
@@ -260,7 +261,8 @@ fn assert_counter_frame(path: &Path, producer: &str) {
 /// runs on a fake one that advances, so the readout is a fixed 100 ms and
 /// the whole frame is the golden.
 fn assert_stopwatch_frame(path: &Path, producer: &str) {
-    // Paused: 0 ms, neutral, and the start button focused.
+    // Paused: 0 ms, neutral. The title line's link is the first focusable,
+    // so the ring is on it and the start button is unfocused.
     let frame = dump(path, &[], None, None);
     let ls = lines(&frame);
     let readout = ls
@@ -274,15 +276,19 @@ fn assert_stopwatch_frame(path: &Path, producer: &str) {
     );
     let start = find_containing(&ls, "start");
     assert!(
-        start.raw.contains(SGR_CYAN_BOLD),
-        "the focused start button should be cyan bold"
+        start.raw.contains(SGR_GREEN),
+        "an unfocused start button should be positive (green)"
     );
-    assert_frame_golden(&frame, "stopwatch-paused.txt");
-    save_producer_golden(&frame, producer, "stopwatch-paused.txt");
+    assert!(
+        !start.raw.contains(SGR_CYAN_BOLD),
+        "the start button must not carry the focus ring"
+    );
+    assert_frame_golden(&frame, producer, "stopwatch-paused.txt");
 
     // Started: the fake clock advances 50 ms per call, so the readout is
-    // the fixed 100 ms; the frame takes the running colors (accent readout,
-    // warning pause button).
+    // the fixed 100 ms; the readout takes the running color (accent). A
+    // click does not move the ring, so the pause button stays unfocused
+    // (warning).
     let frame = dump(path, &[3], Some(FAKE_NOW), None);
     let ls = lines(&frame);
     let readout = ls
@@ -296,18 +302,21 @@ fn assert_stopwatch_frame(path: &Path, producer: &str) {
     );
     let pause = find_containing(&ls, "pause");
     assert!(
-        pause.raw.contains(SGR_CYAN_BOLD),
-        "the focused pause button should be cyan bold"
+        pause.raw.contains(SGR_YELLOW),
+        "an unfocused pause button should be warning (yellow)"
     );
-    assert_frame_golden(&frame, "stopwatch-running.txt");
-    save_producer_golden(&frame, producer, "stopwatch-running.txt");
+    assert!(
+        !pause.raw.contains(SGR_CYAN_BOLD),
+        "the pause button must not carry the focus ring"
+    );
+    assert_frame_golden(&frame, producer, "stopwatch-running.txt");
 }
 
-/// The todo's frames: the header's accent, the first row's checkbox
-/// carrying the focus ring, the done row's positive checkbox and warning
-/// label, the footer's dim count, and the whole frame against the golden.
-/// The added state is the add button with an empty field: the next preset
-/// label, newest first, the count up one.
+/// The todo's frames: the header's accent, the focus ring on the title
+/// line's link (the first focusable), the done row's positive checkbox and
+/// warning label, the footer's dim count, and the whole frame against the
+/// golden. The added state is the add button with an empty field: the next
+/// preset label, newest first, the count up one.
 fn assert_todo_frame(path: &Path, producer: &str) {
     let frame = dump(path, &[], None, None);
     let ls = lines(&frame);
@@ -323,8 +332,12 @@ fn assert_todo_frame(path: &Path, producer: &str) {
     );
     let first = find_containing(&ls, "walk the dog");
     assert!(
-        first.raw.contains(SGR_CYAN_BOLD),
-        "the first row's checkbox should carry the focus ring"
+        first.raw.contains(SGR_WHITE),
+        "an active checkbox should be neutral (white)"
+    );
+    assert!(
+        !first.raw.contains(SGR_CYAN_BOLD),
+        "the first row must not carry the focus ring"
     );
     let second = find_containing(&ls, "buy milk");
     assert!(
@@ -346,21 +359,21 @@ fn assert_todo_frame(path: &Path, producer: &str) {
     );
     let footer = find_containing(&ls, "2 left");
     assert!(footer.raw.contains(SGR_DIM), "a small count should be dim");
-    assert_frame_golden(&frame, "todo.txt");
-    save_producer_golden(&frame, producer, "todo.txt");
+    assert_frame_golden(&frame, producer, "todo.txt");
 
     // The add button with an empty field: the next preset ("write code"),
-    // at the top of the active column, the count up one.
+    // at the top of the active column, the count up one. A click does not
+    // move the ring, so the new row's checkbox is unfocused (neutral).
     let frame = dump(path, &[9], None, None);
     let ls = lines(&frame);
     let new = find_containing(&ls, "write code");
     assert!(
-        new.raw.contains(SGR_CYAN_BOLD),
-        "the new row's checkbox should carry the focus ring"
-    );
-    assert!(
         new.raw.contains(SGR_WHITE),
         "an active label should be neutral (white)"
+    );
+    assert!(
+        !new.raw.contains(SGR_CYAN_BOLD),
+        "the new row must not carry the focus ring"
     );
     let done = find_containing(&ls, "water plants");
     assert!(
@@ -369,8 +382,7 @@ fn assert_todo_frame(path: &Path, producer: &str) {
     );
     let footer = find_containing(&ls, "3 left");
     assert!(footer.raw.contains(SGR_DIM), "a small count should be dim");
-    assert_frame_golden(&frame, "todo-added.txt");
-    save_producer_golden(&frame, producer, "todo-added.txt");
+    assert_frame_golden(&frame, producer, "todo-added.txt");
 }
 
 #[test]
@@ -598,8 +610,7 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         "no image placeholder should remain (the icons are pixels): {:?}",
         ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
     );
-    assert_frame_golden(&frame, "desktop-1.txt");
-    save_producer_golden(&frame, producer, "desktop-1.txt");
+    assert_frame_golden(&frame, producer, "desktop-1.txt");
 
     // Two windows: the stopwatch cascades down-right of the counter.
     let mut args = registry_args();
@@ -628,8 +639,7 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         "only the top window's close marker should be visible (the cascade covers the lower one): {:?}",
         ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
     );
-    assert_frame_golden(&frame, "desktop-2.txt");
-    save_producer_golden(&frame, producer, "desktop-2.txt");
+    assert_frame_golden(&frame, producer, "desktop-2.txt");
 
     // The window-switching chord: the frontmost (the stopwatch, last opened)
     // drops below the rest, so the counter's readout comes back into view and
@@ -662,8 +672,7 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         "the stopwatch's readout should be covered by the counter: {:?}",
         ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
     );
-    assert_frame_golden(&frame, "desktop-switched.txt");
-    save_producer_golden(&frame, producer, "desktop-switched.txt");
+    assert_frame_golden(&frame, producer, "desktop-switched.txt");
 
     // Close the first window (the counter, under the stopwatch): click its
     // close marker (the app's own, id = handle + the close offset). The
@@ -688,8 +697,7 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
         "only the surviving window's title bar should be visible: {:?}",
         ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
     );
-    assert_frame_golden(&frame, "desktop-close.txt");
-    save_producer_golden(&frame, producer, "desktop-close.txt");
+    assert_frame_golden(&frame, producer, "desktop-close.txt");
 }
 
 /// The desktop scenario's registry spans all three producers (the manifest's

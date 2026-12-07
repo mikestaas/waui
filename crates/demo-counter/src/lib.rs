@@ -13,13 +13,21 @@ wit_bindgen::generate!({
 });
 
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::OnceLock;
 // `Node` and `Mutation` are emitted by `generate!` at this scope; the
 // ergonomic tree and its token mirrors come from the shared component-side
 // crate, and the generated records/variants live in the package module.
-use component_ui::{ui, Color, Size, Stretch, Tree};
+use component_ui::{title_line, ui, Color, Size, Stretch, Tree};
 use waui::ui::widget as wit;
 
 static VALUE: AtomicI32 = AtomicI32::new(0);
+
+/// The host's name (the world's `host-name`), fetched once: it is constant
+/// for the session, so the title line re-derives it from the cache.
+fn host_name_cached() -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(host_name).as_str()
+}
 
 /// The readout is the only node that depends on `VALUE`; its color is
 /// state (negative below zero).
@@ -31,13 +39,17 @@ fn readout(value: i32) -> Tree {
     }
 }
 
-/// The counter's whole UI, nested.
+/// The counter's whole UI, nested: the shared title line, a spacer, the
+/// counter, and a spacer (the spacers center the content under the bar).
 fn tree(value: i32) -> Tree {
     ui! {
         column id = 1, stretch = Stretch::Both, {
+            title_line(6, host_name_cached(), "rust", 5, Vec::new()),
+            Tree::row(Vec::new()).stretch(Stretch::Cross),
             button label = "+", id = 2, color = Color::Positive, size = Size::Medium,
             readout(value),
             button label = "-", id = 4, color = Color::Negative, size = Size::Medium,
+            Tree::row(Vec::new()).stretch(Stretch::Cross),
         }
     }
 }

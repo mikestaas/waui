@@ -219,15 +219,23 @@ function defineDesktopTests(url) {
     await page.keyboard.press('Enter'); // open
     const w = win(page, 10000);
     await expect(w).toHaveCount(1);
-    // Focus jumped into the window's first content stop (the counter's "+").
+    // Focus jumped into the window's first content stop (the counter's "+"):
+    // the title line's link precedes it, but the host's post-open focus
+    // matches buttons and inputs, not the anchor.
     await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
-    // Shift+tab moves it to the close marker (window chrome); tab moves it
-    // back into the content.
+    // Shift+tab moves it to the title line's link (a native tab stop in the
+    // content); again to the close marker (window chrome); tab moves it back
+    // into the content.
+    await page.keyboard.press('Shift+Tab');
+    await expect(w.locator('[data-id="10000"] a[data-id="5"]')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await expect(w.locator('[data-id="410000"]')).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(w.locator('[data-id="10000"] a[data-id="5"]')).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
     // Enter on the close marker closes the window.
+    await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Enter');
     await expect(w).toHaveCount(0);

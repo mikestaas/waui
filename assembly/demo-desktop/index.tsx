@@ -63,9 +63,11 @@ import {
   STRETCH_CROSS,
   STRETCH_MAIN,
 } from '../abi/node';
+import { hostName } from '../abi/root';
 import { readUtf8, writeUtf8 } from '../abi/utf8';
 import { closeEntry, listEntries, openEntry, viewport } from '../abi/windowing';
-import { column, diffOf, image, link, row, text, viewOf, Widget } from '../ui/tree';
+import { title_line } from '../ui/title';
+import { column, diffOf, image, row, text, viewOf, Widget } from '../ui/tree';
 
 // The canonical-ABI post functions and the string allocator (../abi/arena).
 export { cabi_post_changes, cabi_post_view, cabi_realloc };
@@ -356,32 +358,22 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
   return column(kids).id(1).align(ALIGN_START).stretch(STRETCH_BOTH).background(BACKGROUND_NONE);
 }
 
-/// The menu bar: the name, a spacer, the window count, the key legend, and
-/// the repo link. The id-less nodes never diff, so only the count (id 4) and
-/// the link (id 5) do. The link's id is the hosts' handle for it: a keyboard
-/// stop (the WIT's "may omit its id" is for a link the hosts do not reach).
+/// The menu bar: the shared title line (the name, the repo link, the host's
+/// name, the producer's name) plus the desktop's extras — a spacer, the window
+/// count, and the key legend — and its chrome (a fixed height, a high z, a
+/// border). The id-less nodes never diff, so only the count (id 4) and the
+/// link (id 5) do. The link's id is the hosts' handle for it: a keyboard stop
+/// (the WIT's "may omit its id" is for a link the hosts do not reach).
 function menubar(nOpen: i32): Widget {
   const plural = nOpen == 1 ? '' : 's';
-  const kids: Widget[] = new Array<Widget>();
-  kids.push(text('waui', COLOR_ACCENT, SIZE_LARGE));
-  kids.push(text('wasm ui demos', COLOR_DIM, SIZE_SMALL));
-  kids.push(row([]).id(3).stretch(STRETCH_MAIN));
-  kids.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
   // The key legend: the hosts' hint lines carry only the host's name, so the
   // keys are the app's to document. `q` is the tui host's, so it is out (on
   // the web build it is a no-op).
-  kids.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
-  kids.push(link('GitHub', 'https://github.com/mikestaas/waui', COLOR_ACCENT, SIZE_SMALL).id(5));
-  return row(kids)
-    .id(2)
-    .align(ALIGN_CENTER)
-    .stretch(STRETCH_MAIN)
-    .height(MENUBAR_H)
-    .z(1000)
-    .background(BACKGROUND_BAR)
-    .border(BORDER_LINE)
-    .gap(12)
-    .padding(16);
+  const extra: Widget[] = new Array<Widget>();
+  extra.push(row([]).id(3).stretch(STRETCH_MAIN));
+  extra.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
+  extra.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
+  return title_line(2, hostName(), 'as', 5, extra).height(MENUBAR_H).z(1000).border(BORDER_LINE);
 }
 
 /// The grid's area: it fills the space below the menu bar and centers the grid.

@@ -245,6 +245,9 @@ impl AppImports for Host {
     fn now(&mut self) -> u64 {
         self.clock()
     }
+    fn host_name(&mut self) -> String {
+        "tui".to_string()
+    }
     fn schedule(&mut self, period: u64) {
         *self.wake.lock().unwrap() = Wake {
             rate_ms: period,

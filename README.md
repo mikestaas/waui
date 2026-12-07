@@ -285,9 +285,9 @@ the site chrome, and the contract gaps.
 - [x] Move and resize sub-app windows on the tui host. The host synthesizes
   pointer events from its own mouse and keyboard; a title-bar drag moves a
   window, and arrows nudge it (or resize it on the grip).
-- [ ] A host-name import on the app world. The title line needs it; a
+- [x] A host-name import on the app world. The title line needs it; a
   component cannot know its host.
-- [ ] A shared title line on every demo: waui, the GitHub link, the host,
+- [x] A shared title line on every demo: waui, the GitHub link, the host,
   and the producer.
 - [ ] A modal dialog widget in the contract, rendered by every host.
 - [ ] A select / picker widget in the contract, rendered by every host.

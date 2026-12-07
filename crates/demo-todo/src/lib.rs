@@ -21,7 +21,8 @@
 //! children's ids do not, so a move re-parents them. The static structure is
 //! 1 (the outer column), 2 (the header), 3 (the left-align wrapper), 4 and 5
 //! (the lists), and 6 (the footer); the footer's count, input, add, and clear
-//! are 7, 8, 9, and 10.
+//! are 7, 8, 9, and 10. The shared title line (a bar row) is 12, its repo link
+//! 11.
 //!
 //! **The order.** Both columns are newest-first (a new or moved node lands at
 //! its index among the parent's children, per `wit/`), so `view()` and the
@@ -35,12 +36,19 @@ wit_bindgen::generate!({
 });
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 // `Node` and `Mutation` are emitted by `generate!` at this scope; the
 // ergonomic tree and its token mirrors come from the shared component-side
 // crate, and the generated records/variants live in the package module.
-use component_ui::{ui, Align, Color, Size, Stretch, Tree};
+use component_ui::{title_line, ui, Align, Color, Size, Stretch, Tree};
 use waui::ui::widget as wit;
+
+/// The host's name (the world's `host-name`), fetched once: it is constant
+/// for the session, so the title line re-derives it from the cache.
+fn host_name_cached() -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(host_name).as_str()
+}
 
 /// One todo. `idx` is its creation index, the source of its node ids (never
 /// reused); `label` is the typed text or a preset; `done` picks its column
@@ -173,12 +181,15 @@ fn footer(left: usize, input: &str) -> Tree {
 fn tree(active: &[Todo], done: &[Todo], input: &str) -> Tree {
     ui! {
         column id = 1, stretch = Stretch::Both, {
+            title_line(12, host_name_cached(), "rust", 11, Vec::new()),
+            Tree::row(Vec::new()).stretch(Stretch::Cross),
             text content = "todos", id = 2, color = Color::Accent, size = Size::Large,
             column id = 3, align = Align::Start, {
                 column id = 4, align = Align::Start, { active.iter().map(row) }
                 column id = 5, align = Align::Start, { done.iter().map(row) }
             }
             footer(active.len(), input),
+            Tree::row(Vec::new()).stretch(Stretch::Cross),
         }
     }
 }

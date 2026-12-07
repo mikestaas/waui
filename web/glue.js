@@ -172,6 +172,19 @@ function appImports(hooks = {}, getInstance) {
       schedule: (p) => {
         if (hooks.onSchedule) hooks.onSchedule(Number(p));
       },
+      // The world's `host-name: func() -> string` import: this host's name,
+      // the title line's host token. The guest passes a return pointer; the
+      // host allocates the name in the guest's memory and writes the {ptr,
+      // len} descriptor to it.
+      'host-name': (retPtr) => {
+        const ex = getInstance().exports;
+        const b = enc.encode(hooks.hostName ?? 'web');
+        const ptr = ex.cabi_realloc(0, 0, 1, b.length);
+        new Uint8Array(ex.memory.buffer).set(b, ptr);
+        const i32 = new Int32Array(ex.memory.buffer);
+        i32[retPtr >> 2] = ptr;
+        i32[(retPtr + 4) >> 2] = b.length;
+      },
       // The world's `list-entries: func() -> list<entry>` import. The
       // guest passes a return pointer; the host writes the 8-byte {ptr,
       // len} descriptor to it, with the entry records in the guest's

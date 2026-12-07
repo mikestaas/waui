@@ -23,6 +23,7 @@ import {
   RADIUS_NONE,
   SHADOW_NONE,
   SIZE_MEDIUM,
+  STRETCH_CROSS,
   STRETCH_NONE,
   TAG_BUTTON,
   TAG_CONTAINER,
@@ -328,6 +329,13 @@ export function column(children: Widget[]): Widget {
   const w = new Widget(TAG_CONTAINER, '', children);
   w.direction = DIRECTION_COLUMN;
   return w;
+}
+
+/// An id-less stretch spacer: a row that fills the root column's main axis,
+/// used to center a demo's content between the title line and the bottom.
+/// `Stretch::Cross` on a row is the vertical fill every host maps to "grow".
+export function spacer(): Widget {
+  return row([]).stretch(STRETCH_CROSS);
 }
 
 // ------------------------------------------------------------------ the JSX

@@ -22,6 +22,7 @@ import {
   desktopPages,
   desktopStates,
   pixelDiff,
+  producerIds,
   producers,
   settle,
 } from './helpers.mjs';
@@ -41,6 +42,7 @@ async function assertParity(browser, testInfo, viewport, paths, drive, domOf) {
   try {
     await Promise.all(paths.map((path, i) => drive(pages[i], path)));
     await Promise.all(pages.map(settle));
+    await Promise.all(pages.map(normalizeProducerName));
     const shots = await Promise.all(pages.map((p) => p.screenshot()));
 
     let diverged = false;
@@ -81,6 +83,19 @@ async function assertParity(browser, testInfo, viewport, paths, drive, domOf) {
     await Promise.all(pages.map((p) => p.close()));
     await Promise.all(contexts.map((c) => c.close()));
   }
+}
+
+// The title line renders each producer's own name, the one text that differs
+// across the three pages. Rewrite it to a common value before comparing: the
+// row is left-anchored with a stretching spacer, so the width change moves
+// only the spacer, and the right-anchored nodes (the desktop's count and
+// legend) stay put.
+async function normalizeProducerName(page) {
+  await page.evaluate((names) => {
+    for (const el of document.querySelectorAll('#app .waui-text')) {
+      if (names.includes(el.textContent)) el.textContent = names[0];
+    }
+  }, producerIds);
 }
 
 test.describe('producer parity', () => {
