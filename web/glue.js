@@ -75,8 +75,8 @@
 //
 // The 60-byte node (all little-endian):
 //   bytes [0]       variant tag: 0 = text, 1 = button, 2 = container,
-//                   3 = input, 4 = image, 5 = link (the WIT case order in
-//                   waui:ui/widget)
+//                   3 = input, 4 = image, 5 = link, 6 = picker, 7 = dialog
+//                   (the WIT case order in waui:ui/widget)
 //   bytes [1..4]    padding
 //   bytes [4]       id option flag: 0 = none (an unaddressable node)
 //   bytes [5..8]    padding
@@ -122,6 +122,14 @@
 //   bytes [28..32]  link: href pointer
 //   bytes [36]      link: style.color (the same tokens as above)
 //   bytes [37]      link: style.size (the same tokens as above)
+//   bytes [20..24]  picker: options item-buffer pointer (a contiguous run of
+//                   8-byte {ptr, len} string descriptors, in option order)
+//   bytes [24..28]  picker: options count
+//   bytes [28..32]  picker: selected (u32, the 0-based option index)
+//   bytes [32]      picker: style.color (the same tokens as above)
+//   bytes [33]      picker: style.size (the same tokens as above)
+//   bytes [20]      dialog: direction (u8, 0 = row, 1 = column)
+//   bytes [21]      dialog: align (u8, 0 = start, 1 = center, 2 = end)
 //
 // The 68-byte mutation (a variant with a record- or u32-sized payload):
 //   bytes [0]       tag: 0 = changed, 1 = removed (one byte, like the node
@@ -308,6 +316,39 @@ function decodeNode(i32, u8, o) {
       cursor: CURSORS[u8[o + 58]] ?? 'default',
     };
   }
+  // A picker's [20..28) is its options list descriptor, not a string: a
+  // pointer to a run of 8-byte {ptr, len} string descriptors plus a count.
+  if (tag === 6) {
+    const optionsPtr = i32[(o + 20) >> 2];
+    const optionsLen = i32[(o + 24) >> 2];
+    const options = [];
+    for (let i = 0; i < optionsLen; i++) {
+      const sp = i32[(optionsPtr + i * 8) >> 2];
+      const sl = i32[(optionsPtr + i * 8 + 4) >> 2];
+      options.push(new TextDecoder().decode(u8.subarray(sp, sp + sl)));
+    }
+    return {
+      kind: 'picker',
+      id,
+      parent,
+      options,
+      selected: i32[(o + 28) >> 2],
+      style: {
+        color: COLORS[u8[o + 32]] ?? 'neutral',
+        size: SIZES[u8[o + 33]] ?? 'medium',
+      },
+    };
+  }
+  // A dialog's [20]/[21] are its direction and align, not a string.
+  if (tag === 7) {
+    return {
+      kind: 'dialog',
+      id,
+      parent,
+      direction: u8[o + 20] === 1 ? 'column' : 'row',
+      align: ALIGNS[u8[o + 21]] ?? 'center',
+    };
+  }
   const sp = i32[(o + 20) >> 2];
   const sl = i32[(o + 24) >> 2];
   const s = new TextDecoder().decode(u8.subarray(sp, sp + sl));
@@ -485,6 +526,10 @@ function makeAppApi(ex) {
     /// submitted (the user pressed enter in it). The buffer is as the
     /// component last saw it through `text`; a single i32, no memory.
     inputSubmit: (id) => ex['on-input-submit'](id),
+
+    /// The world's `on-select` export: the picker with `id` now has `index`
+    /// selected (the 0-based option index). Two i32s, no memory.
+    select: (id, index) => ex['on-select'](id, index),
 
     /// The guest's linear memory, in 64 KiB pages (for leak checks).
     memoryPages: () => ex.memory.buffer.byteLength / 65536,

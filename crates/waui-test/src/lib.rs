@@ -182,6 +182,7 @@ pub fn build_component_as(demo: &str) {
             "ontext=on-text",
             "ontick=on-tick",
             "oninputsubmit=on-input-submit",
+            "onselect=on-select",
             "ondoubleclick=on-double-click",
             "onwindowclose=on-window-close",
             "onpointerdown=on-pointer-down",

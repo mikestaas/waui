@@ -323,6 +323,9 @@ export function oninputsubmit(id: i32): void {
   }
 }
 
+// → `on-select` after the export rename. No picker, so ignored.
+export function onselect(_id: i32, _index: i32): void {}
+
 // → `on-tick` after the export rename.
 export function ontick(): void {}
 

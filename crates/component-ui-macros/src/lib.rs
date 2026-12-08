@@ -123,6 +123,26 @@ pub fn to_node(input: TokenStream) -> TokenStream {
                         component_ui::Cursor::Resize => {wit}::Cursor::Resize,
                     }},
                 }}),
+                component_ui::Tree::Picker(p) => {wit}::Node::Picker({wit}::Picker {{
+                    id: p.id,
+                    parent,
+                    options: p.options.clone(),
+                    selected: p.selected,
+                    style: style(p.style),
+                }}),
+                component_ui::Tree::Dialog(d) => {wit}::Node::Dialog({wit}::Dialog {{
+                    id: d.id,
+                    parent,
+                    direction: match d.direction {{
+                        component_ui::Direction::Row => {wit}::Direction::Row,
+                        component_ui::Direction::Column => {wit}::Direction::Column,
+                    }},
+                    align: match d.align {{
+                        component_ui::Align::Start => {wit}::Align::Start,
+                        component_ui::Align::Center => {wit}::Align::Center,
+                        component_ui::Align::End => {wit}::Align::End,
+                    }},
+                }}),
             }}
         }}"
     );

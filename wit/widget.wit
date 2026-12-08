@@ -235,6 +235,33 @@ interface widget {
     end,
   }
 
+  /// A picker: a dropdown of `options` with the `selected` index. A leaf
+  /// (like `input`): the host renders it as a dropdown and reports the
+  /// user's choice through the `app` world's `on-select`. `selected` is the
+  /// 0-based index into `options`.
+  record picker {
+    id: option<u32>,
+    parent: option<u32>,
+    options: list<string>,
+    selected: u32,
+    style: style,
+  }
+
+  /// A dialog: a modal overlay. Child-bearing (like `container`): the host
+  /// renders it as a centered box over a backdrop, with its children inside.
+  /// It carries only `direction` and `align` — no container chrome; a host
+  /// that cannot express a token renders without it, as with `style`.
+  ///
+  /// A dialog's `id` is *required in practice* (it has children, which name
+  /// it in their `parent` field). It closes when the component removes it; a
+  /// backdrop click may report `on-click` with the dialog's id.
+  record dialog {
+    id: option<u32>,
+    parent: option<u32>,
+    direction: direction,
+    align: align,
+  }
+
   variant node {
     text(text),
     button(button),
@@ -242,6 +269,8 @@ interface widget {
     input(input),
     image(image),
     link(link),
+    picker(picker),
+    dialog(dialog),
   }
 
   /// The `changed` mutation's payload: the node, plus its `index` — the

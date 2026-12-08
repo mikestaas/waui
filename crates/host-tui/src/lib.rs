@@ -56,8 +56,8 @@ use host_shared::{
 // The contract's style tokens, aliased to avoid clashing with ratatui's
 // `Color` and `Style`.
 use host_shared::waui::ui::widget::{
-    Align as WAlign, Background as WBackground, Color as WColor, Cursor as WCursor, Size as WSize,
-    Stretch as WStretch, Style as WStyle,
+    Align as WAlign, Background as WBackground, Color as WColor, Cursor as WCursor,
+    Direction as WDirection, Size as WSize, Stretch as WStretch, Style as WStyle,
 };
 
 use ratatui::{
@@ -593,6 +593,18 @@ pub fn width_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
         // A decoded image fills its slot; the placeholder, when the `src`
         // does not resolve, is framed within it.
         Tree::Image(_, _, width, _) => image_width(*width),
+        // A picker is its selected option's label, framed like a button; an
+        // out-of-range selection is an empty field.
+        Tree::Picker(_, options, selected, _) => {
+            options
+                .get(*selected as usize)
+                .map(|o| o.chars().count() as u16)
+                .unwrap_or(0)
+                + 2
+        }
+        // A dialog is a modal overlay (centered in the app area); it takes
+        // no in-flow space.
+        Tree::Dialog(..) => 0,
         // A bordered box (a tile or a window): a positioned box with an
         // explicit width uses it (scaled); the rest size to their widest
         // child plus the two border columns and the padding (the component's
@@ -645,6 +657,9 @@ pub fn height_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
         // A decoded image fills its slot; the placeholder, when the `src`
         // does not resolve, is framed within it.
         Tree::Image(_, _, _, height) => image_height(*height),
+        Tree::Picker(..) => 3, // border top, label, border bottom
+        // A dialog is a modal overlay; it takes no in-flow space.
+        Tree::Dialog(..) => 0,
         // A bordered box (a tile or a window): a positioned box with an
         // explicit height uses it (scaled); the rest size to their tallest
         // child plus the two border rows and the padding (the component's
@@ -1025,9 +1040,14 @@ fn covers_row(
         return false;
     }
     match node {
-        Tree::Text(..) | Tree::Link(..) | Tree::Button(..) | Tree::Input(..) | Tree::Image(..) => {
-            true
-        }
+        Tree::Text(..)
+        | Tree::Link(..)
+        | Tree::Button(..)
+        | Tree::Input(..)
+        | Tree::Image(..)
+        | Tree::Picker(..) => true,
+        // A dialog draws its panel as a modal overlay, not in flow.
+        Tree::Dialog(..) => false,
         Tree::Row(id, align, style, children) | Tree::Column(id, align, style, children) => {
             if is_box(style, has_registry, in_window) {
                 return true;
@@ -1241,6 +1261,31 @@ fn render(
                 area,
             );
         }
+        // A picker: its selected option's label, framed like a button (an
+        // out-of-range selection is an empty field). The focus ring
+        // highlights it as it does a button.
+        Tree::Picker(id, options, selected, style) => {
+            let focused = *id == focus;
+            let style = if focused {
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                node_style(style)
+            };
+            let label = options.get(*selected as usize).cloned().unwrap_or_default();
+            let block = Block::default().borders(Borders::ALL).border_style(style);
+            frame.render_widget(
+                Paragraph::new(label)
+                    .style(style)
+                    .alignment(Alignment::Center)
+                    .block(block),
+                area,
+            );
+        }
+        // A dialog: zero footprint in flow; its panel is the modal overlay
+        // the frame draws after the tree.
+        Tree::Dialog(..) => {}
         // A box (a tile or a window): a bordered box around its children,
         // the focus ring on the border when a focused tile.
         Tree::Row(id, align, style, children) if is_box(style, has_registry, in_window) => {
@@ -1533,6 +1578,167 @@ pub fn draw(
             images,
         );
     }
+    // A dialog: a modal overlay over the app area (the screen dimmed, a
+    // centered bordered panel). It is drawn after the tree, so it sits on
+    // top.
+    if let Some((dialog, in_window, _owner)) = find_dialog(app, false, 0, windows) {
+        render_dialog(
+            frame,
+            dialog,
+            bars[1],
+            app_focus,
+            has_registry,
+            in_window,
+            windows,
+            images,
+        );
+    }
+}
+
+/// The topmost dialog in `node`'s subtree (the last one in pre-order),
+/// with its window context and its owner (0 = the app, else a window's
+/// handle); the window's trees are inlined through their content slots, as
+/// the render and hit-test walks do.
+fn find_dialog<'a>(
+    node: &'a Tree,
+    in_window: bool,
+    owner: u32,
+    windows: &'a [Window],
+) -> Option<(&'a Tree, bool, u32)> {
+    // A content slot seats the window's tree (in a window), as the walks do.
+    if let Some(i) = match node {
+        Tree::Row(id, ..) | Tree::Column(id, ..) => *id,
+        _ => None,
+    } {
+        if let Some(win) = windows.iter().find(|w| w.handle == i) {
+            return find_dialog(&win.tree, true, i, windows);
+        }
+    }
+    match node {
+        Tree::Dialog(..) => Some((node, in_window, owner)),
+        Tree::Row(_, _, style, children) | Tree::Column(_, _, style, children) => {
+            let in_window = in_window || style.positioned;
+            children
+                .iter()
+                .rev()
+                .find_map(|c| find_dialog(c, in_window, owner, windows))
+        }
+        _ => None,
+    }
+}
+
+/// The dialog's modal panel: its children's extent (stacked flush, per the
+/// dialog's direction) plus one cell of padding and the border, centered in
+/// the app area. The render's overlay and the hit-test's walk share this, so
+/// a cell maps to what the render drew.
+fn dialog_panel_rect(
+    direction: WDirection,
+    children: &[Tree],
+    app: Rect,
+    has_registry: bool,
+    in_window: bool,
+) -> Rect {
+    let (cw, ch) = if direction == WDirection::Column {
+        let w = children
+            .iter()
+            .map(|c| width_of(c, has_registry, in_window))
+            .max()
+            .unwrap_or(0);
+        let h = children
+            .iter()
+            .map(|c| height_of(c, has_registry, in_window))
+            .sum::<u16>();
+        (w, h)
+    } else {
+        let w = children
+            .iter()
+            .map(|c| width_of(c, has_registry, in_window))
+            .sum::<u16>();
+        let h = children
+            .iter()
+            .map(|c| height_of(c, has_registry, in_window))
+            .max()
+            .unwrap_or(0);
+        (w, h)
+    };
+    // One cell of padding on each side, then the border.
+    let pw = (cw + 4).min(app.width);
+    let ph = (ch + 4).min(app.height);
+    Rect::new(
+        app.x + (app.width - pw) / 2,
+        app.y + (app.height - ph) / 2,
+        pw,
+        ph,
+    )
+}
+
+/// The dialog's modal overlay: the app area dimmed (a terminal has no
+/// translucency; the dim is the cells' dim modifier), and a centered
+/// bordered panel with the dialog's children.
+fn render_dialog(
+    frame: &mut Frame,
+    dialog: &Tree,
+    app: Rect,
+    focus: Option<u32>,
+    has_registry: bool,
+    in_window: bool,
+    windows: &[Window],
+    images: &mut ImageState,
+) {
+    let (id, direction, align, children) = match dialog {
+        Tree::Dialog(id, direction, align, children) => (id, direction, align, children),
+        _ => unreachable!("find_dialog returned a non-dialog"),
+    };
+    // Dim the app area (the backdrop): the dim modifier over the cells the
+    // tree drew, which keeps their colors (the modifier darkens them).
+    frame
+        .buffer_mut()
+        .set_style(app, Style::default().add_modifier(Modifier::DIM));
+    // The panel: a bordered box, its children laid out in the interior.
+    let panel = dialog_panel_rect(*direction, children, app, has_registry, in_window);
+    if panel.width > 0 && panel.height > 0 {
+        let focused = *id == focus;
+        let border_style = if focused {
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(Color::DarkGray)
+        };
+        let block = Block::default()
+            .borders(Borders::ALL)
+            .border_style(border_style);
+        frame.render_widget(Paragraph::new("").block(block), panel);
+        // A terminal cell keeps whatever was last drawn in it, so the panel
+        // must clear its interior to cover what is behind it.
+        let inner = panel.inner(Margin {
+            horizontal: 1,
+            vertical: 1,
+        });
+        frame.render_widget(Clear, inner);
+        let style = ContainerStyle::default();
+        let placed = child_rects(
+            inner,
+            *align,
+            *direction == WDirection::Row,
+            &style,
+            children,
+            has_registry,
+            in_window,
+        );
+        for (i, child_area) in placed {
+            render(
+                frame,
+                &children[i],
+                child_area,
+                focus,
+                has_registry,
+                in_window,
+                windows,
+                images,
+            );
+        }
+    }
 }
 
 // --------------------------------------------------------------------------
@@ -1595,12 +1801,20 @@ fn node_rects(
     match node {
         // Text is display-only and has no id; it is never hit.
         Tree::Text(..) => {}
-        // A leaf the component gave an id: hit in its whole rect.
-        Tree::Button(id, ..) | Tree::Input(id, ..) | Tree::Image(id, ..) | Tree::Link(id, ..) => {
+        // A leaf the component gave an id: hit in its whole rect. A picker
+        // is a leaf too (its framed box).
+        Tree::Button(id, ..)
+        | Tree::Input(id, ..)
+        | Tree::Image(id, ..)
+        | Tree::Link(id, ..)
+        | Tree::Picker(id, ..) => {
             if let Some(i) = id {
                 out.push((*i, owner, area));
             }
         }
+        // A dialog is a modal overlay, not in flow: it takes no rect here.
+        // The hit-test appends its backdrop and panel after the tree walk.
+        Tree::Dialog(..) => {}
         Tree::Row(id, align, style, children) | Tree::Column(id, align, style, children) => {
             if let Some(i) = id {
                 out.push((*i, owner, area));
@@ -1656,6 +1870,48 @@ pub fn hit_test(
     let root = root_area(tree, app, has_registry);
     let mut table = Vec::new();
     node_rects(tree, root, has_registry, false, windows, 0, &mut table);
+    // An open dialog is a modal overlay drawn on top: its backdrop covers
+    // the app area, its panel and children sit above it. Appended after the
+    // tree walk, so a cell maps to the dialog (or a child in its panel),
+    // never a node the overlay covers.
+    if let Some((dialog, in_window, owner)) = find_dialog(tree, false, 0, windows) {
+        let (id, direction, align, children) = match dialog {
+            Tree::Dialog(id, direction, align, children) => (*id, *direction, *align, children),
+            _ => unreachable!("find_dialog returned a non-dialog"),
+        };
+        if let Some(id) = id {
+            table.push((id, owner, app));
+            let panel = dialog_panel_rect(direction, children, app, has_registry, in_window);
+            if panel.width > 0 && panel.height > 0 {
+                table.push((id, owner, panel));
+                let inner = panel.inner(Margin {
+                    horizontal: 1,
+                    vertical: 1,
+                });
+                let style = ContainerStyle::default();
+                let placed = child_rects(
+                    inner,
+                    align,
+                    direction == WDirection::Row,
+                    &style,
+                    children,
+                    has_registry,
+                    in_window,
+                );
+                for (i, child_area) in placed {
+                    node_rects(
+                        &children[i],
+                        child_area,
+                        has_registry,
+                        in_window,
+                        windows,
+                        owner,
+                        &mut table,
+                    );
+                }
+            }
+        }
+    }
     // The last entry containing the cell is the topmost (drawn last).
     let p = Position { x: col, y: row };
     table.iter().rev().find(|(_, _, r)| r.contains(p)).copied()
@@ -1688,16 +1944,18 @@ pub fn target_rect(
 /// One widget the focus ring can move to: its id, whether it is a text
 /// input (printable keys type into it; enter/space does not activate it),
 /// whether it is a tile (enter opens its entry, not a click), whether it is
-/// a link (enter opens its URL, the host's action), the surface it belongs
-/// to (0 = the app, else a window's handle) — events activate the owning
-/// surface's component — and the node's cursor (a `grab` or `resize` cursor
-/// marks window chrome the arrow keys move, a nudge).
+/// a link (enter opens its URL, the host's action), whether it is a picker
+/// (arrows step its selection, enter/space commit it, the host's action),
+/// the surface it belongs to (0 = the app, else a window's handle) — events
+/// activate the owning surface's component — and the node's cursor (a `grab`
+/// or `resize` cursor marks window chrome the arrow keys move, a nudge).
 #[derive(Clone, Copy)]
 pub struct FocusTarget {
     pub id: u32,
     pub is_input: bool,
     pub is_tile: bool,
     pub is_link: bool,
+    pub is_picker: bool,
     pub owner: u32,
     pub cursor: WCursor,
 }
@@ -1727,6 +1985,7 @@ fn focusables(
                     is_input: false,
                     is_tile: false,
                     is_link: false,
+                    is_picker: false,
                     owner,
                     cursor: WCursor::Default,
                 });
@@ -1741,6 +2000,7 @@ fn focusables(
                     is_input: true,
                     is_tile: false,
                     is_link: false,
+                    is_picker: false,
                     owner,
                     cursor: WCursor::Default,
                 });
@@ -1756,6 +2016,7 @@ fn focusables(
                     is_input: false,
                     is_tile: false,
                     is_link: true,
+                    is_picker: false,
                     owner,
                     cursor: WCursor::Default,
                 });
@@ -1790,6 +2051,7 @@ fn focusables(
                         // click, never an open.
                         is_tile: has_registry && !in_window && is_tile(style),
                         is_link: false,
+                        is_picker: false,
                         owner,
                         cursor: style.cursor,
                     });
@@ -1800,6 +2062,25 @@ fn focusables(
                 focusables(child, out, has_registry, in_window, windows, owner);
             }
         }
+        // A picker the component gave an id is a stop: the arrows step its
+        // selection, enter/space commit it (the host's action). An id-less
+        // picker is unaddressable (the WIT identity note).
+        Tree::Picker(id, ..) => {
+            if let Some(i) = id {
+                out.push(FocusTarget {
+                    id: *i,
+                    is_input: false,
+                    is_tile: false,
+                    is_link: false,
+                    is_picker: true,
+                    owner,
+                    cursor: WCursor::Default,
+                });
+            }
+        }
+        // A dialog is a modal overlay: the ring never enters it (its
+        // children are reached by pointer, not by the tab ring).
+        Tree::Dialog(..) => {}
         // Text and images are display-only.
         Tree::Text(..) | Tree::Image(..) => {}
     }
@@ -1823,6 +2104,21 @@ pub fn link_href(node: &Tree, id: u32) -> Option<&str> {
         Tree::Row(_, _, _, children) | Tree::Column(_, _, _, children) => {
             children.iter().find_map(|c| link_href(c, id))
         }
+        _ => None,
+    }
+}
+
+/// The picker with `id`, wherever it sits in the tree: its option labels and
+/// its selected index. Walks into dialogs (a picker in a form dialog), as the
+/// other lookups walk their containers.
+pub fn picker_state(node: &Tree, id: u32) -> Option<(&[String], u32)> {
+    match node {
+        Tree::Picker(pid, options, selected, _) if *pid == Some(id) => {
+            Some((options.as_slice(), *selected))
+        }
+        Tree::Row(_, _, _, children)
+        | Tree::Column(_, _, _, children)
+        | Tree::Dialog(_, _, _, children) => children.iter().find_map(|c| picker_state(c, id)),
         _ => None,
     }
 }
@@ -1971,19 +2267,30 @@ pub fn active_tree<'a>(store: &'a Store<Host>, tree: &'a Tree, active: usize) ->
 
 /// The active surface's ring target, as values (a key handler that also
 /// needs the store cannot hold a borrow of the surface): the id, whether it
-/// is a text input, whether it is a tile, whether it is a link, its owner
-/// (0 = the app, else a window's handle), and the node's cursor (a `grab`
-/// or `resize` marks window chrome the arrow keys nudge). The ring is the
-/// app's (unified), so the target is read from it regardless of `active`.
+/// is a text input, whether it is a tile, whether it is a link, whether it
+/// is a picker, its owner (0 = the app, else a window's handle), and the
+/// node's cursor (a `grab` or `resize` marks window chrome the arrow keys
+/// nudge). The ring is the app's (unified), so the target is read from it
+/// regardless of `active`.
 pub fn active_target(
     _store: &mut Store<Host>,
     app: &mut Surface,
     _active: usize,
-) -> (u32, bool, bool, bool, u32, WCursor) {
+) -> (u32, bool, bool, bool, bool, u32, WCursor) {
     app.targets
         .get(app.focus_idx)
-        .map(|t| (t.id, t.is_input, t.is_tile, t.is_link, t.owner, t.cursor))
-        .unwrap_or((0, false, false, false, 0, WCursor::Default))
+        .map(|t| {
+            (
+                t.id,
+                t.is_input,
+                t.is_tile,
+                t.is_link,
+                t.is_picker,
+                t.owner,
+                t.cursor,
+            )
+        })
+        .unwrap_or((0, false, false, false, false, 0, WCursor::Default))
 }
 
 /// A window handle's 1-based z-order index: 0 for the app (handle 0), and 0
@@ -2030,6 +2337,15 @@ pub fn report_input(app: &App, store: &mut Store<Host>, id: u32, buf: &str) {
 pub fn report_input_submit(app: &App, store: &mut Store<Host>, id: u32) {
     app.call_on_input_submit(store, id)
         .expect("on-input-submit() failed");
+}
+
+/// Report a picker selection to the component (`on-select`): the user chose
+/// option `index` of the picker with `id`. The component decides what a
+/// selection does (it may close a dialog, or update state). The caller marks
+/// the active surface pending ([`mark_active_pending`]).
+pub fn report_select(app: &App, store: &mut Store<Host>, id: u32, index: u32) {
+    app.call_on_select(store, id, index)
+        .expect("on-select() failed");
 }
 
 // --------------------------------------------------------------------------
@@ -2306,6 +2622,7 @@ mod tests {
                     is_input: false,
                     is_tile: false,
                     is_link: false,
+                    is_picker: false,
                     owner: 0,
                     cursor: WCursor::Default,
                 })

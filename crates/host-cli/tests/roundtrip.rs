@@ -95,6 +95,8 @@ fn node_id(node: &waui::ui::widget::Node) -> Option<u32> {
         waui::ui::widget::Node::Image(i) => i.id,
         waui::ui::widget::Node::Link(l) => l.id,
         waui::ui::widget::Node::Container(c) => c.id,
+        waui::ui::widget::Node::Picker(p) => p.id,
+        waui::ui::widget::Node::Dialog(d) => d.id,
     }
 }
 
@@ -647,6 +649,12 @@ fn mutation_summary(m: &waui::ui::widget::Mutation) -> String {
                 }
                 waui::ui::widget::Node::Container(c) => {
                     format!("changed container {id} parent {:?} {c:?}", c.parent)
+                }
+                waui::ui::widget::Node::Picker(p) => {
+                    format!("changed picker {id} {p:?}")
+                }
+                waui::ui::widget::Node::Dialog(d) => {
+                    format!("changed dialog {id} {d:?}")
                 }
             }
         }

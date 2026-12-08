@@ -255,6 +255,26 @@
       .waui-link:hover {
         text-decoration: underline;
       }
+      /* A picker: the host's dropdown. Styled like an input (a dark field);
+         the browser's native select renders the options. */
+      .waui-picker {
+        font: inherit;
+        padding: 6px 16px;
+        background: #24283b;
+        color: inherit;
+        border: 1px solid #414868;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      /* A dialog: a modal overlay. The element is a fixed full-viewport
+         backdrop (dim); its children are laid out over it by their direction
+         and align tokens. `position: fixed` overrides the base `relative`. */
+      .waui-dialog {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: rgba(10, 12, 20, 0.6);
+      }
       /* The component's semantic style tokens (waui:ui/widget), mapped onto
          this page's palette. The component says *what* it is, not *what
          color* it is: "negative" renders red here, ANSI red in the TUI,

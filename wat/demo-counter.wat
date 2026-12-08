@@ -838,6 +838,9 @@
   ;; No input, so a submit is ignored.
   (func (export "on-input-submit") (param $id i32))
 
+  ;; No picker, so a selection is ignored.
+  (func (export "on-select") (param $id i32) (param $index i32))
+
   (func (export "on-tick"))
 
   ;; The windowing events (the `app` world): this demo opens no windows,

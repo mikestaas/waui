@@ -40,11 +40,13 @@ if (code !== 0) {
     'idless-arena-label',
     'container-z',
     'link',
+    'picker',
+    'dialog',
   ];
   console.error(`tree.test: scenario ${code} (${names[code - 1]}) failed`);
   process.exit(1);
 }
 
 console.log(
-  'tree.test: all scenarios passed (bootstrap, unchanged, value, add, remove, reparent, idless, spliced, input, align, width, image, idless-arena, z, link)',
+  'tree.test: all scenarios passed (bootstrap, unchanged, value, add, remove, reparent, idless, spliced, input, align, width, image, idless-arena, z, link, picker, dialog)',
 );

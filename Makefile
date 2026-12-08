@@ -57,7 +57,7 @@ components-as:
 		node assembly/patch-env-abort.mjs target/assembly/$$c.raw.wasm target/assembly/$$c.core.wasm || exit 1; \
 		node assembly/rename-exports.mjs target/assembly/$$c.core.wasm target/assembly/$$c-as.wasm \
 			onclick=on-click ontext=on-text ontick=on-tick \
-			oninputsubmit=on-input-submit \
+			oninputsubmit=on-input-submit onselect=on-select \
 			ondoubleclick=on-double-click onwindowclose=on-window-close \
 			onpointerdown=on-pointer-down onpointermove=on-pointer-move \
 			onpointerup=on-pointer-up onkey=on-key || exit 1; \
@@ -74,7 +74,7 @@ components-as:
 	@node assembly/patch-env-abort.mjs target/assembly/demo-desktop.raw.wasm target/assembly/demo-desktop.core.wasm || exit 1
 	@node assembly/rename-exports.mjs target/assembly/demo-desktop.core.wasm target/assembly/demo-desktop-as.wasm \
 		onclick=on-click ontext=on-text ontick=on-tick \
-		oninputsubmit=on-input-submit \
+		oninputsubmit=on-input-submit onselect=on-select \
 		ondoubleclick=on-double-click onwindowclose=on-window-close \
 		onpointerdown=on-pointer-down onpointermove=on-pointer-move \
 		onpointerup=on-pointer-up onkey=on-key || exit 1

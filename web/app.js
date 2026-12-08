@@ -186,6 +186,27 @@ function elFor(n, childrenOf, elements, inWindow = false) {
     el.target = '_blank';
     el.rel = 'noopener';
     if (n.id !== null) elements.set(n.id, el);
+  } else if (n.kind === 'picker') {
+    // A dropdown of the component's options, the selected one marked. A
+    // leaf, like an input: the browser's native select drives the choice,
+    // reported through the `change` handler (the world's `on-select`).
+    el = document.createElement('select');
+    el.className = `waui waui-picker waui-${n.style.color} waui-${n.style.size}`;
+    for (let i = 0; i < n.options.length; i++) {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = n.options[i];
+      opt.selected = i === n.selected;
+      el.appendChild(opt);
+    }
+    if (n.id !== null) elements.set(n.id, el);
+  } else if (n.kind === 'dialog') {
+    // A modal overlay: a centered panel over a backdrop (the stylesheet's
+    // `::before`). Child-bearing, like a container — its children go in the
+    // panel (the generic loop below), placed by its direction and align.
+    el = document.createElement('div');
+    el.className = `waui waui-dialog waui-${n.direction} waui-align-${n.align}`;
+    if (n.id !== null) elements.set(n.id, el);
   } else {
     el = document.createElement('div');
     el.className = `waui waui-text waui-${n.style.color} waui-${n.style.size}`;
@@ -290,6 +311,19 @@ function makeTreeRenderer(api, mount, inWindow = false) {
       el.textContent = n.label;
       el.href = n.href;
       el.className = `waui waui-link waui-${n.style.color} waui-${n.style.size}`;
+    } else if (n.kind === 'picker') {
+      // A changed picker keeps its element: rebuild the options and mark the
+      // selected one (a content-only leaf, like an input).
+      el.className = `waui waui-picker waui-${n.style.color} waui-${n.style.size}`;
+      el.replaceChildren(
+        ...n.options.map((label, i) => {
+          const opt = document.createElement('option');
+          opt.value = i;
+          opt.textContent = label;
+          opt.selected = i === n.selected;
+          return opt;
+        }),
+      );
     }
     return true;
   }
@@ -330,13 +364,13 @@ function makeTreeRenderer(api, mount, inWindow = false) {
     const mutations = api.changes();
     if (mutations.length === 0) return false; // nothing changed: do nothing
 
-    // Content-only? A changed leaf (text, button, input, or link) with an
-    // id, whose position in the tree is unchanged, can be restyled in place.
-    // Anything else (a container — restyle cannot update one — or an id-less
-    // node) forces a rebuild.
+    // Content-only? A changed leaf (text, button, input, link, or picker)
+    // with an id, whose position in the tree is unchanged, can be restyled
+    // in place. Anything else (a container or a dialog — both child-bearing,
+    // so restyle cannot update them — or an id-less node) forces a rebuild.
     const inPlace = mutations.every((m) => {
       if (m.kind !== 'changed' || m.node.id === null) return false;
-      if (m.node.kind === 'container') return false;
+      if (m.node.kind === 'container' || m.node.kind === 'dialog') return false;
       const prev = retained.find((n) => n.id === m.node.id);
       return prev !== undefined && prev.parent === m.node.parent;
     });
@@ -733,6 +767,19 @@ document.addEventListener('input', (e) => {
   refresh(surface);
 });
 
+// The `change` event bubbles, so one delegated listener covers every picker —
+// including a panel's, which routes to the panel. The world's `on-select`:
+// the picker with `id` now has the selected option's index.
+document.addEventListener('change', (e) => {
+  const picker = e.target.closest('select[data-id]');
+  if (!picker) return;
+  const surface = surfaceOf(picker);
+  const api = apiOf(surface);
+  if (!api) return;
+  api.select(Number(picker.dataset.id), Number(picker.value));
+  refresh(surface);
+});
+
 // The world's `on-key` name for a key event: the key's name with its
 // modifiers prefixed in the order Control, Alt, Shift, joined with `+`
 // (`"Shift+Tab"`, `"Control+Alt+Tab"`). A character key's shift is its upper
@@ -765,7 +812,11 @@ function keyName(e) {
 // stop being the target: a focusable nested in a tile (a button) keeps its
 // own enter and space.
 addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+  if (
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLTextAreaElement ||
+    e.target instanceof HTMLSelectElement
+  ) {
     // Enter on a field is a submit (the world's `on-input-submit`), routed
     // to the field's surface, as the `input` event routes `on-text`.
     if (e.key === 'Enter') {

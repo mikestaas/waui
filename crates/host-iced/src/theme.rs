@@ -15,7 +15,7 @@ use iced::widget::{button, text_input};
 use iced::{border, Background, Border, Color, Shadow, Theme};
 
 /// The palette, matching `web/index.html`.
-fn palette() -> Palette {
+pub fn palette() -> Palette {
     Palette {
         background: Color::from_rgb8(0x1a, 0x1b, 0x26),
         text: Color::from_rgb8(0xc0, 0xca, 0xf5),

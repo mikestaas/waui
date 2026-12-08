@@ -143,6 +143,9 @@ impl Guest for Stopwatch {
     // No input, so a submit is ignored.
     fn on_input_submit(_id: u32) {}
 
+    // No picker, so a selection is ignored.
+    fn on_select(_id: u32, _index: u32) {}
+
     // The windowing events (see the `app` world): this demo opens no
     // windows, so both are ignored.
     fn on_double_click(_id: u32) {}

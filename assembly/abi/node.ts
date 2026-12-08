@@ -4,7 +4,7 @@
 //
 //   `node` (a variant; 60 bytes, the widest case — the container):
 //     [0]       tag: 0 = text, 1 = button, 2 = container, 3 = input,
-//               4 = image, 5 = link
+//               4 = image, 5 = link, 6 = picker, 7 = dialog
 //     [4]       id option flag        [8..12)   id
 //     [12]      parent option flag    [16..20)  parent
 //     text/button/input: [20..24) string pointer, [24..28) string length,
@@ -19,6 +19,11 @@
 //                 [40..44) z, [44..48) gap, [48..52) padding,
 //                 [52] stretch, [53] overflow, [54] background, [55] border,
 //                 [56] radius, [57] shadow, [58] cursor
+//     picker:     [20..24) options buffer pointer, [24..28) options count,
+//                 [28..32) selected, [32] style.color, [33] style.size
+//                 (the options buffer is a run of 8-byte {ptr, len} string
+//                 descriptors, one per option)
+//     dialog:     [20] direction, [21] align
 //
 //   `mutation` (a variant; 68 bytes):
 //     [0..4)    tag: 0 = changed, 1 = removed
@@ -38,6 +43,8 @@ export const TAG_CONTAINER = 2;
 export const TAG_INPUT = 3;
 export const TAG_IMAGE = 4;
 export const TAG_LINK = 5;
+export const TAG_PICKER = 6;
+export const TAG_DIALOG = 7;
 export const COLOR_NEUTRAL = 0;
 export const COLOR_ACCENT = 1;
 export const COLOR_POSITIVE = 2;
@@ -247,6 +254,40 @@ export function emitContainer(
   store<i8>(rec + 58, cursor);
 }
 
+/// A `picker` node record at `rec` (60 bytes). A leaf: the `options` buffer
+/// (a run of 8-byte string descriptors) and its count, the `selected` index,
+/// and a style. The style sits at `[32]`/`[33]`, after the selected word.
+export function emitPicker(
+  rec: i32,
+  id: i32,
+  parent: i32,
+  optionsPtr: i32,
+  optionsLen: i32,
+  selected: i32,
+  color: i32,
+  size: i32,
+): void {
+  zero(rec, 60);
+  store<i8>(rec + 0, TAG_PICKER);
+  putId(rec, id, parent);
+  store<i32>(rec + 20, optionsPtr);
+  store<i32>(rec + 24, optionsLen);
+  store<i32>(rec + 28, selected);
+  store<i8>(rec + 32, color);
+  store<i8>(rec + 33, size);
+}
+
+/// A `dialog` node record at `rec` (60 bytes). Child-bearing, like a
+/// container, but chrome-less: only the `direction` axis and the cross-axis
+/// `align`. Its children are separate records linked by their parent id.
+export function emitDialog(rec: i32, id: i32, parent: i32, direction: i32, align: i32): void {
+  zero(rec, 60);
+  store<i8>(rec + 0, TAG_DIALOG);
+  putId(rec, id, parent);
+  store<i8>(rec + 20, direction);
+  store<i8>(rec + 21, align);
+}
+
 // The `changed` mutation's payload is a full node record at byte 4, so it
 // is written by the same node emitters, one word in. The index (the node's
 // 0-based position among its parent's children) sits after the 60-byte node.
@@ -387,6 +428,39 @@ export function emitChangedContainer(
     shadow,
     cursor,
   );
+  store<i32>(rec + 64, index);
+}
+
+/// A `changed` mutation carrying a `picker` node, at `rec` (68 bytes).
+export function emitChangedPicker(
+  rec: i32,
+  id: i32,
+  parent: i32,
+  optionsPtr: i32,
+  optionsLen: i32,
+  selected: i32,
+  color: i32,
+  size: i32,
+  index: i32,
+): void {
+  zero(rec, 68);
+  store<i32>(rec + 0, MUT_CHANGED);
+  emitPicker(rec + 4, id, parent, optionsPtr, optionsLen, selected, color, size);
+  store<i32>(rec + 64, index);
+}
+
+/// A `changed` mutation carrying a `dialog` node, at `rec` (68 bytes).
+export function emitChangedDialog(
+  rec: i32,
+  id: i32,
+  parent: i32,
+  direction: i32,
+  align: i32,
+  index: i32,
+): void {
+  zero(rec, 68);
+  store<i32>(rec + 0, MUT_CHANGED);
+  emitDialog(rec + 4, id, parent, direction, align);
   store<i32>(rec + 64, index);
 }
 

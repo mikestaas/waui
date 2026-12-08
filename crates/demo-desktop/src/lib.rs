@@ -834,6 +834,8 @@ impl Guest for Desktop {
     fn on_text(_id: u32, _text: String) {}
     // No input, so a submit is ignored.
     fn on_input_submit(_id: u32) {}
+    // No picker, so a selection is ignored.
+    fn on_select(_id: u32, _index: u32) {}
     fn on_tick() {}
 
     // A host-side close (a host-drawn chrome): drop the window. The just-an-app

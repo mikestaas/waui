@@ -113,7 +113,7 @@ fn the_ring_spans_main_and_windows() {
     }
     assert_eq!(
         active_target(&mut store, &mut surf, 1),
-        (5, false, false, true, 10000, WCursor::Default),
+        (5, false, false, true, false, 10000, WCursor::Default),
         "the opened window should take the ring on its first stop"
     );
     let n = surf.targets.len();
@@ -129,7 +129,7 @@ fn the_ring_spans_main_and_windows() {
     );
     assert_eq!(
         active_target(&mut store, &mut surf, 1),
-        (510000, false, false, false, 0, WCursor::Resize),
+        (510000, false, false, false, false, 0, WCursor::Resize),
         "the back wrap must land on the frame's last stop (the grip)"
     );
     step_focus(&mut surf, false);
@@ -140,7 +140,7 @@ fn the_ring_spans_main_and_windows() {
 
     // Close the window with the ring on a window stop (the worst case):
     // the main stops stay in the ring, and the index normalizes onto one.
-    while active_target(&mut store, &mut surf, 1).4 == 0 {
+    while active_target(&mut store, &mut surf, 1).5 == 0 {
         step_focus(&mut surf, false);
     }
     app.call_on_click(&mut store, 410000)
@@ -151,7 +151,7 @@ fn the_ring_spans_main_and_windows() {
         let windows = &store.data().windows;
         reseat(&tree, true, windows, &mut surf);
     }
-    let (id, _is_input, _is_tile, _is_link, owner, _cursor) =
+    let (id, _is_input, _is_tile, _is_link, _is_picker, owner, _cursor) =
         active_target(&mut store, &mut surf, 0);
     assert_eq!(
         owner, 0,

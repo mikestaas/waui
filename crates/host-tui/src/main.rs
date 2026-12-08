@@ -40,8 +40,8 @@ use host_shared::EntrySpec;
 use host_tui::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
     focus_newest_window, hit_test, input_content, link_href, mark_active_pending, now_ms, open_url,
-    owner_index, pointer_pixels, report_input, report_input_submit, reseat_active, step_focus,
-    target_rect, viewport_size, Host, ImageMode, Surface,
+    owner_index, picker_state, pointer_pixels, report_input, report_input_submit, report_select,
+    reseat_active, step_focus, target_rect, viewport_size, Host, ImageMode, Surface,
 };
 use ratatui_image::picker::Picker;
 
@@ -555,8 +555,15 @@ fn main() {
                         // does (a 'q' typed into the input types; only
                         // outside it quits; a `grab`/`resize` cursor makes
                         // the arrows nudge the window).
-                        let (t_id, t_is_input, t_is_tile, t_is_link, _t_owner, t_cursor) =
-                            active_target(&mut store, &mut app_surf, active);
+                        let (
+                            t_id,
+                            t_is_input,
+                            t_is_tile,
+                            t_is_link,
+                            t_is_picker,
+                            _t_owner,
+                            t_cursor,
+                        ) = active_target(&mut store, &mut app_surf, active);
                         match key.code {
                             // Escape: the host quits only when there are no
                             // windows; otherwise it is forwarded to the
@@ -621,6 +628,34 @@ fn main() {
                                     .expect("on-pointer-up() failed");
                                 mark_active_pending(&mut store, 0, &mut pending);
                             }
+                            // An arrow on a focused picker steps its selection
+                            // (wrapping) and fires `on-select`: the component
+                            // commits the new option. The ring does not move
+                            // (a tab does); the key is consumed below.
+                            KeyCode::Up | KeyCode::Down if t_is_picker => {
+                                let new_index = {
+                                    let atree = active_tree(&store, &tree, active);
+                                    picker_state(atree, t_id).and_then(|(options, selected)| {
+                                        let len = options.len() as u32;
+                                        (len > 0).then(|| match key.code {
+                                            KeyCode::Down => (selected + 1) % len,
+                                            KeyCode::Up => {
+                                                if selected == 0 {
+                                                    len - 1
+                                                } else {
+                                                    selected - 1
+                                                }
+                                            }
+                                            _ => unreachable!(),
+                                        })
+                                    })
+                                };
+                                if let Some(new_index) = new_index {
+                                    let (a, s) = active_app(&mut store, &app, active);
+                                    report_select(a, s, t_id, new_index);
+                                    mark_active_pending(&mut store, active, &mut pending);
+                                }
+                            }
                             // Move the focus ring to the previous/next
                             // focusable widget (wrapping). Tab and
                             // shift+tab move it as on the iced host; with
@@ -662,6 +697,7 @@ fn main() {
                                 }
                             }
                             // Enter/space activates the focused widget: a
+                            // picker commits its selection (`on-select`), a
                             // tile opens its entry (a synthesized
                             // double-activation, the host's input model has
                             // no double-click), a button is clicked, a link
@@ -669,7 +705,18 @@ fn main() {
                             // enter on a focused input submits it (a space on
                             // it does not).
                             KeyCode::Enter | KeyCode::Char(' ') => {
-                                if t_is_tile {
+                                if t_is_picker {
+                                    // Commit the picker's current selection.
+                                    let index = {
+                                        let atree = active_tree(&store, &tree, active);
+                                        picker_state(atree, t_id).map(|(_, selected)| selected)
+                                    };
+                                    if let Some(index) = index {
+                                        let (a, s) = active_app(&mut store, &app, active);
+                                        report_select(a, s, t_id, index);
+                                        mark_active_pending(&mut store, active, &mut pending);
+                                    }
+                                } else if t_is_tile {
                                     double_click_pending = true;
                                 } else if t_is_link {
                                     if let Some(href) =
@@ -718,9 +765,11 @@ fn main() {
                         // Forward the key to the component (`on-key`), unless
                         // a text input is focused (its keys go to `on-text`,
                         // per the WIT), a link consumed it (enter/space open
-                        // the URL, the host's action), an arrow nudged the
-                        // window chrome (it synthesized pointer events, not a
-                        // key), a tab moved the ring, or the host is quitting.
+                        // the URL, the host's action), a picker consumed it
+                        // (arrows step its selection, enter/space commit it),
+                        // an arrow nudged the window chrome (it synthesized
+                        // pointer events, not a key), a tab moved the ring, or
+                        // the host is quitting.
                         // A tab held with control does not move the ring, so
                         // the window-switching chord reaches the app. It always
                         // routes to the main component: when it is a window
@@ -732,6 +781,14 @@ fn main() {
                             || nudged
                             || (t_is_link
                                 && matches!(key.code, KeyCode::Enter | KeyCode::Char(' ')))
+                            || (t_is_picker
+                                && matches!(
+                                    key.code,
+                                    KeyCode::Up
+                                        | KeyCode::Down
+                                        | KeyCode::Enter
+                                        | KeyCode::Char(' ')
+                                ))
                             || matches!(key.code, KeyCode::Tab | KeyCode::BackTab) && ring_moved;
                         let name = key_name(key.code, ctrl, alt, shift);
                         if !name.is_empty() && !consumed && !quit {

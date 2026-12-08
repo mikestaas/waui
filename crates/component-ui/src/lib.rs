@@ -278,6 +278,20 @@ pub struct Link {
     pub style: Style,
 }
 
+/// A picker: a dropdown of `options` with the `selected` index. A leaf (like
+/// [`Input`]): the host renders it as a dropdown and reports the user's choice
+/// through the `app` world's `on-select`.
+#[derive(Debug, Clone)]
+pub struct Picker {
+    /// This node's id (see the crate docs, *Identity*).
+    pub id: Option<u32>,
+    /// The option labels.
+    pub options: Vec<String>,
+    /// The 0-based index of the selected option.
+    pub selected: u32,
+    pub style: Style,
+}
+
 /// A horizontal or vertical container.
 ///
 /// Geometry is in the host's units (pixels on the web host); `0` leaves a
@@ -321,6 +335,18 @@ pub struct Container {
     pub children: Vec<Tree>,
 }
 
+/// A dialog: a modal overlay. Child-bearing (like [`Container`]): the host
+/// renders it as a centered box over a backdrop, with its children inside. It
+/// carries only `direction` and `align` — no container chrome.
+#[derive(Debug, Clone)]
+pub struct Dialog {
+    /// This node's id (see the crate docs, *Identity*).
+    pub id: Option<u32>,
+    pub direction: Direction,
+    pub align: Align,
+    pub children: Vec<Tree>,
+}
+
 /// A nested widget tree — what a component *author* writes. Nodes are
 /// immutable: state-dependent values are re-derived into a fresh tree per
 /// export, and the diff compares trees (see the crate docs, *Diff*).
@@ -332,6 +358,8 @@ pub enum Tree {
     Image(Image),
     Link(Link),
     Container(Container),
+    Picker(Picker),
+    Dialog(Dialog),
 }
 
 impl Tree {
@@ -383,6 +411,17 @@ impl Tree {
             id: None,
             label: label.into(),
             href: href.into(),
+            style,
+        })
+    }
+
+    /// A picker (id-less until [`id`](Self::id) is called). `options` are the
+    /// dropdown's labels; `selected` is the 0-based index of the chosen one.
+    pub fn picker(options: Vec<String>, selected: u32, style: Style) -> Self {
+        Self::Picker(Picker {
+            id: None,
+            options,
+            selected,
             style,
         })
     }
@@ -465,6 +504,17 @@ impl Tree {
         })
     }
 
+    /// A dialog (id-less until [`id`](Self::id) is called; required if it has
+    /// children). The host renders it as a centered modal over a backdrop.
+    pub fn dialog(direction: Direction, align: Align, children: Vec<Tree>) -> Self {
+        Self::Dialog(Dialog {
+            id: None,
+            direction,
+            align,
+            children,
+        })
+    }
+
     /// Give this node its id.
     pub fn id(mut self, id: u32) -> Self {
         self.set_id(id);
@@ -500,6 +550,24 @@ impl Tree {
     /// Replace a link's `href`. A no-op on other nodes.
     pub fn href(mut self, href: impl Into<String>) -> Self {
         self.set_href(href.into());
+        self
+    }
+
+    /// Replace a picker's option labels. A no-op on other nodes.
+    pub fn options(mut self, options: Vec<String>) -> Self {
+        self.set_options(options);
+        self
+    }
+
+    /// Replace a picker's selected index. A no-op on other nodes.
+    pub fn selected(mut self, selected: u32) -> Self {
+        self.set_selected(selected);
+        self
+    }
+
+    /// Replace a container's or a dialog's direction. A no-op on a leaf.
+    pub fn direction(mut self, direction: Direction) -> Self {
+        self.set_direction(direction);
         self
     }
 
@@ -583,25 +651,57 @@ impl Tree {
             Self::Image(i) => i.id = Some(id),
             Self::Link(l) => l.id = Some(id),
             Self::Container(c) => c.id = Some(id),
+            Self::Picker(p) => p.id = Some(id),
+            Self::Dialog(d) => d.id = Some(id),
         }
     }
 
-    /// Replace this node's style (in place). Containers and images have none.
+    /// Replace this node's style (in place). Containers, images, and dialogs
+    /// have none.
     pub fn set_style(&mut self, style: Style) {
         match self {
             Self::Text(t) => t.style = style,
             Self::Button(b) => b.style = style,
             Self::Input(i) => i.style = style,
             Self::Link(l) => l.style = style,
+            Self::Picker(p) => p.style = style,
             Self::Image(_) => {}
             Self::Container(_) => {}
+            Self::Dialog(_) => {}
         }
     }
 
-    /// Replace a container's alignment, both axes (in place). Leaves have none.
+    /// Replace a container's or a dialog's alignment, both axes (in place).
+    /// Leaves have none.
     pub fn set_align(&mut self, align: Align) {
-        if let Self::Container(c) = self {
-            c.align = align;
+        match self {
+            Self::Container(c) => c.align = align,
+            Self::Dialog(d) => d.align = align,
+            _ => {}
+        }
+    }
+
+    /// Replace a container's or a dialog's direction (in place). Leaves have
+    /// none.
+    pub fn set_direction(&mut self, direction: Direction) {
+        match self {
+            Self::Container(c) => c.direction = direction,
+            Self::Dialog(d) => d.direction = direction,
+            _ => {}
+        }
+    }
+
+    /// Replace a picker's option labels (in place). Other nodes have none.
+    pub fn set_options(&mut self, options: Vec<String>) {
+        if let Self::Picker(p) = self {
+            p.options = options;
+        }
+    }
+
+    /// Replace a picker's selected index (in place). Other nodes have none.
+    pub fn set_selected(&mut self, selected: u32) {
+        if let Self::Picker(p) = self {
+            p.selected = selected;
         }
     }
 
@@ -737,6 +837,8 @@ impl Tree {
             Self::Image(i) => i.id,
             Self::Link(l) => l.id,
             Self::Container(c) => c.id,
+            Self::Picker(p) => p.id,
+            Self::Dialog(d) => d.id,
         }
     }
 }
@@ -806,6 +908,19 @@ pub enum Flat {
         shadow: Shadow,
         cursor: Cursor,
     },
+    Picker {
+        id: Option<u32>,
+        parent: Option<u32>,
+        options: Vec<String>,
+        selected: u32,
+        style: Style,
+    },
+    Dialog {
+        id: Option<u32>,
+        parent: Option<u32>,
+        direction: Direction,
+        align: Align,
+    },
 }
 
 impl Flat {
@@ -816,7 +931,9 @@ impl Flat {
             | Flat::Button { id, .. }
             | Flat::Input { id, .. }
             | Flat::Image { id, .. }
-            | Flat::Link { id, .. } => *id,
+            | Flat::Link { id, .. }
+            | Flat::Picker { id, .. }
+            | Flat::Dialog { id, .. } => *id,
             Flat::Container { id, .. } => *id,
         }
     }
@@ -868,15 +985,29 @@ where
     F: FnMut(&Tree, Option<u32>) -> N,
 {
     out.push(project(tree, parent));
-    if let Tree::Container(c) = tree {
-        debug_assert!(
-            c.id.is_some() || c.children.is_empty(),
-            "a container with children must have an id: its children name \
-             it in their `parent` field, and an id-less parent link is lost"
-        );
-        for child in &c.children {
-            lower_into(child, c.id, project, out);
+    // Both child-bearing nodes (a container, a dialog) recurse: their
+    // children name them in their `parent` field.
+    let (children, id) = match tree {
+        Tree::Container(c) => {
+            debug_assert!(
+                c.id.is_some() || c.children.is_empty(),
+                "a container with children must have an id: its children name \
+                 it in their `parent` field, and an id-less parent link is lost"
+            );
+            (&c.children, c.id)
         }
+        Tree::Dialog(d) => {
+            debug_assert!(
+                d.id.is_some() || d.children.is_empty(),
+                "a dialog with children must have an id: its children name \
+                 it in their `parent` field, and an id-less parent link is lost"
+            );
+            (&d.children, d.id)
+        }
+        _ => return,
+    };
+    for child in children {
+        lower_into(child, id, project, out);
     }
 }
 
@@ -946,6 +1077,19 @@ fn flat(node: &Tree, parent: Option<u32>) -> Flat {
             shadow: c.shadow,
             cursor: c.cursor,
         },
+        Tree::Picker(p) => Flat::Picker {
+            id: p.id,
+            parent,
+            options: p.options.clone(),
+            selected: p.selected,
+            style: p.style,
+        },
+        Tree::Dialog(d) => Flat::Dialog {
+            id: d.id,
+            parent,
+            direction: d.direction,
+            align: d.align,
+        },
     }
 }
 
@@ -1014,10 +1158,14 @@ fn diff_node_against<'a, M, F>(
             out.push(f(DiffNode::Changed(node, parent, index)));
         }
     }
-    if let Tree::Container(c) = node {
-        for (i, child) in c.children.iter().enumerate() {
-            diff_node_against(child, node.node_id(), i as u32, last, f, out);
-        }
+    // Both child-bearing nodes recurse: a container and a dialog.
+    let children = match node {
+        Tree::Container(c) => &c.children,
+        Tree::Dialog(d) => &d.children,
+        _ => return,
+    };
+    for (i, child) in children.iter().enumerate() {
+        diff_node_against(child, node.node_id(), i as u32, last, f, out);
     }
 }
 
@@ -1105,6 +1253,19 @@ mod tests {
                 shadow: c.shadow,
                 cursor: c.cursor,
             },
+            Tree::Picker(p) => Flat::Picker {
+                id: p.id,
+                parent,
+                options: p.options.clone(),
+                selected: p.selected,
+                style: p.style,
+            },
+            Tree::Dialog(d) => Flat::Dialog {
+                id: d.id,
+                parent,
+                direction: d.direction,
+                align: d.align,
+            },
         }
     }
 
@@ -1115,7 +1276,9 @@ mod tests {
                 | Flat::Button { id, parent, .. }
                 | Flat::Input { id, parent, .. }
                 | Flat::Image { id, parent, .. }
-                | Flat::Link { id, parent, .. } => (*id, *parent),
+                | Flat::Link { id, parent, .. }
+                | Flat::Picker { id, parent, .. }
+                | Flat::Dialog { id, parent, .. } => (*id, *parent),
                 Flat::Container { id, parent, .. } => (*id, *parent),
             })
             .collect()
@@ -1351,6 +1514,75 @@ mod tests {
                 assert_eq!(style.size, Size::Small);
             }
             _ => panic!("expected a link node"),
+        }
+    }
+
+    #[test]
+    fn macro_builds_a_picker() {
+        // The picker is a leaf: the required `options`, an optional
+        // `selected` (default `0`), and a style.
+        let tree = ui! {
+            column id = 1, {
+                picker options = vec!["a".to_string(), "b".to_string()], selected = 1, id = 5, color = Color::Neutral, size = Size::Small,
+            }
+        };
+        let flat = lower(&tree, to_flat);
+        assert_eq!(ids(&flat), vec![(Some(1), None), (Some(5), Some(1))]);
+        match &flat[1] {
+            Flat::Picker {
+                options,
+                selected,
+                style,
+                ..
+            } => {
+                assert_eq!(options, &vec!["a".to_string(), "b".to_string()]);
+                assert_eq!(*selected, 1);
+                assert_eq!(style.color, Color::Neutral);
+                assert_eq!(style.size, Size::Small);
+            }
+            _ => panic!("expected a picker node"),
+        }
+    }
+
+    #[test]
+    fn macro_builds_a_picker_with_a_default_selected() {
+        // An unstated `selected` defaults to `0`.
+        let tree = ui! {
+            column id = 1, {
+                picker options = vec!["a".to_string(), "b".to_string()], id = 5,
+            }
+        };
+        match &lower(&tree, to_flat)[1] {
+            Flat::Picker { selected, .. } => assert_eq!(*selected, 0),
+            _ => panic!("expected a picker node"),
+        }
+    }
+
+    #[test]
+    fn macro_builds_a_dialog() {
+        // The dialog is child-bearing: the required `direction`, an optional
+        // `align` (default center), and a children block. Its children name
+        // it in their `parent` field.
+        let tree = ui! {
+            column id = 1, {
+                dialog id = 2, direction = Direction::Column, align = Align::Start, {
+                    text content = "body", id = 3, size = Size::Small,
+                }
+            }
+        };
+        let flat = lower(&tree, to_flat);
+        assert_eq!(
+            ids(&flat),
+            vec![(Some(1), None), (Some(2), Some(1)), (Some(3), Some(2))]
+        );
+        match &flat[1] {
+            Flat::Dialog {
+                direction, align, ..
+            } => {
+                assert_eq!(*direction, Direction::Column);
+                assert_eq!(*align, Align::Start);
+            }
+            _ => panic!("expected a dialog node"),
         }
     }
 
@@ -1619,14 +1851,17 @@ pub fn kid(c: impl Into<Kid>) -> Vec<Tree> {
 /// ```
 ///
 /// Tags: `text` (`content`), `button` (`label`), `input` (`content`),
-/// `link` (`label` + `href`), `row`, `column`, `container` (`direction`).
+/// `link` (`label` + `href`), `picker` (`options`), `row`, `column`,
+/// `container` (`direction`), `dialog` (`direction`).
 /// Attributes in any order: `id`, `color`, `size`, `style`; an unstated
 /// color or size is [`Color::Neutral`] / [`Size::Medium`]. Inputs also take
 /// an optional `width` (in characters, default `0` = the host's default); a
-/// `width` on a `text` or `button` is a no-op. Containers also take an
-/// optional `align` (a [`Align`], default [`Align::Center`]) and `stretch`
-/// (a [`Stretch`], default [`Stretch::None`]). Containers take a `{ ... }`
-/// children block; children are tags or bare expressions, comma-separated.
+/// `width` on a `text` or `button` is a no-op. Pickers also take an optional
+/// `selected` (the 0-based index, default `0`). Containers and dialogs take
+/// an optional `align` (a [`Align`], default [`Align::Center`]); containers
+/// also take `stretch` (a [`Stretch`], default [`Stretch::None`]).
+/// Containers and dialogs take a `{ ... }` children block; children are tags
+/// or bare expressions, comma-separated.
 /// A bare expression whose first token is a tag name (a `Tree` named
 /// `text`, `row`, ...) is the expression. A bare expression that is a list
 /// of trees (a `Vec<Tree>`, an iterator) is spliced into the children — the
@@ -1705,6 +1940,12 @@ macro_rules! __ui_kids {
     ( $ctx:tt $acc:tt $t0:tt align $( $r:tt )* ) => {
         $crate::__ui_tag!($ctx $acc $t0 align $( $r )* )
     };
+    ( $ctx:tt $acc:tt $t0:tt options $( $r:tt )* ) => {
+        $crate::__ui_tag!($ctx $acc $t0 options $( $r )* )
+    };
+    ( $ctx:tt $acc:tt $t0:tt selected $( $r:tt )* ) => {
+        $crate::__ui_tag!($ctx $acc $t0 selected $( $r )* )
+    };
     ( $ctx:tt $acc:tt $t0:tt stretch $( $r:tt )* ) => {
         $crate::__ui_tag!($ctx $acc $t0 stretch $( $r )* )
     };
@@ -1743,6 +1984,9 @@ macro_rules! __ui_cmb {
     ( $ctx:tt $acc:tt container , { $( $c:tt )* } $( $r:tt )* ) => {
         $crate::__ui_cont!(container $ctx $acc () () () () , { $( $c )* } $( $r )* )
     };
+    ( $ctx:tt $acc:tt dialog , { $( $c:tt )* } $( $r:tt )* ) => {
+        $crate::__ui_dialog!($ctx $acc () () () , { $( $c )* } $( $r )* )
+    };
     ( $ctx:tt $acc:tt $t0:tt , { $( $c:tt )* } $( $r:tt )* ) => {
         $crate::__ui_expr!($ctx $acc () $t0 , { $( $c )* } $( $r )* )
     };
@@ -1777,6 +2021,12 @@ macro_rules! __ui_tag {
     };
     ( $ctx:tt $acc:tt container $t1:tt $( $r:tt )* ) => {
         $crate::__ui_cont!(container $ctx $acc () () () () $t1 $( $r )* )
+    };
+    ( $ctx:tt $acc:tt picker $t1:tt $( $r:tt )* ) => {
+        $crate::__ui_picker!($ctx $acc () () () () () () $t1 $( $r )* )
+    };
+    ( $ctx:tt $acc:tt dialog $t1:tt $( $r:tt )* ) => {
+        $crate::__ui_dialog!($ctx $acc () () () $t1 $( $r )* )
     };
     ( $ctx:tt $acc:tt $t0:tt $t1:tt $( $r:tt )* ) => {
         $crate::__ui_expr!($ctx $acc () $t0 $t1 $( $r )* )
@@ -2025,6 +2275,139 @@ macro_rules! __ui_contnode {
             }
             if let Some(stretch) = $crate::__ui_opt!($st) {
                 node.set_stretch(stretch);
+            }
+            node
+        }
+    };
+}
+
+/// A picker: a leaf. Slot order: options, selected, id, color, size, style.
+/// `options` (a list of labels) must be present; `selected` (the 0-based
+/// index) defaults to `0`; the rest are optional as on any leaf.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __ui_picker {
+    // Attribute peels: each key consumes `key = <expr>,` and restates its
+    // slot. The keys are literal in the pattern, so an unknown key falls
+    // through to the terminals and fails there.
+    ( $ctx:tt $acc:tt $o:tt $s:tt $i:tt $c:tt $sz:tt $st:tt options = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_picker!($ctx $acc ( some $v) $s $i $c $sz $st $( $r )* )
+    };
+    ( $ctx:tt $acc:tt $o:tt $s:tt $i:tt $c:tt $sz:tt $st:tt selected = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_picker!($ctx $acc $o ( some $v) $i $c $sz $st $( $r )* )
+    };
+    ( $ctx:tt $acc:tt $o:tt $s:tt $i:tt $c:tt $sz:tt $st:tt id = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_picker!($ctx $acc $o $s ( some $v) $c $sz $st $( $r )* )
+    };
+    ( $ctx:tt $acc:tt $o:tt $s:tt $i:tt $c:tt $sz:tt $st:tt color = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_picker!($ctx $acc $o $s $i ( some $v) $sz $st $( $r )* )
+    };
+    ( $ctx:tt $acc:tt $o:tt $s:tt $i:tt $c:tt $sz:tt $st:tt size = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_picker!($ctx $acc $o $s $i $c ( some $v) $st $( $r )* )
+    };
+    ( $ctx:tt $acc:tt $o:tt $s:tt $i:tt $c:tt $sz:tt $st:tt style = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_picker!($ctx $acc $o $s $i $c $sz ( some $v) $( $r )* )
+    };
+    // Terminals: the options slot must be present (bound here, unwrapped);
+    // the rest are optional.
+    ( top $acc:tt ( some $o:expr ) $s:tt $i:tt $c:tt $sz:tt $st:tt ) => {
+        $crate::__ui_pickernode!($s $i $c $sz $st $o)
+    };
+    ( top $acc:tt ( some $o:expr ) $s:tt $i:tt $c:tt $sz:tt $st:tt , ) => {
+        $crate::__ui_pickernode!($s $i $c $sz $st $o)
+    };
+    ( top $acc:tt ( some $o:expr ) $s:tt $i:tt $c:tt $sz:tt $st:tt , $x:tt $( $y:tt )* ) => {
+        compile_error!("`ui!` takes a single root widget")
+    };
+    ( kids ( $( $x:tt )* ) ( some $o:expr ) $s:tt $i:tt $c:tt $sz:tt $st:tt $( $r:tt )* ) => {
+        $crate::__ui_kids!(kids ( $( $x )* $crate::__ui_wrap!(kids $crate::__ui_pickernode!($s $i $c $sz $st $o)) , ) $( $r )* )
+    };
+    // An options-less picker: whatever follows, the required `options`
+    // attribute never appeared.
+    ( $ctx:tt $acc:tt () $s:tt $i:tt $c:tt $sz:tt $st:tt $( $r:tt )* ) => {
+        compile_error!("a `picker` needs an `options = ...` attribute")
+    };
+}
+
+/// The node a picker peels into. The remaining slots are still `()` /
+/// `( some ...)` groups; `$o` (the unwrapped options expression) is last,
+/// as an `:expr` fragment must be.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __ui_pickernode {
+    ( $s:tt $i:tt $c:tt $sz:tt $st:tt $o:expr ) => {{
+        let style = $crate::__ui_opt!($st).unwrap_or_else(|| {
+            $crate::Style::new(
+                $crate::__ui_opt!($c).unwrap_or_default(),
+                $crate::__ui_opt!($sz).unwrap_or_default(),
+            )
+        });
+        let selected = $crate::__ui_opt!($s).unwrap_or(0);
+        let mut node = $crate::Tree::picker($o, selected, style);
+        if let Some(id) = $crate::__ui_opt!($i) {
+            node.set_id(id);
+        }
+        node
+    }};
+}
+
+/// A dialog: child-bearing. Slot order: direction, align, id. `direction`
+/// must be present; `align` defaults to [`Align::Center`]; no container
+/// chrome (`stretch` and the like are not attributes here). Takes a `{ ... }`
+/// children block.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __ui_dialog {
+    // Attribute peels: each key consumes `key = <expr>,` and restates its
+    // slot. The keys are literal in the pattern, so an unknown key falls
+    // through to the terminals and fails there.
+    ( $ctx:tt $acc:tt $d:tt $al:tt $i:tt direction = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_dialog!($ctx $acc ( some $v) $al $i $( $r )* )
+    };
+    ( $ctx:tt $acc:tt $d:tt $al:tt $i:tt align = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_dialog!($ctx $acc $d ( some $v) $i $( $r )* )
+    };
+    ( $ctx:tt $acc:tt $d:tt $al:tt $i:tt id = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_dialog!($ctx $acc $d $al ( some $v) $( $r )* )
+    };
+    // A separator comma with no attributes (a `dialog, { ... }`): strip it
+    // and retry; a comma-less block matches the terminals below.
+    ( $ctx:tt $acc:tt $d:tt $al:tt $i:tt , { $( $c:tt )* } $( $r:tt )* ) => {
+        $crate::__ui_dialog!($ctx $acc $d $al $i { $( $c )* } $( $r )* )
+    };
+    // Terminals: the children block. `direction` must have been given.
+    ( top $acc:tt ( some $d:expr ) $al:tt $i:tt { $( $c:tt )* } ) => {
+        $crate::__ui_dialognode!($i $al ( $( $c )* ) $d)
+    };
+    ( top $acc:tt ( some $d:expr ) $al:tt $i:tt { $( $c:tt )* } , ) => {
+        $crate::__ui_dialognode!($i $al ( $( $c )* ) $d)
+    };
+    ( top $acc:tt ( some $d:expr ) $al:tt $i:tt { $( $c:tt )* } , $x:tt $( $y:tt )* ) => {
+        compile_error!("`ui!` takes a single root widget")
+    };
+    ( top $acc:tt () $al:tt $i:tt { $( $c:tt )* } $( $r:tt )* ) => {
+        compile_error!("a `dialog` needs a `direction = ...` attribute")
+    };
+    // An empty acc matches with zero repetitions: one arm serves both. Each
+    // acc item ends in its comma; the `:expr` binding consumes them.
+    ( kids ( $( $a:expr , )* ) ( some $d:expr ) $al:tt $i:tt { $( $c:tt )* } $( $r:tt )* ) => {
+        $crate::__ui_kids!(kids ( $( $a , )* $crate::__ui_wrap!(kids $crate::__ui_dialognode!($i $al ( $( $c )* ) $d)) , ) $( $r )* )
+    };
+    ( kids $acc:tt () $al:tt $i:tt { $( $c:tt )* } $( $r:tt )* ) => {
+        compile_error!("a `dialog` needs a `direction = ...` attribute")
+    };
+}
+
+/// The node a dialog peels into.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __ui_dialognode {
+    ( $i:tt $al:tt ( $( $c:tt )* ) $d:expr ) => {
+        {
+            let align = $crate::__ui_opt!($al).unwrap_or($crate::Align::Center);
+            let mut node = $crate::Tree::dialog($d, align, $crate::__ui_kids!(kids () $( $c )* ));
+            if let Some(id) = $crate::__ui_opt!($i) {
+                node.set_id(id);
             }
             node
         }

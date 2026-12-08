@@ -119,6 +119,8 @@ fn node_id(node: &waui::ui::widget::Node) -> Option<u32> {
         waui::ui::widget::Node::Image(i) => i.id,
         waui::ui::widget::Node::Link(l) => l.id,
         waui::ui::widget::Node::Container(c) => c.id,
+        waui::ui::widget::Node::Picker(p) => p.id,
+        waui::ui::widget::Node::Dialog(d) => d.id,
     }
 }
 
@@ -133,6 +135,8 @@ fn node_summary(node: &waui::ui::widget::Node) -> String {
         waui::ui::widget::Node::Container(c) => {
             format!("container:{:?}: {:?}", c.id, c.direction)
         }
+        waui::ui::widget::Node::Picker(p) => format!("picker:{:?}:{}", p.id, p.selected),
+        waui::ui::widget::Node::Dialog(d) => format!("dialog:{:?}: {:?}", d.id, d.direction),
     }
 }
 

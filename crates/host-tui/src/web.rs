@@ -32,8 +32,8 @@ use wasmtime::{Engine, Store};
 use crate::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
     focus_newest_window, hit_test, input_content, link_href, mark_active_pending, now_ms, open_url,
-    owner_index, pointer_pixels, report_input, report_input_submit, reseat, reseat_active,
-    step_focus, target_rect, viewport_size, Host, ImageMode, Surface, Wake,
+    owner_index, picker_state, pointer_pixels, report_input, report_input_submit, report_select,
+    reseat, reseat_active, step_focus, target_rect, viewport_size, Host, ImageMode, Surface, Wake,
 };
 
 // --------------------------------------------------------------------------
@@ -504,7 +504,7 @@ impl WebHost {
         // re-seat: it decides what the key does (a 'q' typed into the input
         // types; outside it a page has no action for it; a `grab`/`resize`
         // cursor makes the arrows nudge the window).
-        let (t_id, t_is_input, t_is_tile, t_is_link, _t_owner, t_cursor) =
+        let (t_id, t_is_input, t_is_tile, t_is_link, t_is_picker, _t_owner, t_cursor) =
             active_target(&mut self.store, &mut self.app_surf, self.active);
         match key {
             // Escape: the host quits only when there are no windows (a page
@@ -570,6 +570,33 @@ impl WebHost {
                     .expect("on-pointer-up() failed");
                 mark_active_pending(&mut self.store, 0, &mut self.pending);
             }
+            // An arrow on a focused picker steps its selection (wrapping) and
+            // fires `on-select`: the component commits the new option. The ring
+            // does not move (a tab does); the key is consumed below.
+            "ArrowUp" | "ArrowDown" if t_is_picker => {
+                let new_index = {
+                    let atree = active_tree(&self.store, &self.tree, self.active);
+                    picker_state(atree, t_id).and_then(|(options, selected)| {
+                        let len = options.len() as u32;
+                        (len > 0).then(|| match key {
+                            "ArrowDown" => (selected + 1) % len,
+                            "ArrowUp" => {
+                                if selected == 0 {
+                                    len - 1
+                                } else {
+                                    selected - 1
+                                }
+                            }
+                            _ => unreachable!(),
+                        })
+                    })
+                };
+                if let Some(new_index) = new_index {
+                    let (a, s) = active_app(&mut self.store, &self.app, self.active);
+                    report_select(a, s, t_id, new_index);
+                    mark_active_pending(&mut self.store, self.active, &mut self.pending);
+                }
+            }
             // Move the focus ring to the previous/next focusable widget
             // (wrapping). Tab and shift+tab move it as on the iced host;
             // with no stops there is nothing to move, so the key falls
@@ -592,13 +619,25 @@ impl WebHost {
                     ring_moved = true;
                 }
             }
-            // Enter/space activates the focused widget: a tile opens its
-            // entry (a synthesized double-activation, the host's input model
-            // has no double-click), a button is clicked, a link opens its
-            // URL (the host owns the opening), and enter on a focused input
-            // submits it (a space on it does not).
+            // Enter/space activates the focused widget: a picker commits its
+            // selection (`on-select`), a tile opens its entry (a synthesized
+            // double-activation, the host's input model has no double-click),
+            // a button is clicked, a link opens its URL (the host owns the
+            // opening), and enter on a focused input submits it (a space on it
+            // does not).
             "Enter" | " " => {
-                if t_is_tile {
+                if t_is_picker {
+                    // Commit the picker's current selection.
+                    let index = {
+                        let atree = active_tree(&self.store, &self.tree, self.active);
+                        picker_state(atree, t_id).map(|(_, selected)| selected)
+                    };
+                    if let Some(index) = index {
+                        let (a, s) = active_app(&mut self.store, &self.app, self.active);
+                        report_select(a, s, t_id, index);
+                        mark_active_pending(&mut self.store, self.active, &mut self.pending);
+                    }
+                } else if t_is_tile {
                     self.double_click_pending = true;
                 } else if t_is_link {
                     if let Some(href) =
@@ -659,6 +698,8 @@ impl WebHost {
         let consumed = t_is_input
             || nudged
             || (t_is_link && (key == "Enter" || key == " "))
+            || (t_is_picker
+                && (key == "ArrowUp" || key == "ArrowDown" || key == "Enter" || key == " "))
             || key == "q"
             || (key == "Tab" || key == "Shift+Tab") && ring_moved;
         if !self.quit && !consumed {

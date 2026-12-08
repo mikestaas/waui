@@ -10,7 +10,9 @@
 //! has no cross axis to place on), the input's `width` (a line has no box
 //! to size), and the container's chrome and geometry tokens (a line has no
 //! box to place or style). Images have no pixels in a terminal: they render
-//! as their `src`, prefixed with `@`. Treats `schedule` as advisory too: it
+//! as their `src`, prefixed with `@`. A picker renders its selected option;
+//! a dialog marks its box and indents its children. Treats `schedule` as
+//! advisory too: it
 //! has no timer, so a time-based readout advances only when a click
 //! re-queries `view()`. Runs no entries: the registry is empty and
 //! `open-entry` fails, so a registry-driven component renders an empty grid.
@@ -136,9 +138,9 @@ fn main() {
 fn first_input(node: &Tree) -> Option<u32> {
     match node {
         Tree::Input(id, _, _, _) => *id,
-        Tree::Row(_, _, _, children) | Tree::Column(_, _, _, children) => {
-            children.iter().find_map(first_input)
-        }
+        Tree::Row(_, _, _, children)
+        | Tree::Column(_, _, _, children)
+        | Tree::Dialog(_, _, _, children) => children.iter().find_map(first_input),
         _ => None,
     }
 }
@@ -172,6 +174,24 @@ fn render(node: &Tree, depth: usize, out: &mut String) {
         Tree::Link(id, label, href, _) => {
             let id = id.map_or_else(String::new, |i| format!("{i}: "));
             out.push_str(&format!("{indent}[{id}{label} → {href}]\n"));
+        }
+        // A picker is a dropdown; plain ASCII shows the selected option, like
+        // a button shows its label. An out-of-range index shows empty.
+        Tree::Picker(id, options, selected, _) => {
+            let id = id.map_or_else(String::new, |i| format!("{i}: "));
+            let selected = options
+                .get(*selected as usize)
+                .map(|s| s.as_str())
+                .unwrap_or("");
+            out.push_str(&format!("{indent}[{id}{selected}]\n"));
+        }
+        // A dialog is a child-bearing box; plain ASCII marks it and indents
+        // its children, like a container.
+        Tree::Dialog(_, _, _, children) => {
+            out.push_str(&format!("{indent}dialog:\n"));
+            for child in children {
+                render(child, depth + 1, out);
+            }
         }
         Tree::Row(_, _, _, children) => {
             out.push_str(&format!("{indent}row:\n"));

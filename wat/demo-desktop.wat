@@ -2100,6 +2100,9 @@
   ;; No input, so a submit is ignored.
   (func (export "on-input-submit") (param $id i32))
 
+  ;; No picker, so a selection is ignored.
+  (func (export "on-select") (param $id i32) (param $index i32))
+
   (func (export "on-tick"))
 
   ;; A double-clicked tile opens its entry (and takes the selection's ring).

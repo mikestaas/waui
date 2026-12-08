@@ -82,7 +82,8 @@ use host_shared::{
 // The contract's style tokens, aliased to avoid clashing with `iced::Color`.
 use host_shared::waui::ui::widget::{
     Align as WAlign, Background as WBackground, Border as WBorder, Color as WColor,
-    Cursor as WCursor, Radius as WRadius, Shadow as WShadow, Size as WSize, Stretch as WStretch,
+    Cursor as WCursor, Direction as WDirection, Radius as WRadius, Shadow as WShadow,
+    Size as WSize, Stretch as WStretch, Style as WStyle,
 };
 use host_shared::ContainerStyle;
 
@@ -420,6 +421,11 @@ pub enum Message {
     /// The input with `id` was submitted (the user pressed enter in it):
     /// the buffer is as the component last saw it through `on-text`.
     InputSubmit(Surface, u32),
+    /// The picker with `id` had its option at `index` selected (a click or a
+    /// keyboard pick in its open dropdown): the host tells the component
+    /// through `on-select`. The picker's `selected` is the component's; this
+    /// carries only the user's choice.
+    PickerSelect(Surface, u32, u32),
     /// A node of the main app was double-activated (a native double-click,
     /// or `--double-click`).
     DoubleClick(u32),
@@ -497,6 +503,9 @@ enum StopKind {
     Input,
     /// A link: enter/space opens its URL (the host owns the opening).
     Link,
+    /// A picker: no host activation (the widget owns Enter/Space/arrows/Escape);
+    /// the ring also moves iced's focus to it, so its keys drive the menu.
+    Picker,
 }
 
 /// One widget the keyboard ring can move to: its id, the surface it belongs
@@ -594,6 +603,18 @@ fn focus_stops(
         }
         // Text and images are display-only.
         Tree::Text(..) | Tree::Image(..) => {}
+        Tree::Picker(id, ..) => {
+            if let Some(i) = id {
+                out.push(FocusStop {
+                    id: *i,
+                    owner: surface,
+                    kind: StopKind::Picker,
+                });
+            }
+        }
+        // A dialog is modal: the ring never enters it (a dialog input is
+        // clicked, like the web), and its children are not stops.
+        Tree::Dialog(..) => {}
     }
 }
 
@@ -629,6 +650,13 @@ fn input_iced_id(surface: Surface, id: u32) -> iced::widget::Id {
     iced::widget::Id::from(match surface {
         Surface::Main => format!("waui:input:{id}"),
         Surface::Panel(handle) => format!("waui:input:{handle}:{id}"),
+    })
+}
+
+fn picker_iced_id(surface: Surface, id: u32) -> iced::widget::Id {
+    iced::widget::Id::from(match surface {
+        Surface::Main => format!("waui:picker:{id}"),
+        Surface::Panel(handle) => format!("waui:picker:{handle}:{id}"),
     })
 }
 
@@ -712,10 +740,10 @@ fn seat_ring_into_new_window(state: &mut State, before: usize, task: &mut iced::
         return;
     };
     state.focus = Some((s.id, s.owner));
-    *task = if s.kind == StopKind::Input {
-        iced::widget::operation::focus(input_iced_id(s.owner, s.id))
-    } else {
-        iced::widget::operation::focus(RING_CLEAR_ID)
+    *task = match s.kind {
+        StopKind::Input => iced::widget::operation::focus(input_iced_id(s.owner, s.id)),
+        StopKind::Picker => iced::widget::operation::focus(picker_iced_id(s.owner, s.id)),
+        _ => iced::widget::operation::focus(RING_CLEAR_ID),
     };
 }
 
@@ -1188,6 +1216,16 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
             });
             main_woke |= surface == Surface::Main;
         }
+        // A picker selection: the host tells the component through
+        // `on-select`. The picker's `selected` is the component's; this
+        // carries only the user's choice.
+        Message::PickerSelect(surface, id, index) => {
+            drive_app(state, surface, |app, store| {
+                app.call_on_select(store, id, index)
+                    .expect("on-select() failed");
+            });
+            main_woke |= surface == Surface::Main;
+        }
         // A node of the main app was double-activated: the app opens the
         // entry's panel through the open-entry import.
         Message::DoubleClick(id) => {
@@ -1303,6 +1341,10 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                         let (id, owner) = state.focus.unwrap();
                         iced::widget::operation::focus(input_iced_id(owner, id))
                     }
+                    Some(StopKind::Picker) => {
+                        let (id, owner) = state.focus.unwrap();
+                        iced::widget::operation::focus(picker_iced_id(owner, id))
+                    }
                     _ => iced::widget::operation::focus(RING_CLEAR_ID),
                 };
             } else if is_activate && in_ring {
@@ -1346,8 +1388,11 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                             open_url(href);
                         }
                     }
-                    // An input the ring is on but iced has not focused (a
-                    // click left the keys elsewhere): no host action.
+                    // An input or a picker the ring is on but iced has not
+                    // focused (a click left the keys elsewhere): no host
+                    // action. A focused input's or picker's keys are its
+                    // own (the widget captures them), so they never get
+                    // here.
                     _ => {}
                 }
             } else {
@@ -1626,6 +1671,973 @@ where
     }
 }
 
+// ---------------------------------------------------------------------------
+// Picker
+// ---------------------------------------------------------------------------
+
+use iced_core::text::paragraph::Plain;
+use iced_core::text::Renderer as _;
+use iced_core::text::{self, Text};
+use iced_core::widget::operation;
+use iced_core::widget::tree as wtree;
+use iced_core::Renderer as _;
+
+/// The renderer's paragraph type (the associated type of the text renderer).
+type Para = <iced::Renderer as iced_core::text::Renderer>::Paragraph;
+
+/// The picker's widget state, stored in the iced widget tree.
+#[derive(Debug, Default)]
+struct PickerState {
+    is_open: bool,
+    is_focused: bool,
+    hovered: Option<usize>,
+    is_hovered: bool,
+    paragraph: Plain<Para>,
+    option_paragraphs: Vec<Plain<Para>>,
+}
+
+impl operation::Focusable for PickerState {
+    fn is_focused(&self) -> bool {
+        self.is_focused
+    }
+
+    fn focus(&mut self) {
+        self.is_focused = true;
+    }
+
+    fn unfocus(&mut self) {
+        self.is_focused = false;
+        self.is_open = false;
+    }
+}
+
+/// A picker button: the selected option's label, a caret, and a dropdown
+/// menu (an overlay) on click or keyboard.
+struct PickerWidget<'a, Message> {
+    id: Option<u32>,
+    surface: Surface,
+    options: Vec<String>,
+    selected: u32,
+    style: WStyle,
+    on_select: std::boxed::Box<dyn Fn(u32, u32) -> Message + 'a>,
+}
+
+impl<'a, Message> iced_core::Widget<Message, iced::Theme, iced::Renderer>
+    for PickerWidget<'a, Message>
+where
+    Message: 'a,
+{
+    fn tag(&self) -> wtree::Tag {
+        wtree::Tag::of::<PickerState>()
+    }
+
+    fn state(&self) -> wtree::State {
+        wtree::State::new(PickerState::default())
+    }
+
+    fn size(&self) -> iced_core::Size<iced_core::Length> {
+        iced_core::Size {
+            width: iced_core::Length::Shrink,
+            height: iced_core::Length::Shrink,
+        }
+    }
+
+    fn size_hint(&self) -> iced_core::Size<iced_core::Length> {
+        self.size()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut iced_core::widget::Tree,
+        renderer: &iced::Renderer,
+        limits: &iced_core::layout::Limits,
+    ) -> iced_core::layout::Node {
+        let state = tree.state.downcast_mut::<PickerState>();
+        let font = renderer.default_font();
+        let text_size = iced_core::Pixels(size_pt(self.style.size));
+        let line_height = text::LineHeight::default();
+        let padding = iced::Padding {
+            top: 6.0,
+            right: 16.0,
+            bottom: 6.0,
+            left: 16.0,
+        };
+        let lh_px = line_height.to_absolute(text_size).0;
+
+        // Shape the selected label.
+        let label = self
+            .options
+            .get(self.selected as usize)
+            .map(|s| s.as_str())
+            .unwrap_or("");
+        let _ = state.paragraph.update(Text {
+            content: label,
+            bounds: iced_core::Size::new(f32::INFINITY, lh_px),
+            size: text_size,
+            line_height,
+            font,
+            align_x: text::Alignment::Default,
+            align_y: iced_core::alignment::Vertical::Center,
+            shaping: text::Shaping::default(),
+            wrapping: text::Wrapping::default(),
+        });
+
+        // Shape the menu options.
+        state
+            .option_paragraphs
+            .resize_with(self.options.len(), Default::default);
+        for (opt, para) in self.options.iter().zip(state.option_paragraphs.iter_mut()) {
+            let _ = para.update(Text {
+                content: opt.as_str(),
+                bounds: iced_core::Size::new(f32::INFINITY, lh_px),
+                size: text_size,
+                line_height,
+                font,
+                align_x: text::Alignment::Default,
+                align_y: iced_core::alignment::Vertical::Center,
+                shaping: text::Shaping::default(),
+                wrapping: text::Wrapping::default(),
+            });
+        }
+
+        let max_option_width = state
+            .option_paragraphs
+            .iter()
+            .fold(0.0f32, |w, p| w.max(p.min_width()));
+        let label_width = state.paragraph.min_width();
+        let caret_width = text_size.0;
+        let max_width = max_option_width.max(label_width);
+
+        let intrinsic = iced_core::Size::new(max_width + caret_width + padding.x(), lh_px);
+        let size = limits
+            .width(iced_core::Length::Shrink)
+            .shrink(padding)
+            .resolve(
+                iced_core::Length::Shrink,
+                iced_core::Length::Shrink,
+                intrinsic,
+            )
+            .expand(padding);
+        iced_core::layout::Node::new(size)
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut iced_core::widget::Tree,
+        event: &iced_core::Event,
+        layout: iced_core::Layout<'_>,
+        cursor: iced_core::mouse::Cursor,
+        _renderer: &iced::Renderer,
+        _clipboard: &mut dyn iced_core::Clipboard,
+        shell: &mut iced_core::Shell<'_, Message>,
+        _viewport: &iced_core::Rectangle,
+    ) {
+        let state = tree.state.downcast_mut::<PickerState>();
+        let bounds = layout.bounds();
+
+        match event {
+            iced_core::Event::Mouse(iced_core::mouse::Event::ButtonPressed(
+                iced_core::mouse::Button::Left,
+            )) => {
+                if cursor.position_over(bounds).is_some() {
+                    state.is_open = !state.is_open;
+                    state.hovered = None;
+                    shell.capture_event();
+                    shell.request_redraw();
+                }
+            }
+            iced_core::Event::Mouse(iced_core::mouse::Event::CursorEntered) => {
+                state.is_hovered = true;
+                shell.request_redraw();
+            }
+            iced_core::Event::Mouse(iced_core::mouse::Event::CursorLeft) => {
+                state.is_hovered = false;
+                shell.request_redraw();
+            }
+            iced_core::Event::Keyboard(iced_core::keyboard::Event::KeyPressed {
+                key,
+                text,
+                ..
+            }) => {
+                if !state.is_focused {
+                    return;
+                }
+                use iced::keyboard::key::Named;
+                match key.as_ref() {
+                    iced::keyboard::Key::Named(Named::Enter | Named::Space) => {
+                        state.is_open = !state.is_open;
+                        state.hovered = None;
+                        shell.capture_event();
+                        shell.request_redraw();
+                    }
+                    iced::keyboard::Key::Named(Named::Escape) => {
+                        if state.is_open {
+                            state.is_open = false;
+                            shell.capture_event();
+                            shell.request_redraw();
+                        }
+                    }
+                    iced::keyboard::Key::Named(Named::ArrowUp | Named::ArrowDown)
+                        if state.is_open =>
+                    {
+                        let dir =
+                            if matches!(key.as_ref(), iced::keyboard::Key::Named(Named::ArrowDown))
+                            {
+                                1
+                            } else {
+                                -1
+                            };
+                        let len = self.options.len() as i32;
+                        if len > 0 {
+                            let cur = state.hovered.unwrap_or(self.selected as usize) as i32;
+                            state.hovered = Some(((cur + dir).rem_euclid(len)) as usize);
+                            shell.capture_event();
+                            shell.request_redraw();
+                        }
+                    }
+                    iced::keyboard::Key::Named(Named::ArrowUp | Named::ArrowDown) => {
+                        let dir =
+                            if matches!(key.as_ref(), iced::keyboard::Key::Named(Named::ArrowDown))
+                            {
+                                1
+                            } else {
+                                -1
+                            };
+                        let len = self.options.len() as i32;
+                        if len > 0 {
+                            let new = ((self.selected as i32) + dir).rem_euclid(len) as u32;
+                            if let Some(id) = self.id {
+                                shell.publish((self.on_select)(id, new));
+                            }
+                            shell.capture_event();
+                            shell.request_redraw();
+                        }
+                    }
+                    _ if text.as_ref().is_some_and(|t| !t.is_empty()) => {
+                        let ch = text.as_ref().unwrap().chars().next().unwrap();
+                        let ch_lower = ch.to_ascii_lowercase();
+                        let start = self.selected as usize;
+                        for i in 1..=self.options.len() {
+                            let idx = (start + i) % self.options.len();
+                            if self.options[idx]
+                                .chars()
+                                .next()
+                                .is_some_and(|c| c.to_ascii_lowercase() == ch_lower)
+                            {
+                                if let Some(id) = self.id {
+                                    shell.publish((self.on_select)(id, idx as u32));
+                                }
+                                shell.capture_event();
+                                shell.request_redraw();
+                                break;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &iced_core::widget::Tree,
+        layout: iced_core::Layout<'_>,
+        cursor: iced_core::mouse::Cursor,
+        _viewport: &iced_core::Rectangle,
+        _renderer: &iced::Renderer,
+    ) -> iced_core::mouse::Interaction {
+        if cursor.position_over(layout.bounds()).is_some() {
+            iced_core::mouse::Interaction::Pointer
+        } else {
+            iced_core::mouse::Interaction::None
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &iced_core::widget::Tree,
+        renderer: &mut iced::Renderer,
+        theme: &iced::Theme,
+        _style: &iced_core::renderer::Style,
+        layout: iced_core::Layout<'_>,
+        _cursor: iced_core::mouse::Cursor,
+        viewport: &iced_core::Rectangle,
+    ) {
+        let state = tree.state.downcast_ref::<PickerState>();
+        let bounds = layout.bounds();
+        let padding = iced::Padding {
+            top: 6.0,
+            right: 16.0,
+            bottom: 6.0,
+            left: 16.0,
+        };
+        let text_size = iced_core::Pixels(size_pt(self.style.size));
+        let font = renderer.default_font();
+        let line_height = text::LineHeight::default();
+        let lh_px = line_height.to_absolute(text_size).0;
+
+        let background = if state.is_hovered || state.is_focused {
+            iced::Color::from_rgb8(0x2f, 0x35, 0x49)
+        } else {
+            iced::Color::from_rgb8(0x24, 0x28, 0x3b)
+        };
+        let border_color = if state.is_focused {
+            iced::Color::from_rgb8(0x7a, 0xa2, 0xf7)
+        } else {
+            iced::Color::from_rgb8(0x41, 0x48, 0x68)
+        };
+        let border_width = if state.is_focused { 2.0 } else { 1.0 };
+        renderer.fill_quad(
+            iced_core::renderer::Quad {
+                bounds,
+                border: iced::Border {
+                    color: border_color,
+                    width: border_width,
+                    radius: iced::border::radius(6.0),
+                },
+                ..iced_core::renderer::Quad::default()
+            },
+            iced::Background::Color(background),
+        );
+
+        let label = self
+            .options
+            .get(self.selected as usize)
+            .map(|s| s.clone())
+            .unwrap_or_default();
+        let text_color = iced_color(self.style.color).unwrap_or_else(|| theme.palette().text);
+        renderer.fill_text(
+            Text {
+                content: label,
+                bounds: iced_core::Size::new(bounds.width - padding.x() - text_size.0, lh_px),
+                size: text_size,
+                line_height,
+                font,
+                align_x: text::Alignment::Default,
+                align_y: iced_core::alignment::Vertical::Center,
+                shaping: text::Shaping::default(),
+                wrapping: text::Wrapping::default(),
+            },
+            iced_core::Point::new(bounds.x + padding.left, bounds.center_y()),
+            text_color,
+            *viewport,
+        );
+
+        renderer.fill_text(
+            Text {
+                content: iced::Renderer::ARROW_DOWN_ICON.to_string(),
+                bounds: iced_core::Size::new(text_size.0, lh_px),
+                size: text_size,
+                line_height,
+                font: iced::Renderer::ICON_FONT,
+                align_x: text::Alignment::Right,
+                align_y: iced_core::alignment::Vertical::Center,
+                shaping: text::Shaping::Basic,
+                wrapping: text::Wrapping::default(),
+            },
+            iced_core::Point::new(bounds.x + bounds.width - padding.right, bounds.center_y()),
+            text_color,
+            *viewport,
+        );
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut iced_core::widget::Tree,
+        layout: iced_core::Layout<'_>,
+        _renderer: &iced::Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        if let Some(id) = &self.id {
+            let iced_id = picker_iced_id(self.surface, *id);
+            let state = tree.state.downcast_mut::<PickerState>();
+            operation.focusable(Some(&iced_id), layout.bounds(), state);
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut iced_core::widget::Tree,
+        layout: iced_core::Layout<'b>,
+        _renderer: &iced::Renderer,
+        viewport: &iced_core::Rectangle,
+        _translation: iced_core::Vector,
+    ) -> Option<iced_core::overlay::Element<'b, Message, iced::Theme, iced::Renderer>>
+    where
+        Message: 'a,
+    {
+        let state = tree.state.downcast_mut::<PickerState>();
+        if !state.is_open {
+            return None;
+        }
+        let bounds = layout.bounds();
+        let text_size = iced_core::Pixels(size_pt(self.style.size));
+        let lh_px = text::LineHeight::default().to_absolute(text_size).0;
+        let menu_height = (self.options.len() as f32).max(1.0) * lh_px;
+        let space_below = viewport.height - (bounds.y + bounds.height);
+        let space_above = bounds.y;
+        let y = if space_below > space_above {
+            bounds.y + bounds.height
+        } else {
+            bounds.y - menu_height
+        };
+        Some(iced_core::overlay::Element::new(std::boxed::Box::new(
+            PickerMenu {
+                state,
+                options: &self.options,
+                selected: self.selected,
+                on_select: &self.on_select,
+                id: self.id,
+                width: bounds.width,
+                x: bounds.x,
+                y,
+                text_size,
+            },
+        )))
+    }
+}
+
+/// The picker's dropdown menu: an overlay positioned below (or above) the
+/// button, showing the option list.
+struct PickerMenu<'a, Message> {
+    state: &'a mut PickerState,
+    options: &'a [String],
+    selected: u32,
+    on_select: &'a dyn Fn(u32, u32) -> Message,
+    id: Option<u32>,
+    width: f32,
+    x: f32,
+    y: f32,
+    text_size: iced_core::Pixels,
+}
+
+impl<'a, Message> iced_core::Overlay<Message, iced::Theme, iced::Renderer>
+    for PickerMenu<'a, Message>
+where
+    Message: 'a,
+{
+    fn layout(
+        &mut self,
+        _renderer: &iced::Renderer,
+        _bounds: iced_core::Size,
+    ) -> iced_core::layout::Node {
+        let lh_px = text::LineHeight::default().to_absolute(self.text_size).0;
+        let height = (self.options.len() as f32).max(1.0) * lh_px;
+        iced_core::layout::Node::new(iced_core::Size::new(self.width, height))
+            .move_to(iced_core::Point::new(self.x, self.y))
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut iced::Renderer,
+        theme: &iced::Theme,
+        _style: &iced_core::renderer::Style,
+        layout: iced_core::Layout<'_>,
+        _cursor: iced_core::mouse::Cursor,
+    ) {
+        let bounds = layout.bounds();
+        renderer.fill_quad(
+            iced_core::renderer::Quad {
+                bounds,
+                border: iced::Border {
+                    color: iced::Color::from_rgb8(0x41, 0x48, 0x68),
+                    width: 1.0,
+                    radius: iced::border::radius(6.0),
+                },
+                ..iced_core::renderer::Quad::default()
+            },
+            iced::Background::Color(iced::Color::from_rgb8(0x24, 0x28, 0x3b)),
+        );
+
+        let font = renderer.default_font();
+        let line_height = text::LineHeight::default();
+        let lh_px = line_height.to_absolute(self.text_size).0;
+        let pad_l = 16.0f32;
+        let pad_t = 6.0f32;
+        let text_color = theme.palette().text;
+
+        for (i, opt) in self.options.iter().enumerate() {
+            let opt_y = bounds.y + pad_t + i as f32 * lh_px;
+            let opt_h = lh_px;
+            let opt_bounds = iced_core::Rectangle::new(
+                iced_core::Point::new(bounds.x, opt_y),
+                iced_core::Size::new(bounds.width, opt_h),
+            );
+            let is_hl = self.state.hovered == Some(i) || i as u32 == self.selected;
+            if is_hl {
+                renderer.fill_quad(
+                    iced_core::renderer::Quad {
+                        bounds: opt_bounds,
+                        ..iced_core::renderer::Quad::default()
+                    },
+                    iced::Background::Color(iced::Color::from_rgb8(0x2f, 0x35, 0x49)),
+                );
+            }
+            renderer.fill_text(
+                Text {
+                    content: opt.clone(),
+                    bounds: iced_core::Size::new(bounds.width - 2.0 * pad_l, opt_h),
+                    size: self.text_size,
+                    line_height,
+                    font,
+                    align_x: text::Alignment::Default,
+                    align_y: iced_core::alignment::Vertical::Center,
+                    shaping: text::Shaping::default(),
+                    wrapping: text::Wrapping::default(),
+                },
+                iced_core::Point::new(bounds.x + pad_l, opt_y + opt_h / 2.0),
+                text_color,
+                bounds,
+            );
+        }
+    }
+
+    fn update(
+        &mut self,
+        event: &iced_core::Event,
+        layout: iced_core::Layout<'_>,
+        cursor: iced_core::mouse::Cursor,
+        _renderer: &iced::Renderer,
+        _clipboard: &mut dyn iced_core::Clipboard,
+        shell: &mut iced_core::Shell<'_, Message>,
+    ) {
+        let bounds = layout.bounds();
+        let lh_px = text::LineHeight::default().to_absolute(self.text_size).0;
+        let pad_t = 6.0f32;
+
+        match event {
+            iced_core::Event::Mouse(iced_core::mouse::Event::ButtonPressed(
+                iced_core::mouse::Button::Left,
+            )) => {
+                if let Some(pos) = cursor.position() {
+                    if bounds.contains(pos) {
+                        let idx = ((pos.y - bounds.y - pad_t) / lh_px) as usize;
+                        if idx < self.options.len() {
+                            self.state.hovered = Some(idx);
+                            if let Some(id) = self.id {
+                                shell.publish((self.on_select)(id, idx as u32));
+                            }
+                            self.state.is_open = false;
+                        }
+                    } else {
+                        self.state.is_open = false;
+                    }
+                } else {
+                    self.state.is_open = false;
+                }
+                shell.capture_event();
+                shell.request_redraw();
+            }
+            iced_core::Event::Mouse(iced_core::mouse::Event::CursorMoved { position }) => {
+                if bounds.contains(*position) {
+                    let idx = ((position.y - bounds.y - pad_t) / lh_px) as usize;
+                    let new = if idx < self.options.len() {
+                        Some(idx)
+                    } else {
+                        None
+                    };
+                    if self.state.hovered != new {
+                        self.state.hovered = new;
+                        shell.request_redraw();
+                    }
+                } else if self.state.hovered.is_some() {
+                    self.state.hovered = None;
+                    shell.request_redraw();
+                }
+            }
+            // Keys pass through so the host's keyboard handler (the ring)
+            // and the base widget (the picker) see them.
+            iced_core::Event::Keyboard(_) => {}
+            _ => {}
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _layout: iced_core::Layout<'_>,
+        _cursor: iced_core::mouse::Cursor,
+        _renderer: &iced::Renderer,
+    ) -> iced_core::mouse::Interaction {
+        // Non-None outside the menu: the base widgets get `Cursor::Unavailable`
+        // so they don't receive the pointer (the menu closes on outside click).
+        iced_core::mouse::Interaction::Pointer
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Dialog
+// ---------------------------------------------------------------------------
+
+/// A dialog: a zero-footprint in-flow widget that produces a full-viewport
+/// modal overlay (a dim backdrop + a centered panel with its children).
+/// The dialog closes when the component removes it from the tree; a
+/// backdrop click reports `on-click` on the dialog's id.
+struct DialogWidget<'a, Message> {
+    id: Option<u32>,
+    direction: WDirection,
+    align: WAlign,
+    children: Vec<iced::Element<'a, Message>>,
+    on_click: std::boxed::Box<dyn Fn(u32) -> Message + 'a>,
+}
+
+impl<'a, Message> iced_core::Widget<Message, iced::Theme, iced::Renderer>
+    for DialogWidget<'a, Message>
+where
+    Message: 'a + 'static,
+{
+    fn tag(&self) -> wtree::Tag {
+        wtree::Tag::of::<()>()
+    }
+
+    fn state(&self) -> wtree::State {
+        wtree::State::new(())
+    }
+
+    fn size(&self) -> iced_core::Size<iced_core::Length> {
+        iced_core::Size {
+            width: iced_core::Length::Fixed(0.0),
+            height: iced_core::Length::Fixed(0.0),
+        }
+    }
+
+    fn size_hint(&self) -> iced_core::Size<iced_core::Length> {
+        self.size()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut iced_core::widget::Tree,
+        _renderer: &iced::Renderer,
+        _limits: &iced_core::layout::Limits,
+    ) -> iced_core::layout::Node {
+        // The overlay lays out the children; the widget's node is zero-size.
+        tree.children
+            .resize_with(self.children.len(), iced_core::widget::Tree::empty);
+        iced_core::layout::Node::new(iced_core::Size::ZERO)
+    }
+
+    fn update(
+        &mut self,
+        _tree: &mut iced_core::widget::Tree,
+        _event: &iced_core::Event,
+        _layout: iced_core::Layout<'_>,
+        _cursor: iced_core::mouse::Cursor,
+        _renderer: &iced::Renderer,
+        _clipboard: &mut dyn iced_core::Clipboard,
+        _shell: &mut iced_core::Shell<'_, Message>,
+        _viewport: &iced_core::Rectangle,
+    ) {
+        // The overlay handles all events; the base widget is zero-footprint.
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &iced_core::widget::Tree,
+        _layout: iced_core::Layout<'_>,
+        _cursor: iced_core::mouse::Cursor,
+        _viewport: &iced_core::Rectangle,
+        _renderer: &iced::Renderer,
+    ) -> iced_core::mouse::Interaction {
+        iced_core::mouse::Interaction::None
+    }
+
+    fn draw(
+        &self,
+        _tree: &iced_core::widget::Tree,
+        _renderer: &mut iced::Renderer,
+        _theme: &iced::Theme,
+        _style: &iced_core::renderer::Style,
+        _layout: iced_core::Layout<'_>,
+        _cursor: iced_core::mouse::Cursor,
+        _viewport: &iced_core::Rectangle,
+    ) {
+        // The overlay draws the dialog; the base widget is invisible.
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut iced_core::widget::Tree,
+        _layout: iced_core::Layout<'b>,
+        _renderer: &iced::Renderer,
+        _viewport: &iced_core::Rectangle,
+        _translation: iced_core::Vector,
+    ) -> Option<iced_core::overlay::Element<'b, Message, iced::Theme, iced::Renderer>>
+    where
+        Message: 'a,
+    {
+        Some(iced_core::overlay::Element::new(std::boxed::Box::new(
+            DialogOverlay {
+                children: self.children.as_mut_slice(),
+                child_trees: tree.children.as_mut_slice(),
+                direction: self.direction,
+                align: self.align,
+                id: self.id,
+                on_click: &self.on_click,
+                panel_bounds: iced_core::Rectangle::default(),
+            },
+        )))
+    }
+}
+
+/// The dialog's full-viewport modal overlay: a dim backdrop + a centered
+/// panel. A backdrop click fires `on-click` on the dialog's id (the
+/// component closes the dialog). The overlay swallows the pointer so the
+/// base widgets don't receive events (modal).
+struct DialogOverlay<'a, 'b, Message> {
+    children: &'b mut [iced::Element<'a, Message>],
+    child_trees: &'b mut [iced_core::widget::Tree],
+    direction: WDirection,
+    align: WAlign,
+    id: Option<u32>,
+    on_click: &'b (dyn Fn(u32) -> Message + 'a),
+    panel_bounds: iced_core::Rectangle,
+}
+
+impl<Message> iced_core::Overlay<Message, iced::Theme, iced::Renderer>
+    for DialogOverlay<'_, '_, Message>
+where
+    Message: 'static,
+{
+    fn layout(
+        &mut self,
+        renderer: &iced::Renderer,
+        bounds: iced_core::Size,
+    ) -> iced_core::layout::Node {
+        let pad = 16.0f32;
+        let gap = 8.0f32;
+        let shrink_limits = iced_core::layout::Limits::new(
+            iced_core::Size::ZERO,
+            iced_core::Size::new(f32::INFINITY, f32::INFINITY),
+        );
+        // Lay out each child at its content size.
+        let mut child_nodes = Vec::new();
+        for (child, ctree) in self.children.iter_mut().zip(self.child_trees.iter_mut()) {
+            let node = child
+                .as_widget_mut()
+                .layout(ctree, renderer, &shrink_limits);
+            child_nodes.push(node);
+        }
+        // The panel: the content's extent, the inter-child gap, and padding.
+        let (content_w, content_h) = if self.direction == WDirection::Column {
+            let w = child_nodes
+                .iter()
+                .fold(0.0f32, |m, n| m.max(n.size().width));
+            let h = child_nodes.iter().fold(0.0f32, |a, n| a + n.size().height)
+                + gap * (child_nodes.len().saturating_sub(1)) as f32;
+            (w, h)
+        } else {
+            let w = child_nodes.iter().fold(0.0f32, |a, n| a + n.size().width)
+                + gap * (child_nodes.len().saturating_sub(1)) as f32;
+            let h = child_nodes
+                .iter()
+                .fold(0.0f32, |m, n| m.max(n.size().height));
+            (w, h)
+        };
+        let panel_w = content_w + 2.0 * pad;
+        let panel_h = content_h + 2.0 * pad;
+        // Center the panel in the viewport.
+        let cx = ((bounds.width - panel_w) / 2.0).max(0.0);
+        let cy = ((bounds.height - panel_h) / 2.0).max(0.0);
+        self.panel_bounds = iced_core::Rectangle::new(
+            iced_core::Point::new(cx, cy),
+            iced_core::Size::new(panel_w, panel_h),
+        );
+        // Position each child: the panel origin + cross-axis align + offset.
+        let mut positioned = Vec::new();
+        let mut offset = 0.0f32;
+        for node in child_nodes {
+            let (dx, dy) = if self.direction == WDirection::Column {
+                let nx = match self.align {
+                    WAlign::Start => pad,
+                    WAlign::Center => pad + (content_w - node.size().width) / 2.0,
+                    WAlign::End => pad + content_w - node.size().width,
+                };
+                (nx, pad + offset)
+            } else {
+                let ny = match self.align {
+                    WAlign::Start => pad,
+                    WAlign::Center => pad + (content_h - node.size().height) / 2.0,
+                    WAlign::End => pad + content_h - node.size().height,
+                };
+                (pad + offset, ny)
+            };
+            let nsize = node.size();
+            positioned.push(node.move_to(iced_core::Point::new(cx + dx, cy + dy)));
+            offset += if self.direction == WDirection::Column {
+                nsize.height + gap
+            } else {
+                nsize.width + gap
+            };
+        }
+        // The overlay node is the full viewport.
+        iced_core::layout::Node::with_children(
+            iced_core::Size::new(bounds.width, bounds.height),
+            positioned,
+        )
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut iced::Renderer,
+        theme: &iced::Theme,
+        style: &iced_core::renderer::Style,
+        layout: iced_core::Layout<'_>,
+        cursor: iced_core::mouse::Cursor,
+    ) {
+        let bounds = layout.bounds();
+        // Dim backdrop: 60% black over the full viewport.
+        renderer.fill_quad(
+            iced_core::renderer::Quad {
+                bounds,
+                ..iced_core::renderer::Quad::default()
+            },
+            iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.6)),
+        );
+        // The panel chrome.
+        renderer.fill_quad(
+            iced_core::renderer::Quad {
+                bounds: self.panel_bounds,
+                border: iced::Border {
+                    color: iced::Color::from_rgb8(0x41, 0x48, 0x68),
+                    width: 1.0,
+                    radius: iced::border::radius(8.0),
+                },
+                ..iced_core::renderer::Quad::default()
+            },
+            iced::Background::Color(iced::Color::from_rgb8(0x1a, 0x1b, 0x26)),
+        );
+        // The children.
+        for (i, child) in self.children.iter().enumerate() {
+            if let (Some(ctree), Some(child_layout)) =
+                (self.child_trees.get(i), layout.children().nth(i))
+            {
+                child.as_widget().draw(
+                    ctree,
+                    renderer,
+                    theme,
+                    style,
+                    child_layout,
+                    cursor,
+                    &bounds,
+                );
+            }
+        }
+    }
+
+    fn update(
+        &mut self,
+        event: &iced_core::Event,
+        layout: iced_core::Layout<'_>,
+        cursor: iced_core::mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn iced_core::Clipboard,
+        shell: &mut iced_core::Shell<'_, Message>,
+    ) {
+        let bounds = layout.bounds();
+
+        match event {
+            iced_core::Event::Mouse(iced_core::mouse::Event::ButtonPressed(
+                iced_core::mouse::Button::Left,
+            )) => {
+                if let Some(pos) = cursor.position() {
+                    if !self.panel_bounds.contains(pos) {
+                        // Backdrop click: close the dialog.
+                        if let Some(id) = self.id {
+                            shell.publish((self.on_click)(id));
+                        }
+                    } else {
+                        // Panel click: forward to the child under the cursor.
+                        self.forward_children(
+                            event, pos, layout, cursor, renderer, clipboard, shell, bounds,
+                        );
+                    }
+                }
+                shell.capture_event();
+                shell.request_redraw();
+            }
+            // Forward other mouse events to the panel's children.
+            iced_core::Event::Mouse(_) => {
+                if let Some(pos) = cursor.position() {
+                    if self.panel_bounds.contains(pos) {
+                        self.forward_children(
+                            event, pos, layout, cursor, renderer, clipboard, shell, bounds,
+                        );
+                    }
+                }
+                shell.capture_event();
+            }
+            // Forward keyboard events to the children; capture so the host's
+            // keyboard handler doesn't see them (modal).
+            iced_core::Event::Keyboard(_) => {
+                for (i, child) in self.children.iter_mut().enumerate() {
+                    if let (Some(ctree), Some(child_layout)) =
+                        (self.child_trees.get_mut(i), layout.children().nth(i))
+                    {
+                        child.as_widget_mut().update(
+                            ctree,
+                            event,
+                            child_layout,
+                            cursor,
+                            renderer,
+                            clipboard,
+                            shell,
+                            &bounds,
+                        );
+                    }
+                }
+                shell.capture_event();
+            }
+            _ => {}
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _layout: iced_core::Layout<'_>,
+        _cursor: iced_core::mouse::Cursor,
+        _renderer: &iced::Renderer,
+    ) -> iced_core::mouse::Interaction {
+        // Non-None: the base widgets get `Cursor::Unavailable` (modal).
+        iced_core::mouse::Interaction::Pointer
+    }
+}
+
+impl<'a, 'b, Message> DialogOverlay<'a, 'b, Message> {
+    /// Forwards the event to the children whose bounds contain the cursor.
+    fn forward_children(
+        &mut self,
+        event: &iced_core::Event,
+        pos: iced_core::Point,
+        layout: iced_core::Layout<'_>,
+        cursor: iced_core::mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn iced_core::Clipboard,
+        shell: &mut iced_core::Shell<'_, Message>,
+        bounds: iced_core::Rectangle,
+    ) {
+        for (i, child) in self.children.iter_mut().enumerate() {
+            if let (Some(ctree), Some(child_layout)) =
+                (self.child_trees.get_mut(i), layout.children().nth(i))
+            {
+                if child_layout.bounds().contains(pos) {
+                    child.as_widget_mut().update(
+                        ctree,
+                        event,
+                        child_layout,
+                        cursor,
+                        renderer,
+                        clipboard,
+                        shell,
+                        &bounds,
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// The host's subscriptions: the coarse 50ms clock (the component's
 /// requested period gates the wake; see the tick arm of `update`), and the
 /// keys no focused widget consumed (the tile ring and `on-key`).
@@ -1633,7 +2645,7 @@ pub fn subscription(_state: &State) -> iced::Subscription<Message> {
     iced::Subscription::batch([
         iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick),
         iced::keyboard::listen().filter_map(|event| match event {
-            iced::keyboard::Event::KeyPressed { key, modifiers, .. } => {
+            iced_core::keyboard::Event::KeyPressed { key, modifiers, .. } => {
                 Some(Message::Key(key, modifiers))
             }
             // A key a focused widget consumed (a key into a text input) is
@@ -2712,6 +3724,33 @@ fn map_tree<'a>(
             } else {
                 text.into()
             }
+        }
+        Tree::Picker(id, options, selected, style) => {
+            let picker = PickerWidget {
+                id: *id,
+                surface,
+                options: options.clone(),
+                selected: *selected,
+                style: *style,
+                on_select: std::boxed::Box::new(move |pid, index| {
+                    Message::PickerSelect(surface, pid, index)
+                }),
+            };
+            iced::Element::new(picker)
+        }
+        Tree::Dialog(id, direction, align, children) => {
+            let child_elements: Vec<_> = children
+                .iter()
+                .map(|c| map_tree(c, surface, has_registry, panels, assets, focus))
+                .collect();
+            let dialog = DialogWidget {
+                id: *id,
+                direction: *direction,
+                align: *align,
+                children: child_elements,
+                on_click: std::boxed::Box::new(move |did| Message::Click(surface, did)),
+            };
+            iced::Element::new(dialog)
         }
         // A container: its in-flow children, its chrome, and its positioned
         // children (see `map_container`). A positioned one (a window) is the

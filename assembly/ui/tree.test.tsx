@@ -15,6 +15,8 @@ import {
   ALIGN_CENTER,
   ALIGN_START,
   COLOR_ACCENT,
+  DIRECTION_COLUMN,
+  DIRECTION_ROW,
   COLOR_NEGATIVE,
   COLOR_NEUTRAL,
   COLOR_POSITIVE,
@@ -24,9 +26,11 @@ import {
   SIZE_MEDIUM,
   SIZE_SMALL,
   TAG_CONTAINER,
+  TAG_DIALOG,
   TAG_IMAGE,
   TAG_INPUT,
   TAG_LINK,
+  TAG_PICKER,
 } from '../abi/node';
 import { readUtf8 } from '../abi/utf8';
 import { diffOf, h, viewOf, Widget } from './tree';
@@ -149,6 +153,29 @@ function withLink(href: string): Widget {
   );
 }
 
+// A column (1) with a picker (3): the seventh node kind, a leaf with options
+// and a selected index.
+function withPicker(selected: i32): Widget {
+  const opts = ['red', 'green', 'blue'];
+  return (
+    <column id={1}>
+      <picker id={3} options={opts} selected={selected} color={COLOR_ACCENT} size={SIZE_SMALL} />
+    </column>
+  );
+}
+
+// A column (1) with a dialog (3) and a text child (4): the eighth node kind,
+// child-bearing like a container but chrome-less.
+function withDialog(direction: i32): Widget {
+  return (
+    <column id={1}>
+      <dialog id={3} direction={direction} align={ALIGN_CENTER}>
+        <text id={4} label="body" color={COLOR_NEUTRAL} size={SIZE_MEDIUM} />
+      </dialog>
+    </column>
+  );
+}
+
 // A column (1) with an id'd readout (3) and an *id-less* sibling whose label
 // varies: the id-less label takes the result arena, fresh per build.
 function withIdlessArena(label: string): Widget {
@@ -178,6 +205,8 @@ class Mut {
   height: i32 = -1; // images only (`changed` only)
   label: string = ''; // the content, or an image's `src`
   href: string = ''; // a link's target (`changed` only)
+  options: string[] = []; // a picker's option labels (`changed` only)
+  selected: i32 = -1; // a picker's selected index (`changed` only)
   index: i32 = -1; // sibling index (`changed` only)
 }
 
@@ -209,6 +238,21 @@ function decodeNodeFields(n: i32, m: Mut): void {
     m.size = load<i8>(n + 37);
     m.label = str != 0 ? readUtf8(str, len) : '';
     m.href = h != 0 ? readUtf8(h, hl) : '';
+  } else if (m.kind == TAG_PICKER) {
+    // The options buffer is a run of 8-byte {ptr, len} string descriptors.
+    const buf = load<i32>(n + 20);
+    const count = load<i32>(n + 24);
+    m.selected = load<i32>(n + 28);
+    m.color = load<i8>(n + 32);
+    m.size = load<i8>(n + 33);
+    for (let i = 0; i < count; i++) {
+      const sp = load<i32>(buf + 8 * i);
+      const sl = load<i32>(buf + 8 * i + 4);
+      m.options.push(sp != 0 ? readUtf8(sp, sl) : '');
+    }
+  } else if (m.kind == TAG_DIALOG) {
+    m.direction = load<i8>(n + 20);
+    m.align = load<i8>(n + 21);
   } else {
     const str = load<i32>(n + 20);
     const len = load<i32>(n + 24);
@@ -490,6 +534,40 @@ export function run(): i32 {
         : 15;
     });
     if (r != 0) return 15;
+  }
+
+  // 16. Picker: the seventh node kind, a leaf with options and a selected
+  // index. A selection change (0 → 1) is one mutation, carrying the options.
+  viewOf(withPicker(0)); // the reference: the column (1), the picker (3)
+  arenaReset();
+  {
+    const r = scenario(withPicker(1), (m) => {
+      if (m.length != 1) return 16;
+      const c = changed(m, 3);
+      if (c == null || c.kind != TAG_PICKER || c.selected != 1) return 16;
+      if (
+        c.options.length != 3 ||
+        c.options[0] != 'red' ||
+        c.options[1] != 'green' ||
+        c.options[2] != 'blue'
+      )
+        return 16;
+      return 0;
+    });
+    if (r != 0) return 16;
+  }
+
+  // 17. Dialog: the eighth node kind, child-bearing but chrome-less. A
+  // direction flip (row → column) is one mutation, and only the dialog.
+  viewOf(withDialog(DIRECTION_ROW)); // the reference: the column (1), the dialog (3), the text (4)
+  arenaReset();
+  {
+    const r = scenario(withDialog(DIRECTION_COLUMN), (m) => {
+      if (m.length != 1) return 17;
+      const c = changed(m, 3);
+      return c != null && c.kind == TAG_DIALOG && c.direction == DIRECTION_COLUMN ? 0 : 17;
+    });
+    if (r != 0) return 17;
   }
 
   return 0;

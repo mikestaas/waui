@@ -81,6 +81,12 @@ world app {
   /// has no submit never emits this.
   export on-input-submit: func(id: u32);
 
+  /// The picker with the given id had its option at `index` selected: the
+  /// user picked it from the dropdown. `index` is the 0-based position in
+  /// the picker's `options`. A host whose picker model has no selection
+  /// never emits this.
+  export on-select: func(id: u32, index: u32);
+
   /// The host calls this at the component's scheduled period, so
   /// time-based UIs can advance.
   export on-tick: func();

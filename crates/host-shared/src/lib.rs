@@ -290,6 +290,12 @@ pub enum Tree {
     /// (widget id — `None` for a container a component did not give an id,
     /// the cross-axis alignment, the chrome and geometry, the children)
     Column(Option<u32>, Align, ContainerStyle, Vec<Tree>),
+    /// (widget id — `None` for a picker a component did not give an id, the
+    /// option labels, the selected index, style)
+    Picker(Option<u32>, Vec<String>, u32, Style),
+    /// (widget id — `None` for a dialog a component did not give an id, the
+    /// `direction` axis, the cross-axis alignment, the children)
+    Dialog(Option<u32>, Direction, Align, Vec<Tree>),
 }
 
 /// The node's id, if it has one (see the WIT identity note: a node the
@@ -302,6 +308,8 @@ fn node_id(node: &Node) -> Option<u32> {
         Node::Image(i) => i.id,
         Node::Link(l) => l.id,
         Node::Container(c) => c.id,
+        Node::Picker(p) => p.id,
+        Node::Dialog(d) => d.id,
     }
 }
 
@@ -313,6 +321,8 @@ fn node_parent(node: &Node) -> Option<u32> {
         Node::Image(i) => i.parent,
         Node::Link(l) => l.parent,
         Node::Container(c) => c.parent,
+        Node::Picker(p) => p.parent,
+        Node::Dialog(d) => d.parent,
     }
 }
 
@@ -331,6 +341,8 @@ fn to_tree(node: &Node) -> Tree {
                 Tree::Column(c.id, c.align, style, Vec::new())
             }
         }
+        Node::Picker(p) => Tree::Picker(p.id, p.options.clone(), p.selected, p.style),
+        Node::Dialog(d) => Tree::Dialog(d.id, d.direction, d.align, Vec::new()),
     }
 }
 
@@ -375,7 +387,11 @@ pub fn build_tree(nodes: &[Node]) -> Tree {
         }
         let (head, tail) = trees.split_at_mut(first);
         match head[i].as_mut() {
-            Some(Tree::Row(_, _, _, children) | Tree::Column(_, _, _, children)) => {
+            Some(
+                Tree::Row(_, _, _, children)
+                | Tree::Column(_, _, _, children)
+                | Tree::Dialog(_, _, _, children),
+            ) => {
                 for k in kids {
                     if let Some(child) = tail[k - first].take() {
                         children.push(child);
@@ -441,7 +457,11 @@ impl Retained {
                 let Some(id) = node_id(node) else {
                     return false;
                 };
-                if matches!(node, Node::Container(_)) {
+                // A container or dialog change is structural: a restyle of
+                // one cannot be applied in place (its children are not
+                // carried in the record). A picker change is content-only:
+                // it is a leaf.
+                if matches!(node, Node::Container(_) | Node::Dialog(_)) {
                     return false;
                 }
                 let Some(prev) = self.nodes.iter().find(|n| node_id(n) == Some(id)) else {
@@ -481,8 +501,8 @@ mod tests {
 
     use super::*;
     use waui::ui::widget::{
-        Button, Changed, Color, Container, Cursor, Direction, Overflow, Radius, Shadow, Size,
-        Stretch, Style, Text,
+        Button, Changed, Color, Container, Cursor, Dialog, Direction, Overflow, Picker, Radius,
+        Shadow, Size, Stretch, Style, Text,
     };
 
     fn style(color: Color, size: Size) -> Style {
@@ -545,6 +565,25 @@ mod tests {
         })
     }
 
+    fn picker(id: u32, parent: Option<u32>, options: &[&str], selected: u32) -> Node {
+        Node::Picker(Picker {
+            id: Some(id),
+            parent,
+            options: options.iter().map(|s| (*s).to_string()).collect(),
+            selected,
+            style: style(Color::Neutral, Size::Medium),
+        })
+    }
+
+    fn dialog(id: u32, parent: Option<u32>) -> Node {
+        Node::Dialog(Dialog {
+            id: Some(id),
+            parent,
+            direction: Direction::Column,
+            align: Align::Center,
+        })
+    }
+
     #[test]
     fn content_only_is_a_changed_leaf_in_place() {
         // The counter's tick: the readout text changes, same parent.
@@ -578,6 +617,22 @@ mod tests {
             }),
             0
         )]));
+    }
+
+    #[test]
+    fn content_only_accepts_a_picker_change() {
+        // The picker is a leaf: a changed selected index, same parent, is
+        // content-only and applies in place.
+        let r = Retained::from_view(vec![cont(1, None), picker(2, Some(1), &["a", "b", "c"], 0)]);
+        assert!(r.is_content_only(&[changed(picker(2, Some(1), &["a", "b", "c"], 1), 0)]));
+    }
+
+    #[test]
+    fn content_only_rejects_a_dialog_change() {
+        // The dialog is child-bearing (a container): a change to it is
+        // structural, so the host re-queries `view`.
+        let r = Retained::from_view(vec![cont(1, None), dialog(2, Some(1))]);
+        assert!(!r.is_content_only(&[changed(dialog(2, Some(1)), 0)]));
     }
 
     #[test]
@@ -655,6 +710,22 @@ mod tests {
                 }
             }
             other => panic!("expected the two roots in a wrapper: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rebuild_links_dialog_children() {
+        // The dialog is child-bearing: its children link in, like a
+        // container's. The dialog carries its direction and align.
+        let tree = build_tree(&[cont(1, None), dialog(2, Some(1)), text(3, Some(2), "body")]);
+        match &tree {
+            Tree::Column(Some(1), _, _, roots) => match &roots[0] {
+                Tree::Dialog(Some(2), Direction::Column, Align::Center, children) => {
+                    assert_eq!(children.len(), 1);
+                }
+                other => panic!("expected the dialog: {other:?}"),
+            },
+            _ => panic!("expected the root column"),
         }
     }
 }

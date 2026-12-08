@@ -27,15 +27,19 @@ import {
   STRETCH_NONE,
   TAG_BUTTON,
   TAG_CONTAINER,
+  TAG_DIALOG,
   TAG_IMAGE,
   TAG_INPUT,
   TAG_LINK,
+  TAG_PICKER,
   TAG_TEXT,
   emitButton,
   emitContainer,
+  emitDialog,
   emitImage,
   emitInput,
   emitLink,
+  emitPicker,
   emitRemoved,
   emitText,
   makeList,
@@ -83,12 +87,12 @@ export class Widget {
   /// The style (text, button, and input only).
   color: i32 = COLOR_NEUTRAL;
   size: i32 = SIZE_MEDIUM;
-  /// Containers only.
+  /// Containers and dialogs only.
   direction: i32 = DIRECTION_ROW;
-  /// Containers only: the placement of the children, on both axes. The
-  /// storage is `_align`, set with `.align()` (Rust's `Tree` has an `align`
-  /// builder): AssemblyScript cannot name a field and a method alike the way
-  /// Rust can.
+  /// Containers and dialogs only: the placement of the children, on both
+  /// axes. The storage is `_align`, set with `.align()` (Rust's `Tree` has an
+  /// `align` builder): AssemblyScript cannot name a field and a method alike
+  /// the way Rust can.
   _align: i32 = ALIGN_CENTER;
   /// The width: an input's field width in characters, an image's width, or a
   /// container's `w` — in the host's units for the latter two (all `0` = the
@@ -130,6 +134,19 @@ export class Widget {
   // Materialized by `lower` (valid from projection on):
   hrefPtr: i32 = 0; // 0 = no href
   hrefLen: i32 = 0; // UTF-8 bytes
+  /// A picker's option labels (UTF-16); materialized to the result arena at
+  /// projection (see `materializeOptions`).
+  optionsSrc: string[] = [];
+  /// A picker's selected index (0-based into `optionsSrc`). The storage is
+  /// `_selected`, set with `.selected()` (Rust's `Tree` has a `selected`
+  /// builder): AssemblyScript cannot name a field and a method alike the way
+  /// Rust can.
+  _selected: i32 = 0;
+  // Materialized by `lower` (valid from projection on): the `list<string>`
+  // descriptor — the item-buffer pointer (a run of 8-byte {ptr, len} string
+  // descriptors) and the count.
+  optionsPtr: i32 = 0; // 0 = no options
+  optionsLen: i32 = 0; // the option count
 
   constructor(kind: i32, label: string = '', children: Widget[] = []) {
     this.kind = kind;
@@ -159,6 +176,19 @@ export class Widget {
     return this;
   }
 
+  /// Replace a picker's option labels (a picker only; UTF-16 in, UTF-8 in the
+  /// arena at projection).
+  options(list: string[]): this {
+    this.optionsSrc = list;
+    return this;
+  }
+
+  /// Replace a picker's selected index (0-based into the options).
+  selected(n: i32): this {
+    this._selected = n;
+    return this;
+  }
+
   /// Size the label buffer for the longest content you will show. Only the
   /// *first* allocation of a node's partition honors it — a partition never
   /// moves or grows — and later content clamps to fit.
@@ -174,7 +204,8 @@ export class Widget {
     return this;
   }
 
-  /// Replace a container's placement, both axes (a no-op on a leaf).
+  /// Replace a container's or a dialog's placement, both axes (a no-op on a
+  /// leaf).
   align(v: i32): this {
     this._align = v;
     return this;
@@ -317,6 +348,33 @@ export function link(
   return w;
 }
 
+/// A picker: a dropdown of `options` with the `selected` index. A leaf (like
+/// `input`): the host renders it as a dropdown and reports the user's choice
+/// through the `app` world's `on-select`.
+export function picker(
+  options: string[],
+  selected: i32 = 0,
+  color: i32 = COLOR_NEUTRAL,
+  size: i32 = SIZE_MEDIUM,
+): Widget {
+  const w = new Widget(TAG_PICKER, '');
+  w.optionsSrc = options;
+  w._selected = selected;
+  w.color = color;
+  w.size = size;
+  return w;
+}
+
+/// A dialog: a modal overlay. Child-bearing (like `container`): the host
+/// renders it as a centered box over a backdrop, with its children inside. It
+/// carries only `direction` and `align` — no container chrome.
+export function dialog(direction: i32, align: i32 = ALIGN_CENTER, children: Widget[] = []): Widget {
+  const w = new Widget(TAG_DIALOG, '', children);
+  w.direction = direction;
+  w._align = align;
+  return w;
+}
+
 /// A row container with its children already nested.
 export function row(children: Widget[]): Widget {
   const w = new Widget(TAG_CONTAINER, '', children);
@@ -351,11 +409,13 @@ export class Props {
   color: i32 = COLOR_NEUTRAL;
   size: i32 = SIZE_MEDIUM;
   reserve: i32 = 0;
-  direction: i32 = DIRECTION_ROW; // honored only by `container`
-  align: i32 = ALIGN_CENTER; // honored by `row`/`column`/`container`
+  direction: i32 = DIRECTION_ROW; // honored by `container` and `dialog`
+  align: i32 = ALIGN_CENTER; // honored by `row`/`column`/`container`/`dialog`
   stretch: i32 = STRETCH_NONE; // honored by `row`/`column`/`container`
   width: i32 = 0; // honored by `input` (characters) and `image` (host units)
   height: i32 = 0; // honored only by `image` (host units)
+  options: string[] = []; // honored only by `picker`
+  selected: i32 = 0; // honored only by `picker`
 }
 
 /// The JSX factory that `../jsx.mjs` emits calls to (its `pragma`): the tag
@@ -403,6 +463,10 @@ export function h(tag: string, props: Props | null, ...children: Object[]): Widg
     w = column(kids);
   } else if (tag == 'container') {
     w = new Widget(TAG_CONTAINER, '', kids);
+  } else if (tag == 'picker') {
+    w = picker([]);
+  } else if (tag == 'dialog') {
+    w = dialog(DIRECTION_ROW, ALIGN_CENTER, kids);
   } else {
     throw new Error('unknown tag: ' + tag);
   }
@@ -414,21 +478,28 @@ export function h(tag: string, props: Props | null, ...children: Object[]): Widg
       w = w.style(props.color, props.size);
     }
     if (props.reserve != 0) w = w.reserve(props.reserve);
-    // Only `container` takes its direction from the props: `row`/`column`
-    // fix it in their constructor, and applying the props default here would
-    // silently flip them. `align` and `stretch` are orthogonal to direction,
-    // so all three container tags take them (the props defaults match the
-    // factory defaults, so an unstated one is a no-op).
-    if (tag == 'container') w.direction = props.direction;
+    // `container` and `dialog` take their direction from the props: `row`/
+    // `column` fix it in their constructor, and applying the props default
+    // here would silently flip them.
+    if (tag == 'container' || tag == 'dialog') w.direction = props.direction;
+    // `align` and `stretch` are orthogonal to direction, so the container tags
+    // take them (the props defaults match the factory defaults, so an
+    // unstated one is a no-op). A dialog takes `align` but no `stretch`.
     if (tag == 'row' || tag == 'column' || tag == 'container') {
       w._align = props.align;
       w._stretch = props.stretch;
     }
+    if (tag == 'dialog') w._align = props.align;
     // The WIT's `width` is an input field (characters) or an image (host
     // units); a `width` on any other tag is ignored, as in the Rust `ui!`.
     // `height` is an image field only.
     if (tag == 'input' || tag == 'image') w = w.width(props.width);
     if (tag == 'image') w = w.height(props.height);
+    // A picker takes its option labels and selected index from the props.
+    if (tag == 'picker') {
+      if (props.options.length != 0) w = w.options(props.options);
+      w = w.selected(props.selected);
+    }
   }
   return w;
 }
@@ -533,6 +604,48 @@ function materializeHref(w: Widget): void {
   w.hrefLen = writeUtf8(off, src, off + cap) - off;
 }
 
+/// Materialize a picker's `options` bytes.
+///
+/// Like the href, the options always take the **result arena**: fresh each
+/// build, freed with the rest of the result on the host's post. Each option
+/// string materializes to its own arena block, and a run of 8-byte {ptr, len}
+/// descriptors (one per option) is written contiguously; the `list<string>`
+/// is that run's pointer and the count.
+///
+/// No-op for an empty list; an exhausted arena leaves the affected options
+/// empty rather than corrupt memory.
+function materializeOptions(w: Widget): void {
+  const srcs = w.optionsSrc;
+  const n = srcs.length;
+  if (n == 0) {
+    w.optionsPtr = 0;
+    w.optionsLen = 0;
+    return;
+  }
+  const buf = arenaAllocFit(8 * n);
+  if (buf < 0) {
+    w.optionsPtr = 0;
+    w.optionsLen = 0;
+    return;
+  }
+  for (let i = 0; i < n; i++) {
+    const src = srcs[i];
+    const want = src.length * 4 + 8;
+    const off = arenaAllocFit(want);
+    if (off < 0) {
+      // An exhausted arena: leave this option empty.
+      store<i32>(buf + 8 * i, 0);
+      store<i32>(buf + 8 * i + 4, 0);
+      continue;
+    }
+    const cap = (want + 7) & ~7; // the arena allocated exactly this much
+    store<i32>(buf + 8 * i, off);
+    store<i32>(buf + 8 * i + 4, writeUtf8(off, src, off + cap) - off);
+  }
+  w.optionsPtr = buf;
+  w.optionsLen = n;
+}
+
 // ------------------------------------------------------------- projection
 
 /// Set once the component has exported its whole tree (`viewOf`, or a
@@ -566,6 +679,8 @@ class FlatRec {
   cursor: i32 = CURSOR_DEFAULT;
   label: string = ''; // the content, or an image's `src`
   href: string = ''; // a link's target
+  options: string[] = []; // a picker's option labels
+  selected: i32 = 0; // a picker's selected index
 }
 
 /// The last export, as a flat list of records in depth-first pre-order — the
@@ -609,6 +724,8 @@ function flatten(w: Widget, parent: i32, out: FlatRec[]): void {
   r.cursor = w._cursor;
   r.label = w.labelSrc;
   r.href = w.hrefSrc;
+  r.options = w.optionsSrc;
+  r.selected = w._selected;
   out.push(r);
   const id = w._id;
   const c = w.children;
@@ -623,6 +740,16 @@ function presentIn(recs: FlatRec[], id: i32): i32 {
     if (recs[i]._id == id) return 1;
   }
   return 0;
+}
+
+/// Whether two option-label lists differ (a picker's `options`). AS compares
+/// strings by content, so a re-spelled-but-equal list is not a change.
+function sameOptions(a: string[], b: string[]): i32 {
+  if (a.length != b.length) return 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return 0;
+  }
+  return 1;
 }
 
 /// Whether `w` (with `parent`) is reported `changed`: id'd and, in bootstrap,
@@ -650,6 +777,13 @@ function isChanged(w: Widget, parent: i32, first: i32, last: FlatRec[]): i32 {
       differs = differs || w._stretch != r.stretch || w._overflow != r.overflow;
       differs = differs || w._background != r.background || w._border != r.border;
       differs = differs || w._radius != r.radius || w._shadow != r.shadow || w._cursor != r.cursor;
+    } else if (w.kind == TAG_DIALOG) {
+      // A dialog's record is its direction and align (no container chrome).
+      differs = differs || w.direction != r.direction || w._align != r.align;
+    } else if (w.kind == TAG_PICKER) {
+      // A picker's record is its options, its selected index, and its style.
+      differs = differs || w._selected != r.selected || w.color != r.color || w.size != r.size;
+      differs = differs || sameOptions(w.optionsSrc, r.options) == 0;
     } else if (w.kind == TAG_IMAGE) {
       differs = differs || w.labelSrc != r.label || w._width != r.width || w._height != r.height;
     } else {
@@ -698,6 +832,7 @@ function emitNode(w: Widget, parent: i32, index: i32, buf: i32, off: i32, isMuta
   if (rec + stride > RESULT_END) return off;
   materializeLabel(w);
   if (w.kind == TAG_LINK) materializeHref(w);
+  if (w.kind == TAG_PICKER) materializeOptions(w);
   const id = w._id;
   if (isMutation != 0) store<i32>(rec, MUT_CHANGED);
   // A `changed` mutation carries the node one word in (after the tag word);
@@ -716,6 +851,10 @@ function emitNode(w: Widget, parent: i32, index: i32, buf: i32, off: i32, isMuta
     emitImage(node, id, parent, w.labelPtr, w.labelLen, w._width, w._height);
   } else if (kind == TAG_LINK) {
     emitLink(node, id, parent, w.labelPtr, w.labelLen, w.hrefPtr, w.hrefLen, w.color, w.size);
+  } else if (kind == TAG_PICKER) {
+    emitPicker(node, id, parent, w.optionsPtr, w.optionsLen, w._selected, w.color, w.size);
+  } else if (kind == TAG_DIALOG) {
+    emitDialog(node, id, parent, w.direction, w._align);
   } else {
     emitContainer(
       node,

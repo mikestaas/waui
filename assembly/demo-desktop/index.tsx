@@ -770,6 +770,9 @@ export function ontext(_id: i32, ptr: i32, len: i32): void {
 // → `on-input-submit` after the export rename. No input, so ignored.
 export function oninputsubmit(_id: i32): void {}
 
+// → `on-select` after the export rename. No picker, so ignored.
+export function onselect(_id: i32, _index: i32): void {}
+
 export function ontick(): void {}
 
 /// A host-side close (a host-drawn chrome): drop the window. The just-an-app
