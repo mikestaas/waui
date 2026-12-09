@@ -27,10 +27,10 @@ wit_bindgen::generate!({
 });
 
 use component_ui::{
-    title_line, Align, Background, Border, Color, Cursor, Overflow, Radius, Shadow, Size, Stretch,
-    Style, Tree,
+    title_line, Align, Background, Border, Color, Cursor, Direction, Overflow, Radius, Shadow,
+    Size, Stretch, Style, Tree,
 };
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use waui::ui::widget as wit;
 
@@ -121,6 +121,10 @@ static NEXT_Z: AtomicU32 = AtomicU32::new(Z_BASE);
 static CASCADE: AtomicU32 = AtomicU32::new(0);
 /// The selected tile's index (its ring); `None` if none.
 static SELECTED: Mutex<Option<usize>> = Mutex::new(None);
+/// The last opened entry's index (the menu bar's picker selection).
+static LAST_OPENED: AtomicU32 = AtomicU32::new(0);
+/// The help dialog's open state.
+static HELP_OPEN: AtomicBool = AtomicBool::new(false);
 
 /// The window being dragged or resized, and the grab offset.
 #[derive(Clone, Copy)]
@@ -342,14 +346,18 @@ impl<'a> Parser<'a> {
 // --------------------------------------------------------------------------
 // The tree.
 
-/// The whole UI, nested: the menu bar, the grid, and the open windows.
+/// The whole UI, nested: the menu bar, the grid, the open windows, and the
+/// help dialog (present only while open).
 fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
-    let mut children = vec![menubar(windows.len()), grid_area(entries)];
+    let mut children = vec![menubar(entries, windows.len()), grid_area(entries)];
     // The frontmost window (the max z; z values are unique) is the focused
     // one, and its title bar is accented.
     let front = windows.iter().map(|w| w.z).max();
     for w in windows {
         children.push(window(w, front == Some(w.z)));
+    }
+    if HELP_OPEN.load(Ordering::SeqCst) {
+        children.push(help_dialog());
     }
     Tree::column(children)
         .id(1)
@@ -359,17 +367,29 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
 }
 
 /// The menu bar: the shared title line (the name, the repo link, the host's
-/// name, the producer's name) plus the desktop's extras — a spacer, the window
-/// count, and the key legend — and its chrome (a fixed height, a high z, a
-/// border). The id-less nodes never diff, so only the count (id 4) and the
-/// link (id 5) do. The link's id is the hosts' handle for it: a keyboard stop
-/// (the WIT's "may omit its id" is for a link the hosts do not reach).
-fn menubar(n_open: usize) -> Tree {
+/// name, the producer's name) plus the desktop's extras — the demo picker
+/// (id 8), the help trigger (id 9), a spacer, the window count, and the key
+/// legend — and its chrome (a fixed height, a high z, a border). The id-less
+/// nodes never diff, so only the picker (8), the trigger (9), the count (4),
+/// and the link (5) do. The link's id is the hosts' handle for it: a keyboard
+/// stop (the WIT's "may omit its id" is for a link the hosts do not reach).
+fn menubar(entries: &[EntryMeta], n_open: usize) -> Tree {
     let (count, plural) = (n_open.to_string(), if n_open == 1 { "" } else { "s" });
     // The key legend: the hosts' hint lines carry only the host's name, so the
     // keys are the app's to document. `q` is the tui host's, so it is out (on
     // the web build it is a no-op).
     let extra = vec![
+        // The demo picker: the registry's entry labels, in registry order;
+        // selecting one opens its entry.
+        Tree::picker(
+            entries.iter().map(|e| e.label.clone()).collect(),
+            LAST_OPENED.load(Ordering::SeqCst),
+            Style::new(Color::Dim, Size::Small),
+        )
+        .id(8),
+        // The help trigger: a text with an id (the click target), not a
+        // button (a button would draw the host's chrome).
+        Tree::text("?", Style::new(Color::Dim, Size::Small)).id(9),
         Tree::row(Vec::new()).id(3).stretch(Stretch::Main),
         Tree::text(
             format!("{count} window{plural}"),
@@ -399,7 +419,7 @@ fn grid_area(entries: &[EntryMeta]) -> Tree {
                 .map(|(c, e)| tile(e, r * COLS + c))
                 .collect();
             Tree::row(tiles)
-                .id(8 + r as u32)
+                .id(12 + r as u32)
                 .align(Align::Center)
                 .gap(44)
         })
@@ -531,6 +551,29 @@ fn window(w: &Window, front: bool) -> Tree {
         .overflow(Overflow::Clip)
 }
 
+/// The help dialog (id 10): a centered column over a backdrop (the host's
+/// rendering), present only while open. Its close button is id 11; the
+/// backdrop itself (id 10) closes it too.
+fn help_dialog() -> Tree {
+    let children = vec![
+        Tree::text("waui", Style::new(Color::Accent, Size::Large)),
+        Tree::text(
+            "a window manager for web components",
+            Style::new(Color::Dim, Size::Small),
+        ),
+        Tree::text(
+            "tab: focus  enter: click  esc: close",
+            Style::new(Color::Dim, Size::Small),
+        ),
+        Tree::text(
+            "double-click a tile to open",
+            Style::new(Color::Dim, Size::Small),
+        ),
+        Tree::button("close", Style::new(Color::Neutral, Size::Medium)).id(11),
+    ];
+    Tree::dialog(Direction::Column, Align::Center, children).id(10)
+}
+
 // --------------------------------------------------------------------------
 // Window management.
 
@@ -591,6 +634,7 @@ fn open_entry_at(index: usize) {
     let (x, y) = cascade_placement(w, h);
     match open_entry(&entry.name, x, y, w, h) {
         Ok(handle) => {
+            LAST_OPENED.store(index as u32, Ordering::SeqCst);
             let z = NEXT_Z.fetch_add(1, Ordering::SeqCst);
             WINDOWS.lock().unwrap().push(Window {
                 handle,
@@ -673,9 +717,21 @@ impl Guest for Desktop {
         })
     }
 
-    // A single click: the close marker closes its window; a tile selects it
-    // (its ring).
+    // A single click: the help trigger opens the dialog, the dialog (its
+    // backdrop or its close button) closes it, the close marker closes its
+    // window; a tile selects it (its ring).
     fn on_click(id: u32) {
+        match id {
+            9 => {
+                HELP_OPEN.store(true, Ordering::SeqCst);
+                return;
+            }
+            10 | 11 => {
+                HELP_OPEN.store(false, Ordering::SeqCst);
+                return;
+            }
+            _ => {}
+        }
         let handle = {
             let windows = WINDOWS.lock().unwrap();
             window_for_id(&windows, id)
@@ -800,6 +856,12 @@ impl Guest for Desktop {
     // own) finds tab a re-raise of the frontmost (a no-op) and shift+tab a
     // drop below the rest.
     fn on_key(key: String) {
+        // Escape closes the help dialog first: the dialog is frontmost (its
+        // backdrop covers the windows), so it wins the key. With the dialog
+        // closed, Escape keeps its windowing meaning.
+        if key == "Escape" && HELP_OPEN.swap(false, Ordering::SeqCst) {
+            return;
+        }
         let mut windows = WINDOWS.lock().unwrap();
         if windows.is_empty() {
             return;
@@ -834,8 +896,13 @@ impl Guest for Desktop {
     fn on_text(_id: u32, _text: String) {}
     // No input, so a submit is ignored.
     fn on_input_submit(_id: u32) {}
-    // No picker, so a selection is ignored.
-    fn on_select(_id: u32, _index: u32) {}
+    // The menu bar's picker (id 8): the selection is the entry to open.
+    fn on_select(id: u32, index: u32) {
+        if id == 8 {
+            LAST_OPENED.store(index, Ordering::SeqCst);
+            open_entry_at(index as usize);
+        }
+    }
     fn on_tick() {}
 
     // A host-side close (a host-drawn chrome): drop the window. The just-an-app

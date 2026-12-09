@@ -312,8 +312,11 @@ test('tui host: desktop (rust) enter on a window button updates the window', asy
 test('tui host: desktop (rust) typing in a window input shows the text', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  // The todo is the 7th tile; the ring starts on the menu bar's link.
-  for (let i = 0; i < 7; i++) await press(page, 'ArrowDown');
+  // The todo is the 7th tile; the ring starts on the menu bar's link, and the
+  // picker sits between it and the grid. The picker traps the arrows (an arrow
+  // steps its selection, which opens a window), so tab walks the ring past it:
+  // eight tabs reach the todo.
+  for (let i = 0; i < 8; i++) await press(page, 'Tab');
   await press(page, 'Enter'); // open
   await expect.poll(() => terminalText(page)).toContain('1 window');
   // The ring is on the window's first stop (the title line's link); the
@@ -677,9 +680,10 @@ test('iced host: desktop (rust) keyboard opens and closes a window', async ({ pa
       return n;
     });
   expect(await countContent(), 'the probe box should be background before the open').toBe(0);
-  // Tab starts the ring on the menu bar's link (the first stop); tab again
-  // moves it to the first tile, and Enter opens it (a synthesized
-  // double-activation, as on the web host).
+  // Tab starts the ring on the menu bar's link (the first stop); the picker
+  // is the second, so a third tab reaches the first tile, and Enter opens it
+  // (a synthesized double-activation, as on the web host).
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
@@ -725,6 +729,7 @@ test('iced host: desktop (rust) enter on the close marker closes the window', as
       return n;
     });
   await page.keyboard.press('Tab'); // the menu bar's link
+  await page.keyboard.press('Tab'); // the picker
   await page.keyboard.press('Tab'); // the first tile
   await page.keyboard.press('Enter'); // open the counter
   await expect.poll(countContent).toBeGreaterThan(0);
@@ -756,6 +761,7 @@ test('iced host: desktop (rust) the control+alt+tab chords cycle the windows', a
   // reaching the stopwatch tile walks back through the window's close marker
   // and the tiles.
   await page.keyboard.press('Tab'); // the menu bar's link
+  await page.keyboard.press('Tab'); // the picker
   await page.keyboard.press('Tab'); // tile 1
   await page.keyboard.press('Enter'); // open the counter
   const countContent = () =>

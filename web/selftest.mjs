@@ -71,6 +71,15 @@ function node(n) {
   // An image has no style: the `src` and the size (a host default when 0).
   if (n.kind === 'image')
     return `image{id:${n.id},parent:${n.parent},src:"${n.src}",width:${n.width},height:${n.height}}`;
+  // A picker's options as a quoted list (the DOM serializer reads them from
+  // the `<option>` elements, e2e/helpers.mjs); a dialog's direction and
+  // align, like a container's. Neither has the string slot.
+  if (n.kind === 'picker')
+    return `picker{id:${n.id},parent:${n.parent},options:[${n.options
+      .map((o) => `"${o}"`)
+      .join(',')}],selected:${n.selected},style:${n.style.color}:${n.style.size}}`;
+  if (n.kind === 'dialog')
+    return `dialog{id:${n.id},parent:${n.parent},dir:${n.direction},align:${n.align}}`;
   const style = `style:${n.style.color}:${n.style.size}`;
   if (n.kind === 'button')
     return `button{id:${n.id},parent:${n.parent},label:"${n.label}",${style}}`;
@@ -352,9 +361,9 @@ function mutation(m) {
   assert.deepEqual(view(), desktop.initial(desktopProd));
 
   // The diff channel never carries the id-less nodes (the WIT's identity
-  // rule): a first-ever changes() exports the seven id'd ones.
+  // rule): a first-ever changes() exports the nine id'd ones.
   const app2 = await createApp(readFileSync(rel(desktopPath)), { registry: [] });
-  assert.equal(app2.changes().length, 7, "first-ever changes() should export the id'd nodes");
+  assert.equal(app2.changes().length, 9, "first-ever changes() should export the id'd nodes");
 
   // view() resets the diff baseline: nothing new since.
   assert.deepEqual(app.changes(), []);

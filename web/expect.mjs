@@ -263,12 +263,15 @@ export const todo = {
 };
 
 // The desktop (crates/demo-desktop, assembly/demo-desktop, wat/demo-desktop),
-// with an empty registry. The menu bar is the shared title line plus the
-// window count and the key legend; the grid area is empty.
+// with an empty registry. The menu bar is the shared title line plus the demo
+// picker (id 8, no options with an empty registry), the help trigger (id 9),
+// the window count, and the key legend; the grid area is empty.
 export const desktop = {
   initial: (producer) => [
     'container{id:1,parent:null,dir:column,align:start,stretch:both}',
     ...titleLine(producer, 2, 5, { h: 34, z: 1000, border: 'line' }, [
+      'picker{id:8,parent:2,options:[],selected:0,style:dim:small}',
+      'text{id:9,parent:2,content:"?",style:dim:small}',
       'container{id:3,parent:2,dir:row,align:center,stretch:main}',
       'text{id:4,parent:2,content:"0 windows",style:dim:small}',
       'text{id:null,parent:2,content:"tab: focus  enter: click  esc: close",style:dim:small}',

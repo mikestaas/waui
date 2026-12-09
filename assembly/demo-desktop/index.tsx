@@ -24,13 +24,15 @@
 // parse renders the name only.
 //
 // **The ids.** The root is 1, the menu bar 2 (its spacer 3, its count 4), the
-// grid area 6, the grid 7, the rows 8+r, and the tiles 100+i. A window's nodes
-// are derived from the host handle: the content slot is the handle itself, and
-// the chrome is offset by a wide stride (window +100000, title bar +200000,
-// spacer +300000, close +400000, grip +500000) so they never collide across
-// handles. A tile's icon, label, and caption are id-less (display-only); the
-// title bar's label is id-less too (the host makes id'd nodes addressable),
-// and the close glyph is id-less (its id rides on its container).
+// grid area 6, the grid 7, the demo picker 8, the help trigger 9, the help
+// dialog 10 (its close button 11), the rows 12+r, and the tiles 100+i. A
+// window's nodes are derived from the host handle: the content slot is the
+// handle itself, and the chrome is offset by a wide stride (window +100000,
+// title bar +200000, spacer +300000, close +400000, grip +500000) so they
+// never collide across handles. A tile's icon, label, and caption are
+// id-less (display-only); the title bar's label is id-less too (the host makes
+// id'd nodes addressable), and the close glyph is id-less (its id rides on its
+// container).
 //
 // It never calls `schedule` (it changes only on a pointer or key event).
 
@@ -67,7 +69,18 @@ import { hostName } from '../abi/root';
 import { readUtf8, writeUtf8 } from '../abi/utf8';
 import { closeEntry, listEntries, openEntry, viewport } from '../abi/windowing';
 import { title_line } from '../ui/title';
-import { column, diffOf, image, row, text, viewOf, Widget } from '../ui/tree';
+import {
+  button,
+  column,
+  dialog,
+  diffOf,
+  image,
+  picker,
+  row,
+  text,
+  viewOf,
+  Widget,
+} from '../ui/tree';
 
 // The canonical-ABI post functions and the string allocator (../abi/arena).
 export { cabi_post_changes, cabi_post_view, cabi_realloc };
@@ -151,6 +164,8 @@ var windows: Win[] = new Array<Win>();
 var nextZ: i32 = Z_BASE;
 var cascade: i32 = 0; // the new-window placement counter (wraps after 9)
 var selected: i32 = -1; // the selected tile's index; -1 = none
+var lastOpened: i32 = 0; // the last opened entry's index (the picker's selection)
+var helpOpen: i32 = 0; // the help dialog's open state
 var drag: Drag | null = null;
 var vpW: i32 = 0; // the host viewport, from the last `viewport` query
 var vpH: i32 = 0;
@@ -339,10 +354,11 @@ function currentTree(): Widget {
 
 // ---------------------------------------------------------------- the tree
 
-/// The whole UI, nested: the menu bar, the grid, and the open windows.
+/// The whole UI, nested: the menu bar, the grid, the open windows, and the
+/// help dialog (present only while open).
 function tree(entries: EntryMeta[], windows: Win[]): Widget {
   const kids: Widget[] = new Array<Widget>();
-  kids.push(menubar(windows.length));
+  kids.push(menubar(entries, windows.length));
   kids.push(gridArea(entries));
   // The frontmost window (the highest z; z values are unique) is the focused
   // one, and its title bar is accented.
@@ -355,21 +371,31 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
     }
   }
   for (let i = 0; i < windows.length; i++) kids.push(window(windows[i], frontIdx == i));
+  if (helpOpen == 1) kids.push(helpDialog());
   return column(kids).id(1).align(ALIGN_START).stretch(STRETCH_BOTH).background(BACKGROUND_NONE);
 }
 
 /// The menu bar: the shared title line (the name, the repo link, the host's
-/// name, the producer's name) plus the desktop's extras — a spacer, the window
-/// count, and the key legend — and its chrome (a fixed height, a high z, a
-/// border). The id-less nodes never diff, so only the count (id 4) and the
-/// link (id 5) do. The link's id is the hosts' handle for it: a keyboard stop
-/// (the WIT's "may omit its id" is for a link the hosts do not reach).
-function menubar(nOpen: i32): Widget {
+/// name, the producer's name) plus the desktop's extras — the demo picker
+/// (id 8), the help trigger (id 9), a spacer, the window count, and the key
+/// legend — and its chrome (a fixed height, a high z, a border). The id-less
+/// nodes never diff, so only the picker (8), the trigger (9), the count (4),
+/// and the link (5) do. The link's id is the hosts' handle for it: a keyboard
+/// stop (the WIT's "may omit its id" is for a link the hosts do not reach).
+function menubar(entries: EntryMeta[], nOpen: i32): Widget {
   const plural = nOpen == 1 ? '' : 's';
   // The key legend: the hosts' hint lines carry only the host's name, so the
   // keys are the app's to document. `q` is the tui host's, so it is out (on
   // the web build it is a no-op).
   const extra: Widget[] = new Array<Widget>();
+  // The demo picker: the registry's entry labels, in registry order; selecting
+  // one opens its entry.
+  const options: string[] = new Array<string>();
+  for (let i = 0; i < entries.length; i++) options.push(entries[i].label);
+  extra.push(picker(options, lastOpened, COLOR_DIM, SIZE_SMALL).id(8));
+  // The help trigger: a text with an id (the click target), not a button (a
+  // button would draw the host's chrome).
+  extra.push(text('?', COLOR_DIM, SIZE_SMALL).id(9));
   extra.push(row([]).id(3).stretch(STRETCH_MAIN));
   extra.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
   extra.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
@@ -388,7 +414,7 @@ function gridArea(entries: EntryMeta[]): Widget {
     }
     rows.push(
       row(tiles)
-        .id(8 + r)
+        .id(12 + r)
         .align(ALIGN_CENTER)
         .gap(44),
     );
@@ -486,6 +512,19 @@ function window(w: Win, front: bool): Widget {
     .overflow(OVERFLOW_CLIP);
 }
 
+/// The help dialog (id 10): a centered column over a backdrop (the host's
+/// rendering), present only while open. Its close button is id 11; the
+/// backdrop itself (id 10) closes it too.
+function helpDialog(): Widget {
+  const kids: Widget[] = new Array<Widget>();
+  kids.push(text('waui', COLOR_ACCENT, SIZE_LARGE));
+  kids.push(text('a window manager for web components', COLOR_DIM, SIZE_SMALL));
+  kids.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
+  kids.push(text('double-click a tile to open', COLOR_DIM, SIZE_SMALL));
+  kids.push(button('close', COLOR_NEUTRAL, SIZE_MEDIUM).id(11));
+  return dialog(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(10);
+}
+
 // --------------------------------------------------------- window management
 
 /// `a - b`, saturating at 0 (the host's units never go negative).
@@ -566,6 +605,7 @@ function openEntryAt(index: i32): void {
   const retPtr = arenaAlloc(8);
   openEntry(nameBuf, len, x, y, w, h, retPtr);
   if (load<i8>(retPtr + 0) != 0) return; // an error: the window was not opened
+  lastOpened = index;
   const win = new Win();
   win.handle = load<i32>(retPtr + 4); // the host's window handle
   win.label = entry.label;
@@ -618,9 +658,18 @@ export function changes(): i32 {
   return diffOf(currentTree());
 }
 
-/// A single click: the close marker closes its window; a tile selects it (its
-/// ring).
+/// A single click: the help trigger opens the dialog, the dialog (its
+/// backdrop or its close button) closes it, the close marker closes its
+/// window; a tile selects it (its ring).
 export function onclick(id: i32): void {
+  if (id == 9) {
+    helpOpen = 1;
+    return;
+  }
+  if (id == 10 || id == 11) {
+    helpOpen = 0;
+    return;
+  }
   const wi = findWindowNode(id);
   if (wi >= 0 && nodeKind(id, windows[wi]) == KIND_CLOSE) {
     closeWindow(windows[wi].handle);
@@ -731,6 +780,13 @@ export function onpointerup(_x: i32, _y: i32): void {
 export function onkey(ptr: i32, len: i32): void {
   const key = readUtf8(ptr, len);
   cabi_realloc(ptr, len, 1, 0);
+  // Escape closes the help dialog first: the dialog is frontmost (its
+  // backdrop covers the windows), so it wins the key. With the dialog
+  // closed, Escape keeps its windowing meaning.
+  if (key == 'Escape' && helpOpen == 1) {
+    helpOpen = 0;
+    return;
+  }
   if (windows.length == 0) return;
   // The frontmost window (the highest z), the backmost (the lowest z), and
   // the lowest z.
@@ -770,8 +826,14 @@ export function ontext(_id: i32, ptr: i32, len: i32): void {
 // → `on-input-submit` after the export rename. No input, so ignored.
 export function oninputsubmit(_id: i32): void {}
 
-// → `on-select` after the export rename. No picker, so ignored.
-export function onselect(_id: i32, _index: i32): void {}
+// → `on-select` after the export rename. The menu bar's picker (id 8): the
+// selection is the entry to open.
+export function onselect(id: i32, index: i32): void {
+  if (id == 8) {
+    lastOpened = index;
+    openEntryAt(index);
+  }
+}
 
 export function ontick(): void {}
 

@@ -77,6 +77,23 @@ function defineDesktopTests(url) {
     expect(popup.url()).toContain('github.com/mikestaas/waui');
   });
 
+  // The demo picker (id 8): the registry's entries, in registry order.
+  // Selecting one opens its entry, and the picker keeps the choice.
+  test('the picker lists the registry and opens its entry', async ({ page }) => {
+    const picker = page.locator('#app select[data-id="8"]');
+    await expect(picker).toHaveCount(1);
+    await expect(picker.locator('option')).toHaveCount(9);
+    await expect(picker.locator('option').nth(0)).toHaveText('Counter');
+    await expect(picker.locator('option').nth(3)).toHaveText('Stopwatch');
+    await expect(picker.locator('option').nth(6)).toHaveText('Todo');
+    await picker.selectOption({ index: 3 }); // Stopwatch, Rust
+    const w = win(page, 10000);
+    await expect(w).toHaveCount(1);
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
+    // The picker keeps the opened entry as its selection.
+    await expect(picker).toHaveValue('3');
+  });
+
   test('double-click opens a window with the embedded demo', async ({ page }) => {
     await page.locator('#app .waui-cursor-pointer').nth(0).dblclick(); // Counter, Rust
     const w = win(page, 10000);
@@ -166,18 +183,58 @@ function defineDesktopTests(url) {
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
   });
 
-  // The keyboard tab stops: the grid's tiles (the cursor-pointer nodes).
-  // The menu bar's link precedes them in tab order.
+  // The help trigger (id 9) opens the dialog (id 10); its close button (11)
+  // and the backdrop (10) both close it.
+  test('the help trigger opens the dialog; its close button and the backdrop close it', async ({
+    page,
+  }) => {
+    await page.locator('#app [data-id="9"]').click();
+    const dialog = page.locator('#app .waui-dialog');
+    await expect(dialog).toHaveCount(1);
+    await expect(dialog.locator('button[data-id="11"]')).toHaveText('close');
+    await dialog.locator('button[data-id="11"]').click();
+    await expect(page.locator('#app .waui-dialog')).toHaveCount(0);
+    // Reopen, then close by the backdrop (a click on the dimmed area).
+    await page.locator('#app [data-id="9"]').click();
+    await expect(page.locator('#app .waui-dialog')).toHaveCount(1);
+    await page.locator('#app .waui-dialog').click({ position: { x: 5, y: 5 } });
+    await expect(page.locator('#app .waui-dialog')).toHaveCount(0);
+  });
+
+  // Escape while the dialog is open closes the dialog, not the frontmost
+  // window: the dialog eats the key.
+  test('escape closes the help dialog, not the frontmost window', async ({ page }) => {
+    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick();
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
+    await page.locator('#app [data-id="9"]').click();
+    await expect(page.locator('#app .waui-dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#app .waui-dialog')).toHaveCount(0);
+    // The window survives: the dialog took the Escape.
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
+    // With the dialog closed, Escape is the window manager's again.
+    await page.locator('body').click({ position: { x: 1200, y: 650 } });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
+  });
+
+  // The keyboard tab stops: the menu bar's link, the demo picker (a native
+  // select), then the grid's tiles (the cursor-pointer nodes).
   test('tab focuses the tiles in order, and shift+tab goes back', async ({ page }) => {
     const tiles = page.locator('#app .waui-cursor-pointer');
+    const picker = page.locator('#app select[data-id="8"]');
     await page.keyboard.press('Tab'); // the menu bar's link
     await expect(page.locator('#app a.waui-link')).toBeFocused();
+    await page.keyboard.press('Tab'); // the demo picker
+    await expect(picker).toBeFocused();
     await page.keyboard.press('Tab'); // the first tile
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Tab'); // the second
     await expect(tiles.nth(1)).toBeFocused();
     await page.keyboard.press('Shift+Tab'); // back to the first
     await expect(tiles.nth(0)).toBeFocused();
+    await page.keyboard.press('Shift+Tab'); // back to the picker
+    await expect(picker).toBeFocused();
     // A tab on a tile is focus movement, not a window raise.
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
@@ -186,6 +243,8 @@ function defineDesktopTests(url) {
   test('enter on a focused tile opens its window', async ({ page }) => {
     const tiles = page.locator('#app .waui-cursor-pointer');
     await page.keyboard.press('Tab'); // the menu bar's link
+    await page.keyboard.press('Tab'); // the demo picker
+    await expect(page.locator('#app select[data-id="8"]')).toBeFocused();
     await page.keyboard.press('Tab'); // the first tile (counter)
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Enter');
@@ -200,6 +259,7 @@ function defineDesktopTests(url) {
   test('space on a focused tile opens its window', async ({ page }) => {
     const tiles = page.locator('#app .waui-cursor-pointer');
     await page.keyboard.press('Tab'); // the menu bar's link
+    await page.keyboard.press('Tab'); // the demo picker
     await page.keyboard.press('Tab'); // the first tile (counter)
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Space');
@@ -215,7 +275,9 @@ function defineDesktopTests(url) {
   }) => {
     const tiles = page.locator('#app .waui-cursor-pointer');
     await page.keyboard.press('Tab'); // the menu bar's link
+    await page.keyboard.press('Tab'); // the demo picker
     await page.keyboard.press('Tab'); // the first tile (counter)
+    await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Enter'); // open
     const w = win(page, 10000);
     await expect(w).toHaveCount(1);

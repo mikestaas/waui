@@ -109,6 +109,22 @@ export async function domTree(page, { panelHandles = [] } = {}) {
           const style = `style:${token(c, 'waui-', colors, 'neutral')}:${token(c, 'waui-', sizes, 'medium')}`;
           const href = el.getAttribute('href') ?? '';
           s = `link{id:${id},parent:${parentId},label:"${el.textContent}",href:"${href}",${style}}`;
+        } else if (c.contains('waui-picker')) {
+          // A picker is a leaf (a native select): its options, read from the
+          // `<option>` elements, its selected index, and its style tokens.
+          // The options are not recursed into (they are not tree nodes).
+          const style = `style:${token(c, 'waui-', colors, 'neutral')}:${token(c, 'waui-', sizes, 'medium')}`;
+          const options = [...el.options].map((o) => o.textContent);
+          s = `picker{id:${id},parent:${parentId},options:[${options
+            .map((o) => `"${o}"`)
+            .join(',')}],selected:${el.selectedIndex},${style}}`;
+        } else if (c.contains('waui-dialog')) {
+          // A dialog, like a container: its direction and align (it has no
+          // other style fields). Its children are tree nodes and are
+          // recursed into below.
+          const dir = c.contains('waui-column') ? 'column' : 'row';
+          const align = token(c, 'waui-align-', aligns, 'center');
+          s = `dialog{id:${id},parent:${parentId},dir:${dir},align:${align}}`;
         } else {
           // dir and align are always present; the other fields only when
           // non-default (web/selftest.mjs's node(), the same split).
@@ -140,9 +156,11 @@ export async function domTree(page, { panelHandles = [] } = {}) {
           if (cursor !== 'default') parts.push(`cursor:${cursor}`);
           s = `container{${parts.join(',')}}`;
         }
-        // A content slot with a seated panel serializes childless (the
+        // A picker serializes childless (its `<option>` elements are not
+        // tree nodes), and a content slot with a seated panel does too (the
         // panel's nodes are the panel's tree, not this one's).
-        const kids = panelHandles.includes(id) ? [] : [...el.children];
+        const childless = c.contains('waui-picker') || panelHandles.includes(id);
+        const kids = childless ? [] : [...el.children];
         return [s, ...kids.flatMap((child) => node(child, id))];
       };
       const out = [];
@@ -269,6 +287,14 @@ export const desktopStates = {
     await page.locator('#app .waui-cursor-pointer').nth(0).dblclick();
     await page.locator('#app .waui-cursor-pointer').nth(1).dblclick();
     await expect(windowCount(page)).toHaveText('2 windows');
+  },
+  // The help dialog, over the first window.
+  'help open': async (page, path) => {
+    await loadDesktop(page, path);
+    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick();
+    await expect(windowCount(page)).toHaveText('1 window');
+    await page.locator('#app [data-id="9"]').click();
+    await expect(page.locator('#app .waui-dialog')).toBeVisible();
   },
 };
 

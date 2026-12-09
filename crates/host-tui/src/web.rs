@@ -572,7 +572,9 @@ impl WebHost {
             }
             // An arrow on a focused picker steps its selection (wrapping) and
             // fires `on-select`: the component commits the new option. The ring
-            // does not move (a tab does); the key is consumed below.
+            // does not move (a tab does); if the selection opened a window the
+            // ring seats into it (as a tile double-click does); the key is
+            // consumed below.
             "ArrowUp" | "ArrowDown" if t_is_picker => {
                 let new_index = {
                     let atree = active_tree(&self.store, &self.tree, self.active);
@@ -592,9 +594,13 @@ impl WebHost {
                     })
                 };
                 if let Some(new_index) = new_index {
+                    let before = self.store.data().windows.len();
                     let (a, s) = active_app(&mut self.store, &self.app, self.active);
                     report_select(a, s, t_id, new_index);
                     mark_active_pending(&mut self.store, self.active, &mut self.pending);
+                    if self.store.data().windows.len() > before {
+                        self.focus_newest_pending = true;
+                    }
                 }
             }
             // Move the focus ring to the previous/next focusable widget
@@ -633,9 +639,16 @@ impl WebHost {
                         picker_state(atree, t_id).map(|(_, selected)| selected)
                     };
                     if let Some(index) = index {
+                        let before = self.store.data().windows.len();
                         let (a, s) = active_app(&mut self.store, &self.app, self.active);
                         report_select(a, s, t_id, index);
                         mark_active_pending(&mut self.store, self.active, &mut self.pending);
+                        // The selection opened a window: focus it (so it is the
+                        // active surface) on the next re-seat, as a tile
+                        // double-click does.
+                        if self.store.data().windows.len() > before {
+                            self.focus_newest_pending = true;
+                        }
                     }
                 } else if t_is_tile {
                     self.double_click_pending = true;

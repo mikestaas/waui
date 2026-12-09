@@ -1220,11 +1220,15 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
         // `on-select`. The picker's `selected` is the component's; this
         // carries only the user's choice.
         Message::PickerSelect(surface, id, index) => {
+            let before = state.store.data().panels.len();
             drive_app(state, surface, |app, store| {
                 app.call_on_select(store, id, index)
                     .expect("on-select() failed");
             });
             main_woke |= surface == Surface::Main;
+            // The selection opened a window (a panel): seat the ring into it,
+            // as a tile double-click does.
+            seat_ring_into_new_window(state, before, &mut task);
         }
         // A node of the main app was double-activated: the app opens the
         // entry's panel through the open-entry import.
