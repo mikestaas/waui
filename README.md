@@ -260,7 +260,7 @@ manual step: repository Settings → Pages → Source: *GitHub Actions*.
 ## TODO
 
 In priority order: regressions, interaction bugs, host polish, windowing,
-the site chrome, and the contract gaps.
+the site chrome, the demos, and the contract gaps.
 
 - [x] The resize grip is gone on the iced and web hosts' sub-app windows.
   The component's grip node is unchanged; the regression is host-side.
@@ -289,10 +289,87 @@ the site chrome, and the contract gaps.
   component cannot know its host.
 - [x] A shared title line on every demo: waui, the GitHub link, the host,
   and the producer.
-- [ ] A modal dialog widget in the contract, rendered by every host.
-- [ ] A select / picker widget in the contract, rendered by every host.
-- [ ] A demo switcher in the title line, on the picker widget.
-- [ ] A help menu in the title line, on the dialog widget.
+- [x] A modal dialog widget in the contract, rendered by every host.
+- [x] A select / picker widget in the contract, rendered by every host.
+- [x] A demo switcher in the title line, on the picker widget.
+- [x] A help menu in the title line, on the dialog widget.
+- [ ] The web host's resize grip shows the default arrow. `cursor: resize`
+  is not a valid CSS keyword, so the declaration is dropped. Map the
+  `resize` token to `nwse-resize`.
+- [ ] The help trigger does nothing on the iced and tui hosts (an id'd
+  text node is display-only there) and is not a tab stop on the web host.
+  Make it an id'd container with a pointer cursor — the close-marker
+  pattern — so it is a click target and a tab stop on every host.
+- [ ] Tab stops should be contained to their context: a focused window
+  wraps from the grip back to the title bar, and a dialog's content does
+  the same, instead of falling through to the main app.
+- [ ] Selecting a tile on the desktop sets the current tab stop; tabbing
+  moves the ring to the next focusable.
+- [ ] Returning to the desktop from an app or a dialog, the tab stop
+  continues from where it was (the opener).
+- [ ] A click in a window's content should bring the window to the front.
+  The web and iced hosts route the press to the panel only; they should
+  also report it to the main app with the handle's id (the desktop raises
+  on any press of its window). The tui host already switches the active
+  window on a press.
+- [ ] The tui host's picker does not show its options when triggered: the
+  widget renders only the selected label (arrow keys step the selection;
+  the options are never drawn).
+- [ ] When the title bar or the close marker is tabbed to, it should
+  indicate focus: the web host's title bar is not a tab stop, the tui
+  grip has no border to ring, and the iced host does not stop on grab
+  or resize containers.
+- [ ] The resize handle's hit area on the tui host's windows should
+  include the bottom corner.
+- [ ] On the tui host, clicking a link or double-clicking a tile should
+  activate it: every interactable element should have sensible pointer
+  behaviour.
+- [ ] Esc on the tui host exits the app when no windows are open. Make it
+  a no-op on every host: Esc is an app key (the desktop closes the
+  frontmost window), not a host key.
+- [ ] The help dialog's content should render a background box so the text
+  is legible. The web host is a 60% backdrop with no panel and the tui
+  host's panel is transparent; the iced host already has one.
+- [ ] The resize handle's hatch should run NE/SW, perpendicular to the
+  `nwse-resize` cursor: a 90° rotation (the web host's 45deg gradient
+  becomes 135deg; the iced host's grip marker matches).
+- [ ] Every host should show a plain dim "loading" text before the first
+  frame, removed on the first frame. The web and iced pages are blank
+  today; the tui page shows only xterm's blinking cursor.
+- [ ] On the iced host, a window's title-bar background is not clipped by
+  the window's border radius: the host clips overflowing content to a
+  rectangle.
+- [ ] There should be less padding to the left of a window's title-bar
+  icon (the demo's 8px spacer).
+- [ ] There should be no gap between a window's title bar and its content
+  (the window column inherits the host's default gap on the web and iced
+  hosts).
+- [ ] Remove the title / hint line from the tui host: the app now draws
+  the common title line, and the host's "waui (tui)" duplicates it. The
+  arrow-keys doc moves to the desktop's help dialog.
+- [ ] The GitHub link in the title line should be on the far right (it is
+  the second child).
+- [ ] The host and the producer in the title line should have an indicator
+  of what they refer to (two bare dim words).
+- [ ] The demo switcher should be a link to a dialog with pickers for
+  host, source language, and demo (including desktop); applying one
+  reloads the window. The switcher is web-host only — the demo reads its
+  host via `host-name` — and is hidden on the native hosts.
+- [ ] There should be no UI hints in the desktop's title line — the key
+  legend belongs in the help dialog.
+- [ ] The stopwatch demo's poll interval should be ~16ms (it is 250ms in
+  all three producers).
+- [ ] The stopwatch goldens should all show the same time: standardize on
+  1000 ms (the cargo goldens read 100 ms; the e2e screenshots already
+  read 1000 ms).
+- [ ] **Embedded signal.** A component running in a window has no signal
+  that it is embedded, so sub-apps draw the common title bar under the
+  window's own. A new app-world import; ripples to every host and all
+  three demo languages.
+- [ ] **Host navigate.** The switcher dialog's host and source-language
+  pickers need a navigate capability on the app world: the web host
+  reloads the page with new `?demo=` / `?producer=` params; the native
+  hosts have no page, and the switcher is hidden there.
 - [ ] **Component-directed focus.** The host owns focus (arrow keys, the
   mouse); a component can only report state, not move it.
 - [ ] **Images, as a WIT `resource`.** The contract's `image` node carries a
