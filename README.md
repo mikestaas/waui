@@ -293,7 +293,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] A select / picker widget in the contract, rendered by every host.
 - [x] A demo switcher in the title line, on the picker widget.
 - [x] A help menu in the title line, on the dialog widget.
-- [ ] The web host's resize grip shows the default arrow. `cursor: resize`
+- [x] The web host's resize grip shows the default arrow. `cursor: resize`
   is not a valid CSS keyword, so the declaration is dropped. Map the
   `resize` token to `nwse-resize`.
 - [ ] The help trigger does nothing on the iced and tui hosts (an id'd
