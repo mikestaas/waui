@@ -27,7 +27,7 @@ function defineMobileTests(url) {
     await page.goto(url);
     // The boot is async (the demos are pre-compiled, then the component
     // runs); wait for the grid to populate.
-    await expect(page.locator('#app .waui-cursor-pointer')).toHaveCount(9);
+    await expect(page.locator('#app [data-id="6"] .waui-cursor-pointer')).toHaveCount(9);
   });
 
   // The window count (the component's menu-bar node, id 4, under the menu
@@ -40,14 +40,14 @@ function defineMobileTests(url) {
   };
 
   test('a tap selects a tile', async ({ page }) => {
-    const tile = page.locator('#app .waui-cursor-pointer').nth(0);
+    const tile = page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0);
     await tile.tap();
     await expect(tile).toHaveClass(/waui-border-ring/);
     await expect(windowCount(page)).toHaveText('0 windows');
   });
 
   test('two taps open a window', async ({ page }) => {
-    const tile = page.locator('#app .waui-cursor-pointer').nth(0);
+    const tile = page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0);
     await tile.tap();
     await tile.tap();
     await expect(windowCount(page)).toHaveText('1 window');
@@ -57,7 +57,7 @@ function defineMobileTests(url) {
   // clears on release. Dispatched directly, so the press is in progress when
   // asserted (a real tap would release too fast to catch).
   test('a press shows the affordance and a release drops it', async ({ page }) => {
-    const tile = page.locator('#app .waui-cursor-pointer').nth(0);
+    const tile = page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0);
     const { x, y } = await center(page, tile);
     const fire = (type) =>
       page.evaluate(
@@ -79,7 +79,7 @@ function defineMobileTests(url) {
   // A gesture the browser takes over (a scroll) fires pointercancel: the host
   // ends the press but synthesizes no click, so no selection and no window.
   test('a cancelled press ends the press without an activation', async ({ page }) => {
-    const tile = page.locator('#app .waui-cursor-pointer').nth(0);
+    const tile = page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0);
     const { x, y } = await center(page, tile);
     await page.evaluate(
       ([x, y]) => {

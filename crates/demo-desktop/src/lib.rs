@@ -387,9 +387,14 @@ fn menubar(entries: &[EntryMeta], n_open: usize) -> Tree {
             Style::new(Color::Dim, Size::Small),
         )
         .id(8),
-        // The help trigger: a text with an id (the click target), not a
-        // button (a button would draw the host's chrome).
-        Tree::text("?", Style::new(Color::Dim, Size::Small)).id(9),
+        // The help trigger as a container (the id, the hit area) around an
+        // id-less text, with a pointer cursor: a bare text is display-only on
+        // the iced/tui hosts and not a tab stop on the web host, but the
+        // container is a click target and a tab stop on every host.
+        Tree::row(vec![Tree::text("?", Style::new(Color::Dim, Size::Small))])
+            .id(9)
+            .align(Align::Center)
+            .cursor(Cursor::Pointer),
         Tree::row(Vec::new()).id(3).stretch(Stretch::Main),
         Tree::text(
             format!("{count} window{plural}"),
@@ -751,8 +756,14 @@ impl Guest for Desktop {
         }
     }
 
-    // A double-clicked tile opens its entry.
+    // A double-clicked tile opens its entry; the help trigger opens the
+    // dialog. The hosts synthesize a double-click for a pointer stop's
+    // enter/space, so the keyboard path shares the click path.
     fn on_double_click(id: u32) {
+        if id == 9 {
+            HELP_OPEN.store(true, Ordering::SeqCst);
+            return;
+        }
         let i = (id - TILE_BASE) as usize;
         let entries = ENTRIES.lock().unwrap();
         let is_tile = entries.as_ref().is_some_and(|e| i < e.len());

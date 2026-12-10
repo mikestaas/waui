@@ -296,7 +296,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] The web host's resize grip shows the default arrow. `cursor: resize`
   is not a valid CSS keyword, so the declaration is dropped. Map the
   `resize` token to `nwse-resize`.
-- [ ] The help trigger does nothing on the iced and tui hosts (an id'd
+- [x] The help trigger does nothing on the iced and tui hosts (an id'd
   text node is display-only there) and is not a tab stop on the web host.
   Make it an id'd container with a pointer cursor — the close-marker
   pattern — so it is a click target and a tab stop on every host.

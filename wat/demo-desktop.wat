@@ -919,7 +919,7 @@
     (local.get $a)
   )
 
-  ;; The desktop's export size: the root, the menu bar (nine), the grid
+  ;; The desktop's export size: the root, the menu bar (ten), the grid
   ;; area and the grid, one node per row, one node per tile plus its
   ;; children (an icon, a label, and a caption, each when the entry's blob
   ;; supplies it), one node per window plus its chrome (a title bar and
@@ -932,7 +932,7 @@
     (local $w (ref $win))
     (local $entries (ref $entries))
     (local $wins (ref $wins))
-    (local.set $total (i32.const 13)) ;; root, menu bar, its nine children, the area, the grid
+    (local.set $total (i32.const 14)) ;; root, menu bar, its ten children, the area, the grid
     (local.set $entries (ref.cast (ref $entries) (global.get $entries)))
     (local.set $total (i32.add (local.get $total)
       (i32.div_u (i32.add (array.len (local.get $entries)) (i32.const 2)) (i32.const 3))))
@@ -1094,18 +1094,32 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 4) (local.get $opts) (global.get $last-opened)))
-    ;; The help trigger (9): a text with an id, not a button.
+    ;; The help trigger (9): a container (the id, the hit area) around an
+    ;; id-less text, with a pointer cursor — the close-marker pattern. A bare
+    ;; text is display-only on the iced/tui hosts and not a tab stop on the
+    ;; web host; the container is a click target and a tab stop on every host.
     (array.set $flats (local.get $arr) (i32.const 7)
       (struct.new $flat
-        (i32.const 0) (i32.const 9) (i32.const 2)
+        (i32.const 2) (i32.const 9) (i32.const 2)
+        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
+        (i32.const 0) (i32.const 0)
+        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+        (i32.const 1)
+        (ref.null $bytes) (ref.null $bytes) (i32.const 5) (ref.null $opt-list) (i32.const 0)))
+    ;; The help trigger's glyph: an id-less text, the container's only child.
+    (array.set $flats (local.get $arr) (i32.const 8)
+      (struct.new $flat
+        (i32.const 0) (i32.const 0) (i32.const 9)
         (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (call $label (i32.const 65718) (i32.const 1)) (ref.null $bytes) (i32.const 5) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 8)
+        (call $label (i32.const 65718) (i32.const 1)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
+    (array.set $flats (local.get $arr) (i32.const 9)
       (struct.new $flat
         (i32.const 2) (i32.const 3) (i32.const 2)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1115,7 +1129,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 6) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 9)
+    (array.set $flats (local.get $arr) (i32.const 10)
       (struct.new $flat
         (i32.const 0) (i32.const 4) (i32.const 2)
         (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1125,7 +1139,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (call $count-label (global.get $win-len)) (ref.null $bytes) (i32.const 7) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 10)
+    (array.set $flats (local.get $arr) (i32.const 11)
       (struct.new $flat
         (i32.const 0) (i32.const 0) (i32.const 2)
         (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1136,7 +1150,7 @@
         (i32.const 0)
         (call $label (i32.const 65607) (i32.const 36)) (ref.null $bytes) (i32.const 8) (ref.null $opt-list) (i32.const 0)))
     ;; The grid area (6) and the grid (7): the rows (12+r) and the tiles.
-    (array.set $flats (local.get $arr) (i32.const 11)
+    (array.set $flats (local.get $arr) (i32.const 12)
       (struct.new $flat
         (i32.const 2) (i32.const 6) (i32.const 1)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1146,7 +1160,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 12)
+    (array.set $flats (local.get $arr) (i32.const 13)
       (struct.new $flat
         (i32.const 2) (i32.const 7) (i32.const 6)
         (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
@@ -1156,7 +1170,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
-    (local.set $pos (i32.const 13))
+    (local.set $pos (i32.const 14))
     (block $rows
       (loop $lp-rows
         (br_if $rows (i32.ge_u (local.get $r) (local.get $n-rows)))
@@ -2385,10 +2399,17 @@
 
   (func (export "on-tick"))
 
-  ;; A double-clicked tile opens its entry (and takes the selection's ring).
+  ;; A double-clicked tile opens its entry (and takes the selection's ring);
+  ;; the help trigger opens the dialog (the hosts synthesize a double-click
+  ;; for a pointer stop's enter/space, so the keyboard path shares the click
+  ;; path).
   (func (export "on-double-click") (param $id i32)
     (local $i i32)
     (local $entries (ref null $entries))
+    (if (i32.eq (local.get $id) (i32.const 9))
+      (then
+        (global.set $help-open (i32.const 1))
+        (return)))
     (local.set $i (i32.sub (local.get $id) (i32.const 100)))
     (local.set $entries (global.get $entries))
     (if (ref.is_null (local.get $entries))

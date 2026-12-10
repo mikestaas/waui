@@ -32,7 +32,7 @@ function defineDesktopTests(url) {
     await page.goto(url);
     // The boot is async (the demos are pre-compiled, then the component
     // runs); wait for the grid to populate.
-    await expect(page.locator('#app .waui-cursor-pointer')).toHaveCount(9);
+    await expect(page.locator('#app [data-id="6"] .waui-cursor-pointer')).toHaveCount(9);
   });
 
   // The window nodes of handle `h` (the host assigns 10000 to the first
@@ -41,7 +41,7 @@ function defineDesktopTests(url) {
   const z = (el) => el.evaluate((el) => Number(el.dataset.z));
 
   test('renders the nine demo tiles', async ({ page }) => {
-    const tiles = page.locator('#app .waui-cursor-pointer');
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await expect(tiles).toHaveCount(9);
     // The tile's label and caption are its text children (the icon, when
     // the registry has one, is an img, not a div).
@@ -95,7 +95,7 @@ function defineDesktopTests(url) {
   });
 
   test('double-click opens a window with the embedded demo', async ({ page }) => {
-    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick(); // Counter, Rust
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0).dblclick(); // Counter, Rust
     const w = win(page, 10000);
     await expect(w).toHaveCount(1);
     // The title bar's label (the entry's label, an id-less text node; the
@@ -107,7 +107,7 @@ function defineDesktopTests(url) {
   });
 
   test('the embedded demo is interactive', async ({ page }) => {
-    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick(); // Counter, Rust
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0).dblclick(); // Counter, Rust
     const w = win(page, 10000);
     const display = w.locator('[data-id="10000"] [data-id="3"]');
     await expect(display).toHaveText('0');
@@ -120,7 +120,7 @@ function defineDesktopTests(url) {
   });
 
   test('typing in the embedded todo keeps the input focused', async ({ page }) => {
-    await page.locator('#app .waui-cursor-pointer').nth(6).dblclick(); // Todo, Rust
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(6).dblclick(); // Todo, Rust
     const w = win(page, 10000);
     const input = w.locator('[data-id="10000"] input[data-id="8"]');
     await input.click();
@@ -132,7 +132,7 @@ function defineDesktopTests(url) {
   });
 
   test('windows raise on click', async ({ page }) => {
-    const tiles = page.locator('#app .waui-cursor-pointer');
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await tiles.nth(0).dblclick(); // counter
     await tiles.nth(3).dblclick(); // stopwatch
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('2 windows');
@@ -149,7 +149,7 @@ function defineDesktopTests(url) {
   // two cycle the windows. A key on the wallpaper (not a window's content)
   // reaches the component.
   test('control+alt+tab cycles the windows', async ({ page }) => {
-    const tiles = page.locator('#app .waui-cursor-pointer');
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await tiles.nth(0).dblclick(); // counter
     await tiles.nth(3).dblclick(); // stopwatch
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('2 windows');
@@ -167,7 +167,7 @@ function defineDesktopTests(url) {
   });
 
   test('close marker and Escape close windows', async ({ page }) => {
-    const tiles = page.locator('#app .waui-cursor-pointer');
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await tiles.nth(0).dblclick();
     await tiles.nth(3).dblclick();
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('2 windows');
@@ -204,7 +204,7 @@ function defineDesktopTests(url) {
   // Escape while the dialog is open closes the dialog, not the frontmost
   // window: the dialog eats the key.
   test('escape closes the help dialog, not the frontmost window', async ({ page }) => {
-    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick();
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0).dblclick();
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
     await page.locator('#app [data-id="9"]').click();
     await expect(page.locator('#app .waui-dialog')).toHaveCount(1);
@@ -219,32 +219,39 @@ function defineDesktopTests(url) {
   });
 
   // The keyboard tab stops: the menu bar's link, the demo picker (a native
-  // select), then the grid's tiles (the cursor-pointer nodes).
+  // select), the help trigger, then the grid's tiles (the cursor-pointer
+  // nodes).
   test('tab focuses the tiles in order, and shift+tab goes back', async ({ page }) => {
-    const tiles = page.locator('#app .waui-cursor-pointer');
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     const picker = page.locator('#app select[data-id="8"]');
+    const help = page.locator('#app [data-id="9"]');
     await page.keyboard.press('Tab'); // the menu bar's link
     await expect(page.locator('#app a.waui-link')).toBeFocused();
     await page.keyboard.press('Tab'); // the demo picker
     await expect(picker).toBeFocused();
+    await page.keyboard.press('Tab'); // the help trigger
+    await expect(help).toBeFocused();
     await page.keyboard.press('Tab'); // the first tile
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Tab'); // the second
     await expect(tiles.nth(1)).toBeFocused();
-    await page.keyboard.press('Shift+Tab'); // back to the first
+    await page.keyboard.press('Shift+Tab'); // back to the first tile
     await expect(tiles.nth(0)).toBeFocused();
+    await page.keyboard.press('Shift+Tab'); // back to the help trigger
+    await expect(help).toBeFocused();
     await page.keyboard.press('Shift+Tab'); // back to the picker
     await expect(picker).toBeFocused();
-    // A tab on a tile is focus movement, not a window raise.
+    // A tab is focus movement, not a window raise.
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
   });
 
   test('enter on a focused tile opens its window', async ({ page }) => {
-    const tiles = page.locator('#app .waui-cursor-pointer');
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the demo picker
     await expect(page.locator('#app select[data-id="8"]')).toBeFocused();
+    await page.keyboard.press('Tab'); // the help trigger
     await page.keyboard.press('Tab'); // the first tile (counter)
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Enter');
@@ -257,9 +264,10 @@ function defineDesktopTests(url) {
   });
 
   test('space on a focused tile opens its window', async ({ page }) => {
-    const tiles = page.locator('#app .waui-cursor-pointer');
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the demo picker
+    await page.keyboard.press('Tab'); // the help trigger
     await page.keyboard.press('Tab'); // the first tile (counter)
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Space');
@@ -273,9 +281,10 @@ function defineDesktopTests(url) {
   test('tab moves among the window stops; enter on the close marker closes it', async ({
     page,
   }) => {
-    const tiles = page.locator('#app .waui-cursor-pointer');
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the demo picker
+    await page.keyboard.press('Tab'); // the help trigger
     await page.keyboard.press('Tab'); // the first tile (counter)
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Enter'); // open
@@ -305,7 +314,7 @@ function defineDesktopTests(url) {
   });
 
   test('escape from a tile closes the frontmost window', async ({ page }) => {
-    const tiles = page.locator('#app .waui-cursor-pointer');
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await tiles.nth(0).dblclick();
     await tiles.nth(3).dblclick();
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('2 windows');
@@ -318,7 +327,7 @@ function defineDesktopTests(url) {
   });
 
   test('drag moves the window', async ({ page }) => {
-    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick();
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0).dblclick();
     const w = win(page, 10000);
     const before = await w.boundingBox();
     const bar = await w.locator('[data-id="210000"]').boundingBox();
@@ -334,7 +343,7 @@ function defineDesktopTests(url) {
   });
 
   test('the grip resizes, clamped to a minimum', async ({ page }) => {
-    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick(); // 300x380
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0).dblclick(); // 300x380
     const w = win(page, 10000);
     const size = () => w.evaluate((el) => [el.offsetWidth, el.offsetHeight]);
 

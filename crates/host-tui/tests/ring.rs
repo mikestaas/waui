@@ -27,12 +27,14 @@ fn ring(store: &mut Store<Host>, app: &App) -> (Tree, Vec<(u32, u32)>) {
     (tree, ids)
 }
 
-/// The main app's stops: the menu bar's link and picker, then the nine
-/// tiles. The "?" help trigger is a text node, so it is not a stop.
+/// The main app's stops: the menu bar's link, picker, and help trigger, then
+/// the nine tiles. The help trigger is a container with a pointer cursor, so
+/// it is a stop (a text would not be).
 fn main_stops() -> Vec<(u32, u32)> {
     vec![
         (5, 0),
         (8, 0),
+        (9, 0),
         (100, 0),
         (101, 0),
         (102, 0),

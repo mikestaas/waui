@@ -46,8 +46,10 @@ test.describe('demo pages', () => {
 
 test('desktop with two windows', async ({ page }) => {
   await page.goto('/');
-  // The grid is the component's tree: nine tiles (the cursor-pointer nodes).
-  const tiles = page.locator('#app .waui-cursor-pointer');
+  // The grid is the component's tree: nine tiles (the cursor-pointer nodes in
+  // the grid area, id 6; the menu bar's help trigger is also a pointer node,
+  // so scope to the grid to select the tiles).
+  const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
   await tiles.nth(0).dblclick(); // Counter (Rust)
   await tiles.nth(7).dblclick(); // Todo (AssemblyScript)
   // Both windows' demos are static at rest; wait for the top one's tree to

@@ -257,10 +257,11 @@ export const desktopPages = [
 
 // Wait for the desktop page's grid to populate (the boot is async: the
 // demos are pre-compiled, then the component runs). The tiles are the
-// component's cursor-pointer nodes (the demos' own nodes use no pointer).
+// cursor-pointer nodes in the grid area (id 6); the menu bar's help trigger
+// (id 9) is also a pointer node, so scope to the grid to select the tiles.
 export async function loadDesktop(page, path) {
   await page.goto(path);
-  await page.locator('#app .waui-cursor-pointer').first().waitFor();
+  await page.locator('#app [data-id="6"] .waui-cursor-pointer').first().waitFor();
 }
 
 // The window count (the component's menu-bar node, id 4, under the menu
@@ -278,20 +279,20 @@ export const desktopStates = {
   // The first tile (Counter, Rust).
   '1 window': async (page, path) => {
     await loadDesktop(page, path);
-    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick();
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0).dblclick();
     await expect(windowCount(page)).toHaveText('1 window');
   },
   // The first two tiles (both counters, at rest).
   '2 windows': async (page, path) => {
     await loadDesktop(page, path);
-    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick();
-    await page.locator('#app .waui-cursor-pointer').nth(1).dblclick();
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0).dblclick();
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(1).dblclick();
     await expect(windowCount(page)).toHaveText('2 windows');
   },
   // The help dialog, over the first window.
   'help open': async (page, path) => {
     await loadDesktop(page, path);
-    await page.locator('#app .waui-cursor-pointer').nth(0).dblclick();
+    await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(0).dblclick();
     await expect(windowCount(page)).toHaveText('1 window');
     await page.locator('#app [data-id="9"]').click();
     await expect(page.locator('#app .waui-dialog')).toBeVisible();

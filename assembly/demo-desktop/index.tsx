@@ -393,9 +393,16 @@ function menubar(entries: EntryMeta[], nOpen: i32): Widget {
   const options: string[] = new Array<string>();
   for (let i = 0; i < entries.length; i++) options.push(entries[i].label);
   extra.push(picker(options, lastOpened, COLOR_DIM, SIZE_SMALL).id(8));
-  // The help trigger: a text with an id (the click target), not a button (a
-  // button would draw the host's chrome).
-  extra.push(text('?', COLOR_DIM, SIZE_SMALL).id(9));
+  // The help trigger as a container (the id, the hit area) around an id-less
+  // text, with a pointer cursor: a bare text is display-only on the iced/tui
+  // hosts and not a tab stop on the web host, but the container is a click
+  // target and a tab stop on every host.
+  extra.push(
+    row([text('?', COLOR_DIM, SIZE_SMALL)])
+      .id(9)
+      .align(ALIGN_CENTER)
+      .cursor(CURSOR_POINTER),
+  );
   extra.push(row([]).id(3).stretch(STRETCH_MAIN));
   extra.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
   extra.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
@@ -681,8 +688,14 @@ export function onclick(id: i32): void {
   }
 }
 
-/// A double-clicked tile opens its entry.
+/// A double-clicked tile opens its entry; the help trigger opens the
+/// dialog. The hosts synthesize a double-click for a pointer stop's
+/// enter/space, so the keyboard path shares the click path.
 export function ondoubleclick(id: i32): void {
+  if (id == 9) {
+    helpOpen = 1;
+    return;
+  }
   const i = id - TILE_BASE;
   if (i < 0 || i >= entries.length) return; // not a tile (or out of range)
   selected = i;
