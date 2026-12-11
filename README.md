@@ -303,7 +303,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] Tab stops should be contained to their context: a focused window
   wraps from the grip back to the title bar, and a dialog's content does
   the same, instead of falling through to the main app.
-- [ ] Selecting a tile on the desktop sets the current tab stop; tabbing
+- [x] Selecting a tile on the desktop sets the current tab stop; tabbing
   moves the ring to the next focusable.
 - [ ] Returning to the desktop from an app or a dialog, the tab stop
   continues from where it was (the opener).

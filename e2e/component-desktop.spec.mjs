@@ -360,16 +360,19 @@ function defineDesktopTests(url) {
     await expect(page.locator('#app .waui-dialog button[data-id="11"]')).toBeFocused();
   });
 
-  // The main app's ring is contained to the main app: with a window open,
-  // tabbing from the last tile wraps to the first main stop, not into the
-  // window (the window is a separate context, entered by its open action).
-  test('the main ring wraps among the main stops, not into an open window', async ({ page }) => {
+  // Selecting a tile (a click) seats the tab ring on it: with a window open
+  // (a separate context), the click moves the ring to the tile (the main
+  // context), and tabbing continues among the main stops, wrapping at the
+  // ends rather than falling into the window.
+  test('a click on a tile seats the ring; the main ring wraps among the main stops, not into an open window', async ({
+    page,
+  }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await tiles.nth(0).dblclick(); // counter
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
-    // Focus the last tile (a main-app stop); the window is open but is a
-    // separate context.
-    await tiles.nth(8).focus();
+    // Click the last tile (a main-app stop): the click seats the ring on it,
+    // and the window is a separate context.
+    await tiles.nth(8).click();
     await expect(tiles.nth(8)).toBeFocused();
     // Tab wraps to the first main stop (the menu bar's link), not into the
     // window's close marker. Scoped to the menu bar: the open window's title
