@@ -834,10 +834,13 @@
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $lp)
       ))
-    ;; The removed ids, in the last export's pre-order.
+    ;; The removed ids, in the last export's pre-order. The changed loop
+    ;; left $i at the new tree's length; the last tree can be a different
+    ;; size, so start over.
     (if (i32.eqz (local.get $first))
       (then
         (local.set $last-arr (ref.cast (ref $flats) (local.get $last)))
+        (local.set $i (i32.const 0))
         (block $done
           (loop $lp
             (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $last-arr))))

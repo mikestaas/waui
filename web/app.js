@@ -494,11 +494,23 @@ function restorePanelFocus(f) {
   }
 }
 
+// The id of the stop focused when the newest window opened (the opener). On
+// close, the ring re-seats on it instead of resetting to the start of the
+// main ring. An id, not an element: a main rebuild (the open itself)
+// recreates the element, so the reference would go stale.
+let openerId = null;
+
 // Open a window running the entry with `name` (the component's `open-entry`
 // request). Returns the host's handle, or null if the entry cannot be run.
 function openWindow(name, x, y, w, h) {
   const compiled = modules.get(name);
   if (!compiled) return null; // not an entry the host can run: not-found
+  // Record the opener: the id of the stop focused when the window opened.
+  const active = document.activeElement;
+  openerId =
+    active instanceof Element && active !== document.body && active.dataset.id !== undefined
+      ? Number(active.dataset.id)
+      : null;
   let handle;
   let timer = null;
   const api = instantiateApp(compiled, {
@@ -534,14 +546,45 @@ function openWindow(name, x, y, w, h) {
 }
 
 // Close the window with `handle` (the component's `close-entry` request):
-// drop the sandbox. Idempotent, per the WIT.
+// drop the sandbox. Idempotent, per the WIT. A ring inside the window dies
+// with it: it re-seats on the opener (the stop focused when the window
+// opened), if still in the document, else the focus falls to the body (the
+// next tab starts from the main ring's first stop). A ring on a surviving
+// window stays.
 function closeWindow(handle) {
   const p = panels.get(handle);
   if (!p) return; // an unknown or already-closed handle
+  // The ring's stop, if it was anywhere in this window: the content (the
+  // panel's tree, seated in the slot) or the chrome (the title bar, close
+  // marker, grip — drawn by the opening component, in the main tree). The
+  // window root is the slot's positioned ancestor; it spans both. A ring on
+  // a surviving window or the main ring is outside it and stays.
+  const active = document.activeElement;
+  const top = p.renderer.top;
+  const slot = slotEl(handle);
+  const winRoot = slot ? slot.closest('.waui-positioned') : null;
+  // A ring on the body was detached by the close's own raise-rebuild (a mouse
+  // click on the chrome): it was in the window. A ring still on a surviving
+  // window or the main ring is elsewhere and stays.
+  const ringWasHere =
+    active === document.body ||
+    (active instanceof Element &&
+      ((winRoot && winRoot.contains(active)) ||
+        (top ? top.contains(active) : p.fallback.contains(active))));
   p.stop();
   panels.delete(handle);
-  if (p.renderer.top) p.renderer.top.remove(); // detach it from its seat
+  if (top) top.remove(); // detach it from its seat
   p.fallback.remove();
+  if (ringWasHere) {
+    // Re-seat on the opener, re-resolved in the current tree (a rebuild since
+    // the open recreated its element). A stop that no longer exists leaves
+    // the focus where the removal put it (the body).
+    if (openerId !== null) {
+      const el = rootEl.querySelector(`[data-id="${openerId}"]`);
+      if (el) el.focus();
+    }
+    openerId = null;
+  }
 }
 
 function refreshPanel(handle) {

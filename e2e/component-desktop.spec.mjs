@@ -311,6 +311,32 @@ function defineDesktopTests(url) {
     await page.keyboard.press('Enter');
     await expect(w).toHaveCount(0);
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
+    // The ring re-seats on the opener (the tile focused when the window
+    // opened), not the start of the main ring.
+    await expect(tiles.nth(0)).toBeFocused();
+  });
+
+  // Closing a window re-seats the tab ring on the opener (the specific stop
+  // focused when the window opened), not the start of the main ring.
+  test('close re-seats the ring on the opener', async ({ page }) => {
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
+    const help = page.locator('#app [data-id="9"]');
+    await page.keyboard.press('Tab'); // the menu bar's link
+    await page.keyboard.press('Tab'); // the demo picker
+    await page.keyboard.press('Tab'); // the help trigger
+    await expect(help).toBeFocused();
+    await page.keyboard.press('Tab'); // the first tile (counter)
+    await expect(tiles.nth(0)).toBeFocused();
+    await page.keyboard.press('Enter'); // open
+    const w = win(page, 10000);
+    await expect(w).toHaveCount(1);
+    // Focus is inside the window.
+    await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
+    // Close via the close marker (a click).
+    await w.locator('[data-id="410000"]').click();
+    await expect(w).toHaveCount(0);
+    // The ring re-seats on the opener (the tile), not the menu bar's link.
+    await expect(tiles.nth(0)).toBeFocused();
   });
 
   // The tab ring is contained to a window: tabbing from its last stop wraps

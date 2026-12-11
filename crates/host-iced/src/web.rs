@@ -173,7 +173,8 @@ pub fn dump(
     let mut state = new_state(
         &engine, &component, entries, injected, fake_now, assets, components,
     );
-    apply_pending(&mut state);
+    let mut task = iced::Task::none();
+    apply_pending(&mut state, &mut task);
 
     let (_, _, png) = render_png(&state);
     Ok(png)

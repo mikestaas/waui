@@ -204,7 +204,8 @@ fn main() -> iced::Result {
             // filesystem; the page's components are a browser concern.
             Arc::new(Mutex::new(BTreeMap::new())),
         );
-        apply_pending(&mut state);
+        let mut task = iced::Task::none();
+        apply_pending(&mut state, &mut task);
         return render_dump(&state, file);
     }
     iced::application(boot, update, view)

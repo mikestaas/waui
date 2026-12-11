@@ -400,6 +400,10 @@ pub struct State {
     /// used only to type into a ringed input), so a `--dump` frame (no keys)
     /// never shows it.
     pub focus: Option<(u32, Surface)>,
+    /// The stop focused when the newest window opened (the opener). On
+    /// close, the ring re-seats on it (if still a valid stop) instead of
+    /// resetting to the start of the main ring.
+    pub opener: Option<(u32, Surface)>,
 }
 
 /// Which surface an event landed on: the main app, or a panel (by handle).
@@ -864,10 +868,88 @@ fn seat_ring_into_new_window(state: &mut State, before: usize, task: &mut iced::
     let Some(s) = stops.first() else {
         return;
     };
+    // Record the opener: the stop focused when the window opened. On close,
+    // the ring re-seats on it (if still a valid stop).
+    state.opener = state.focus;
     state.focus = Some((s.id, s.owner));
     *task = match s.kind {
         StopKind::Input => iced::widget::operation::focus(input_iced_id(s.owner, s.id)),
         StopKind::Picker => iced::widget::operation::focus(picker_iced_id(s.owner, s.id)),
+        _ => iced::widget::operation::focus(RING_CLEAR_ID),
+    };
+}
+
+/// A stop's kind on its surface, if the stop is still there: the main tree
+/// (the windows' content inlined at their slots) or the window's own tree.
+/// `None` when the stop is gone (its window closed, or a rebuild dropped it).
+fn stop_on_surface(state: &State, id: u32, surface: Surface) -> Option<StopKind> {
+    let host = state.store.data();
+    let has_registry = !host.entries.is_empty();
+    let mut stops = Vec::new();
+    match surface {
+        Surface::Main => focus_stops(
+            &state.tree,
+            Surface::Main,
+            has_registry,
+            &RingCtx::MAIN,
+            &panel_refs(&host.panels),
+            &mut stops,
+        ),
+        Surface::Panel(handle) => {
+            let ctx = RingCtx {
+                in_window: true,
+                ..RingCtx::MAIN
+            };
+            if let Some(panel) = host.panels.iter().find(|p| p.handle == handle) {
+                focus_stops(
+                    &panel.tree,
+                    Surface::Panel(handle),
+                    false,
+                    &ctx,
+                    &[],
+                    &mut stops,
+                );
+            }
+        }
+    }
+    stops
+        .into_iter()
+        .find(|s| s.id == id && s.owner == surface)
+        .map(|s| s.kind)
+}
+
+/// Re-seat the ring on the opener after a window closes: the ring returns
+/// to the stop it was on when that window opened, instead of resetting to
+/// the start of the main ring. A stop that survived the close keeps the
+/// ring: only a window that had the ring loses it. A stale opener (a stop
+/// inside a closed window) drops the ring, as a stale focus does on a tab.
+/// iced's own focus follows the ring, as a tab does: to the field when the
+/// ring lands on one, cleared otherwise. The trees must be current (a close
+/// can restructure the main tree): call this after the diffs.
+fn reseat_after_close(state: &mut State, before: usize, task: &mut iced::Task<Message>) {
+    if state.store.data().panels.len() >= before {
+        return; // no window closed
+    }
+    // The ring's own stop, validated on the current trees: it survived the
+    // close, so the ring stays where it is.
+    let focus = state.focus;
+    if focus.is_some_and(|(id, surface)| stop_on_surface(state, id, surface).is_some()) {
+        return;
+    }
+    let Some((id, surface)) = state.opener.take() else {
+        state.focus = None;
+        *task = iced::widget::operation::focus(RING_CLEAR_ID);
+        return;
+    };
+    let Some(kind) = stop_on_surface(state, id, surface) else {
+        state.focus = None;
+        *task = iced::widget::operation::focus(RING_CLEAR_ID);
+        return;
+    };
+    state.focus = Some((id, surface));
+    *task = match kind {
+        StopKind::Input => iced::widget::operation::focus(input_iced_id(surface, id)),
+        StopKind::Picker => iced::widget::operation::focus(picker_iced_id(surface, id)),
         _ => iced::widget::operation::focus(RING_CLEAR_ID),
     };
 }
@@ -938,6 +1020,7 @@ pub fn new_state(
         pointer_pos: (0.0, 0.0),
         press: None,
         focus: None,
+        opener: None,
     }
 }
 
@@ -947,11 +1030,13 @@ pub fn new_state(
 /// dump path does it before rendering. The startup snapshot precedes it
 /// (a multi-component app fetches its registry on first view, so a
 /// double-click looks up the registry that view fetched).
-pub fn apply_pending(state: &mut State) {
+pub fn apply_pending(state: &mut State, task: &mut iced::Task<Message>) {
     if state.pending.is_empty() {
         return;
     }
-    for inj in state.pending.drain(..) {
+    let injections = std::mem::take(&mut state.pending);
+    for inj in injections {
+        let before = state.store.data().panels.len();
         match inj {
             Injected::Click(id) => {
                 state
@@ -964,6 +1049,7 @@ pub fn apply_pending(state: &mut State) {
                     .app
                     .call_on_double_click(&mut state.store, id)
                     .expect("on-double-click() failed");
+                seat_ring_into_new_window(state, before, task);
             }
             Injected::Close(handle) => {
                 state.store.data_mut().panels.retain(|p| p.handle != handle);
@@ -981,9 +1067,12 @@ pub fn apply_pending(state: &mut State) {
                     .expect("on-key() failed");
             }
         }
+        // The refresh the event caused (a close restructures the main tree),
+        // then the close's re-seat on the opener, on the current trees.
+        diff_main(state);
+        diff_panels(state);
+        reseat_after_close(state, before, task);
     }
-    diff_main(state);
-    diff_panels(state);
 }
 
 /// The main app's refresh: rebuild its tree when the component reports a
@@ -1284,16 +1373,20 @@ fn combine(base: String, ctrl: bool, alt: bool, shift: bool) -> String {
 const RING_CLEAR_ID: &str = "waui:tile-ring";
 
 pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
-    // `--click`, `--double-click`, `--close`, and `--key` injections take the same
-    // path as the pointer: applied on the first tick.
-    apply_pending(state);
-
     // An event always wakes the component it landed on. A tick wakes a
     // component only when its requested period has elapsed (0 = never);
     // iced's own clock is coarse (50ms), so the gate, not the timer, sets
     // the cadence.
     let mut main_woke = false;
     let mut task = iced::Task::none();
+
+    // `--click`, `--double-click`, `--close`, and `--key` injections take the same
+    // path as the pointer: applied on the first tick.
+    apply_pending(state, &mut task);
+    // The panel count before this message: a window the message closes re-seats
+    // the ring on the opener, after the refresh (the close can restructure
+    // the main tree, and the opener must be validated on the current trees).
+    let before = state.store.data().panels.len();
     match message {
         Message::Click(surface, id) => {
             // A click on a button is a focus (the web host's click does the
@@ -1437,7 +1530,6 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                 iced::keyboard::Key::Named(Named::Enter | Named::Space)
             );
             let has_registry = !state.store.data().entries.is_empty();
-            let before = state.store.data().panels.len();
             let mut stops = Vec::new();
             focus_stops(
                 &state.tree,
@@ -1571,10 +1663,13 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
             }
         }
     }
-    if main_woke {
+    // A window the message closed can restructure the main tree: refresh
+    // before the re-seat validates the opener on the current trees.
+    if main_woke || state.store.data().panels.len() < before {
         diff_main(state);
     }
     diff_panels(state);
+    reseat_after_close(state, before, &mut task);
     task
 }
 

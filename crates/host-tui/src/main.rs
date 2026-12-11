@@ -905,7 +905,23 @@ fn main() {
         // Re-seat the app's ring (a rebuilt tree moves its widgets, and a
         // window that just opened has its content inlined), and re-derive
         // `active` from the focused target's owner.
+        let windows_before = store.data().windows.len();
+        let focus_before = app_surf.focus;
         reseat_active(&mut store, &tree, has_registry, &mut active, &mut app_surf);
+        // A window closed: re-seat the ring on the opener (the stop focused
+        // when that window opened), if it is still a valid target. A ring
+        // whose target survived the close stays where the re-seat left it.
+        if store.data().windows.len() < windows_before
+            && !focus_before.is_some_and(|id| app_surf.targets.iter().any(|t| t.id == id))
+        {
+            if let Some(opener_id) = app_surf.opener.take() {
+                if let Some(idx) = app_surf.targets.iter().position(|t| t.id == opener_id) {
+                    app_surf.focus_idx = idx;
+                    app_surf.focus = Some(opener_id);
+                    derive_active(&store, &app_surf, &mut active);
+                }
+            }
+        }
         // A tile opened a window this pass: now that its content is in the
         // ring, focus its first focusable (so it is the active surface).
         if focus_newest_pending {

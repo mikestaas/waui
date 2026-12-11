@@ -103,6 +103,10 @@ pub struct Surface {
     pub focus_idx: usize,
     pub targets: Vec<FocusTarget>,
     pub focus: Option<u32>,
+    /// The stop focused when the newest window opened (the opener). On
+    /// close, the ring re-seats on it (if still a valid target) instead of
+    /// wrapping to an arbitrary stop.
+    pub opener: Option<u32>,
 }
 
 /// An open window: the entry's component running in its own store (the
@@ -2347,6 +2351,9 @@ pub fn focus_newest_window(app: &mut Surface, windows: &[Window]) -> bool {
         return false;
     };
     let handle = newest.handle;
+    // Record the opener: the stop focused when the window opened. On close,
+    // the ring re-seats on it (if still a valid target).
+    app.opener = app.focus;
     app.targets
         .iter()
         .position(|t| t.owner == handle)

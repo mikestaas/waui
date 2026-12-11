@@ -341,6 +341,11 @@ test('tui host: desktop (rust) enter on the close marker closes the window', asy
   await press(page, 'ArrowUp');
   await press(page, 'Enter');
   await expect.poll(() => terminalText(page)).toContain('0 windows');
+  // The close re-seats the ring on the opener (the counter tile, the stop
+  // focused when the window opened), not the start of the main ring. Enter
+  // on that tile re-opens the counter: the re-seat landed on it.
+  await press(page, 'Enter');
+  await expect.poll(() => terminalText(page)).toContain('1 window');
 });
 
 // The desktop's registry icons are images: the host writes sixel for each,
@@ -710,6 +715,11 @@ test('iced host: desktop (rust) enter on the close marker closes the window', as
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect.poll(countContent).toBe(0);
+  // The close re-seats the ring on the opener (the counter tile, the stop
+  // focused when the window opened), not the start of the main ring. Enter
+  // on that tile re-opens the counter: the re-seat landed on it.
+  await page.keyboard.press('Enter');
+  await expect.poll(countContent).toBeGreaterThan(0);
 });
 
 // The window-switching chords, on the iced host: control+alt+tab drops the
