@@ -1395,6 +1395,19 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
             // focused field would otherwise keep the keys.
             state.focus = Some((id, surface));
             task = iced::widget::operation::focus(RING_CLEAR_ID);
+            // A click inside a window's content also raises the window: a
+            // button captures its press (the canvas never sees it), so the
+            // click is the press. Report it to the main app with the slot's
+            // id (the handle) before the click, as the web host's mousedown
+            // precedes its click, and let the component raise its window.
+            if let Surface::Panel(handle) = surface {
+                let (x, y) = state.pointer_pos;
+                drive_app(state, Surface::Main, |app, store| {
+                    app.call_on_pointer_down(store, handle, x as u32, y as u32)
+                        .expect("on-pointer-down() failed");
+                });
+                main_woke = true;
+            }
             drive_app(state, surface, |app, store| {
                 app.call_on_click(store, id).expect("on-click() failed");
             });
@@ -1479,6 +1492,17 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                     .expect("on-pointer-down() failed");
             });
             main_woke |= surface == Surface::Main;
+            // A press inside a window's content also raises the window: the
+            // slot is the main app's node (id = the handle), so report the
+            // press to the main app with it, and let the component raise its
+            // window.
+            if let Surface::Panel(handle) = surface {
+                drive_app(state, Surface::Main, |app, store| {
+                    app.call_on_pointer_down(store, handle, x as u32, y as u32)
+                        .expect("on-pointer-down() failed");
+                });
+                main_woke = true;
+            }
         }
         // A held-button movement: the pointer's position, to the surface
         // that owns the press (a window drag or resize).

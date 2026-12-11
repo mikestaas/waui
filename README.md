@@ -307,7 +307,7 @@ the site chrome, the demos, and the contract gaps.
   moves the ring to the next focusable.
 - [x] Returning to the desktop from an app or a dialog, the tab stop
   continues from where it was (the opener).
-- [ ] A click in a window's content should bring the window to the front.
+- [x] A click in a window's content should bring the window to the front.
   The web and iced hosts route the press to the panel only; they should
   also report it to the main app with the handle's id (the desktop raises
   on any press of its window). The tui host already switches the active

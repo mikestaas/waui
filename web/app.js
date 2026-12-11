@@ -691,6 +691,12 @@ document.addEventListener('pointerdown', (e) => {
   // touch screen has no hover to carry it). Dropped on release or cancel.
   if (el.classList.contains('waui-cursor-pointer')) el.classList.add('waui-pressed');
   api.pointerDown(press.id, e.clientX, e.clientY);
+  // A press inside a window's content also raises the window: the slot is the
+  // main app's node (id = the handle), so report the press to the main app
+  // with it, and let the component raise its window.
+  if (surface.kind === 'panel') {
+    app.pointerDown(surface.handle, e.clientX, e.clientY);
+  }
   // The capture keeps the moves flowing here (and on, so the delegation
   // sees them) even over other windows or outside the app; without it, a
   // drag that leaves the pressed element would stop reporting. A synthetic
@@ -698,6 +704,7 @@ document.addEventListener('pointerdown', (e) => {
   // kill the rest of the handler, so skip it.
   if (e.isTrusted) rootEl.setPointerCapture(e.pointerId);
   refresh(surface);
+  if (surface.kind === 'panel') refreshMain();
 });
 
 document.addEventListener('pointermove', (e) => {

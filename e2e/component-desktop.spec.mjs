@@ -144,6 +144,34 @@ function defineDesktopTests(url) {
     expect(await z(counter)).toBeGreaterThan(await z(stop));
   });
 
+  // A press on a node inside the window's content (not its chrome) also
+  // raises it: the host reports the press to the main app with the slot's id
+  // (the handle), and the component raises its window.
+  test('windows raise on a press in their content', async ({ page }) => {
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
+    await tiles.nth(0).dblclick(); // counter
+    await tiles.nth(3).dblclick(); // stopwatch
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('2 windows');
+    const counter = win(page, 10000);
+    const stop = win(page, 10001);
+    // The stopwatch cascades over the counter, so the counter's content is
+    // occluded (a click there would land on the stopwatch). Drag the
+    // stopwatch clear; its title-bar press keeps it in front, and the counter
+    // is behind with its content exposed.
+    const bar = await stop.locator('[data-id="210001"]').boundingBox();
+    await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bar.x + bar.width / 2 + 360, bar.y + bar.height / 2 + 40, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    expect(await z(stop)).toBeGreaterThan(await z(counter));
+    // A press on the counter's content (its "+" button, a node inside the
+    // window) raises it above the stopwatch.
+    await counter.locator('[data-id="10000"] button[data-id="2"]').click();
+    expect(await z(counter)).toBeGreaterThan(await z(stop));
+  });
+
   // The window-switching chords: control+alt+tab drops the frontmost below
   // the rest, control+alt+shift+tab raises the backmost to the front, so the
   // two cycle the windows. A key on the wallpaper (not a window's content)

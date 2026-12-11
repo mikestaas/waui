@@ -785,6 +785,110 @@ test('iced host: desktop (rust) the control+alt+tab chords cycle the windows', a
   await expect.poll(titleInk).toBeGreaterThan(0);
 });
 
+// A press inside a window's content brings the window to the front: the host
+// reports the press to the main app with the slot's id (the handle), and the
+// component raises its window. The frontmost window's title bar takes the
+// accent background (the page's #7aa2f7); the probe counts it.
+test("iced host: desktop (rust) a press in a window's content raises it", async ({ page }) => {
+  await page.goto('/iced/index.html?demo=desktop&producer=rust');
+  const canvas = page.locator('canvas');
+  await canvas.waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  const box = await canvas.boundingBox();
+  // The canvas is the viewport (1:1): app coordinates are CSS coordinates.
+  // Open the counter (tile 1) and the stopwatch (tile 4): the last opened
+  // (stopwatch) sits on top, cascaded 28px down-right over the counter.
+  await page.mouse.dblclick(box.x + 464, box.y + 108);
+  await page.mouse.dblclick(box.x + 464, box.y + 314);
+  // The counter's title bar (app 24..324 x 48..84), probed clear of its
+  // icon, label, and close marker, and above the stopwatch's top edge (76):
+  // the accent count is the counter's z-order.
+  const accent = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      const sx = c.width / window.innerWidth;
+      const sy = c.height / window.innerHeight;
+      const tmp = document.createElement('canvas');
+      tmp.width = c.width;
+      tmp.height = c.height;
+      const ctx = tmp.getContext('2d');
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(
+        Math.floor(60 * sx),
+        Math.floor(52 * sy),
+        Math.ceil(132 * sx),
+        Math.ceil(24 * sy),
+      ).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        if (
+          Math.abs(d[i] - 0x7a) < 30 &&
+          Math.abs(d[i + 1] - 0xa2) < 30 &&
+          Math.abs(d[i + 2] - 0xf7) < 30
+        ) {
+          n++;
+        }
+      }
+      return n;
+    });
+  // The counter is behind: its title bar is the plain bar, not the accent.
+  await expect.poll(accent).toBe(0);
+  // The stopwatch cascades over the counter, so the counter's content is
+  // covered. Drag the stopwatch clear; its title-bar press keeps it in
+  // front, and the counter is behind with its content exposed.
+  await page.mouse.move(box.x + 202, box.y + 94); // the stopwatch title bar's center
+  await page.mouse.down();
+  await page.mouse.move(box.x + 562, box.y + 134, { steps: 8 });
+  await page.mouse.up();
+  // The counter's "+" button, found by its label ink (the page's positive
+  // green, #9ece6a): the only green in its content.
+  const plus = await page.evaluate(() => {
+    const c = document.querySelector('canvas');
+    const sx = c.width / window.innerWidth;
+    const sy = c.height / window.innerHeight;
+    const tmp = document.createElement('canvas');
+    tmp.width = c.width;
+    tmp.height = c.height;
+    const ctx = tmp.getContext('2d');
+    ctx.drawImage(c, 0, 0);
+    const x0 = Math.floor(28 * sx);
+    const y0 = Math.floor(84 * sy);
+    const w = Math.ceil(292 * sx);
+    const h = Math.ceil(340 * sy);
+    const d = ctx.getImageData(x0, y0, w, h).data;
+    let cx = 0;
+    let cy = 0;
+    let n = 0;
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        const i = (py * w + px) * 4;
+        if (d[i + 3] === 0) continue;
+        if (
+          Math.abs(d[i] - 0x9e) < 30 &&
+          Math.abs(d[i + 1] - 0xce) < 30 &&
+          Math.abs(d[i + 2] - 0x6a) < 30
+        ) {
+          cx += px;
+          cy += py;
+          n++;
+        }
+      }
+    }
+    if (n === 0) return null;
+    // Buffer to css: the canvas fills the viewport.
+    return {
+      x: (x0 + cx / n) * (window.innerWidth / c.width),
+      y: (y0 + cy / n) * (window.innerHeight / c.height),
+    };
+  });
+  expect(plus, 'the "+" button should be visible in the counter\'s content').not.toBeNull();
+  // A press on the counter's content raises it above the stopwatch: its
+  // title bar takes the accent.
+  await page.mouse.click(box.x + plus.x, box.y + plus.y);
+  await expect.poll(accent).toBeGreaterThan(0);
+});
+
 test('iced host: desktop (rust) drop shadow stays stable while mousing inside a window', async ({
   page,
 }) => {
