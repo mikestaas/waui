@@ -508,29 +508,97 @@ enum StopKind {
     Picker,
 }
 
+/// The context a tab stop belongs to: the main app, a window (by handle), or
+/// a dialog (by id). The ring is contained to a context — tabbing wraps
+/// within it, not across to the main app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StopContext {
+    Main,
+    Window(u32),
+    Dialog(u32),
+}
+
+/// The context a walk carries down the tree: whether the node is in a window
+/// (a positioned container, for the tile/closer decision), the window's
+/// handle (the ring is contained to it), and the enclosing dialog's id (its
+/// modal content contains the ring).
+#[derive(Clone, Copy)]
+struct RingCtx {
+    in_window: bool,
+    window: Option<u32>,
+    dialog: Option<u32>,
+}
+
+impl RingCtx {
+    const MAIN: RingCtx = RingCtx {
+        in_window: false,
+        window: None,
+        dialog: None,
+    };
+
+    /// The context a stop at this point in the walk belongs to: a dialog (its
+    /// modal content) over a window over the main app.
+    fn stop_context(&self) -> StopContext {
+        match self.dialog {
+            Some(d) => StopContext::Dialog(d),
+            None => match self.window {
+                Some(h) => StopContext::Window(h),
+                None => StopContext::Main,
+            },
+        }
+    }
+}
+
 /// One widget the keyboard ring can move to: its id, the surface it belongs
 /// to (the main app's and a panel's id spaces overlap, so the surface is
-/// part of the identity), and its kind.
+/// part of the identity), its kind, and the context the ring is contained to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct FocusStop {
     id: u32,
     owner: Surface,
     kind: StopKind,
+    context: StopContext,
+}
+
+/// The window handle of a positioned container: the id of a content slot in
+/// its subtree (a container whose id is an opened entry's handle). `None` if
+/// the container holds no open entry (a positioned container that is not a
+/// window).
+fn window_handle(node: &Tree, panels: &[(u32, &Tree)]) -> Option<u32> {
+    match node {
+        Tree::Row(id, _, _, children) | Tree::Column(id, _, _, children) => {
+            if let Some(i) = id {
+                if panels.iter().any(|(h, _)| *h == *i) {
+                    return Some(*i);
+                }
+            }
+            children.iter().find_map(|c| window_handle(c, panels))
+        }
+        _ => None,
+    }
+}
+
+/// The open entries' handles and trees: what the ring's walk needs from a
+/// panel (the handle for content-slot detection, the tree to inline).
+fn panel_refs(panels: &[Panel]) -> Vec<(u32, &Tree)> {
+    panels.iter().map(|p| (p.handle, &p.tree)).collect()
 }
 
 /// The tree's tab stops, in pre-order: every actionable widget — a button,
-/// an input, a link, and a pointer container (a grid tile, or a window's
-/// close marker). A content slot (a container whose id is an opened entry's
-/// handle) inlines that panel's stops in its place, owned by the panel. A
-/// positioned container and everything under it is a window: its pointer
-/// containers are chrome (a close), not grid tiles. A widget the component
-/// gave no id is unaddressable (the WIT identity note), so it is not a stop.
+/// an input, a link, a picker, a dialog's content, and a pointer container
+/// (a grid tile, or a window's close marker). A content slot (a container
+/// whose id is an opened entry's handle) inlines that panel's stops in its
+/// place, owned by the panel. A positioned container and everything under it
+/// is a window. Each stop is tagged with the context the ring is contained
+/// to: the main app, a window (by handle), or a dialog (by id). A widget the
+/// component gave no id is unaddressable (the WIT identity note), so it is
+/// not a stop.
 fn focus_stops(
     node: &Tree,
     surface: Surface,
     has_registry: bool,
-    in_window: bool,
-    panels: &[Panel],
+    ctx: &RingCtx,
+    panels: &[(u32, &Tree)],
     out: &mut Vec<FocusStop>,
 ) {
     match node {
@@ -540,6 +608,7 @@ fn focus_stops(
                     id: *i,
                     owner: surface,
                     kind: StopKind::Button,
+                    context: ctx.stop_context(),
                 });
             }
         }
@@ -549,6 +618,7 @@ fn focus_stops(
                     id: *i,
                     owner: surface,
                     kind: StopKind::Input,
+                    context: ctx.stop_context(),
                 });
             }
         }
@@ -558,6 +628,7 @@ fn focus_stops(
                     id: *i,
                     owner: surface,
                     kind: StopKind::Link,
+                    context: ctx.stop_context(),
                 });
             }
         }
@@ -565,18 +636,11 @@ fn focus_stops(
             // A content slot (id = an opened entry's handle): inline that
             // panel's stops in its place, owned by the panel. A panel runs a
             // demo, not a multi-component app, so its tree seats no panels.
-            // The slot's windowing context carries over (its pointer
-            // containers are the window's chrome, not grid tiles).
+            // The slot's ring context carries over (its stops are the
+            // window's, not the main app's).
             if let Some(i) = id {
-                if let Some(panel) = panels.iter().find(|p| p.handle == *i) {
-                    focus_stops(
-                        &panel.tree,
-                        Surface::Panel(panel.handle),
-                        false,
-                        in_window,
-                        &EMPTY_PANELS,
-                        out,
-                    );
+                if let Some((handle, tree)) = panels.iter().find(|(h, _)| *h == *i) {
+                    focus_stops(tree, Surface::Panel(*handle), false, ctx, &[], out);
                     return;
                 }
             }
@@ -584,21 +648,35 @@ fn focus_stops(
             // registry host, outside a window): enter opens its entry. One
             // in a window (its close marker): enter clicks it (a close).
             if let Some(i) = id {
-                if is_tile(style) && (in_window || has_registry) {
+                if is_tile(style) && (ctx.in_window || has_registry) {
                     out.push(FocusStop {
                         id: *i,
                         owner: surface,
-                        kind: if has_registry && !in_window {
+                        kind: if has_registry && !ctx.in_window {
                             StopKind::Tile
                         } else {
                             StopKind::Clicker
                         },
+                        context: ctx.stop_context(),
                     });
                 }
             }
-            let in_window = in_window || style.positioned;
-            for child in children {
-                focus_stops(child, surface, has_registry, in_window, panels, out);
+            // A positioned container is a window root: its handle is a
+            // content slot in its subtree. Everything under it (and the
+            // slot's inlined content) is in the window's context.
+            let in_window = ctx.in_window || style.positioned;
+            let window = if style.positioned && ctx.window.is_none() {
+                window_handle(node, panels)
+            } else {
+                ctx.window
+            };
+            let child = RingCtx {
+                in_window,
+                window,
+                dialog: ctx.dialog,
+            };
+            for c in children {
+                focus_stops(c, surface, has_registry, &child, panels, out);
             }
         }
         // Text and images are display-only.
@@ -609,19 +687,48 @@ fn focus_stops(
                     id: *i,
                     owner: surface,
                     kind: StopKind::Picker,
+                    context: ctx.stop_context(),
                 });
             }
         }
-        // A dialog is modal: the ring never enters it (a dialog input is
-        // clicked, like the web), and its children are not stops.
-        Tree::Dialog(..) => {}
+        // A dialog's content is modal: its stops belong to the dialog's
+        // context, and the ring wraps within it. An id-less dialog inherits
+        // the enclosing context (it has no identity to contain to).
+        Tree::Dialog(id, _, _, children) => {
+            let dialog = match id {
+                Some(d) => Some(*d),
+                None => ctx.dialog,
+            };
+            let child = RingCtx { dialog, ..*ctx };
+            for c in children {
+                focus_stops(c, surface, has_registry, &child, panels, out);
+            }
+        }
     }
 }
 
-/// The ring's next target: the neighbor of `focused` in `stops` (wrapping;
-/// `shift` goes back), or the first stop (or the last, with shift) when the
-/// ring is not on one of them (a stale focus is dropped with it). `None`
-/// when there are no stops.
+/// The context the ring is in: a dialog (modal — its content contains the
+/// ring even when the ring was last on the main-app stop that opened it),
+/// else the focused stop's context (a window's, or the main app's when the
+/// ring is not on a stop).
+fn active_context(stops: &[FocusStop], focused: Option<(u32, Surface)>) -> StopContext {
+    if let Some(s) = stops
+        .iter()
+        .find(|s| matches!(s.context, StopContext::Dialog(_)))
+    {
+        return s.context;
+    }
+    match focused.and_then(|f| stops.iter().find(|s| (s.id, s.owner) == f)) {
+        Some(s) => s.context,
+        None => StopContext::Main,
+    }
+}
+
+/// The ring's next target: the neighbor of `focused` within its context
+/// (wrapping at both ends; `shift` goes back), or the context's first stop
+/// (or its last, with shift) when the ring is not on one of the context's
+/// stops (a stale focus is dropped with it, and a dialog is entered from
+/// anywhere). `None` when the context holds no stops.
 fn ring_next(
     stops: &[FocusStop],
     focused: Option<(u32, Surface)>,
@@ -630,17 +737,25 @@ fn ring_next(
     if stops.is_empty() {
         return None;
     }
-    match focused.and_then(|f| stops.iter().position(|s| (s.id, s.owner) == f)) {
-        Some(i) => {
-            let n = stops.len();
-            let s = &stops[(i + if shift { n - 1 } else { 1 }) % n];
-            Some((s.id, s.owner))
-        }
-        None => {
-            let s = if shift { stops.last()? } else { stops.first()? };
-            Some((s.id, s.owner))
-        }
+    let ctx = active_context(stops, focused);
+    let ctx_stops: Vec<&FocusStop> = stops.iter().filter(|s| s.context == ctx).collect();
+    let n = ctx_stops.len();
+    if n == 0 {
+        return None;
     }
+    let pos = focused.and_then(|f| ctx_stops.iter().position(|s| (s.id, s.owner) == f));
+    let idx = match pos {
+        Some(i) => (i + if shift { n - 1 } else { 1 }) % n,
+        None => {
+            if shift {
+                n - 1
+            } else {
+                0
+            }
+        }
+    };
+    let s = &ctx_stops[idx];
+    Some((s.id, s.owner))
 }
 
 /// The iced widget id of the input on `surface` with `id`: a surface-
@@ -693,19 +808,25 @@ fn is_stop(state: &State, surface: Surface, id: u32) -> bool {
                 &state.tree,
                 Surface::Main,
                 has_registry,
-                false,
-                &host.panels,
+                &RingCtx::MAIN,
+                &panel_refs(&host.panels),
                 &mut stops,
             );
         }
         Surface::Panel(handle) => {
+            // The panel is a window's content: its pointer containers are
+            // stops. The context does not affect the id/owner match.
+            let ctx = RingCtx {
+                in_window: true,
+                ..RingCtx::MAIN
+            };
             if let Some(panel) = host.panels.iter().find(|p| p.handle == handle) {
                 focus_stops(
                     &panel.tree,
                     Surface::Panel(handle),
                     false,
-                    true,
-                    &EMPTY_PANELS,
+                    &ctx,
+                    &[],
                     &mut stops,
                 );
             }
@@ -728,12 +849,16 @@ fn seat_ring_into_new_window(state: &mut State, before: usize, task: &mut iced::
         return;
     };
     let mut stops = Vec::new();
+    let ctx = RingCtx {
+        in_window: true,
+        ..RingCtx::MAIN
+    };
     focus_stops(
         &panel.tree,
         Surface::Panel(panel.handle),
         false,
-        true,
-        &EMPTY_PANELS,
+        &ctx,
+        &[],
         &mut stops,
     );
     let Some(s) = stops.first() else {
@@ -1318,8 +1443,8 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                 &state.tree,
                 Surface::Main,
                 has_registry,
-                false,
-                &state.store.data().panels,
+                &RingCtx::MAIN,
+                &panel_refs(&state.store.data().panels),
                 &mut stops,
             );
             let focused = state.focus;
@@ -3942,7 +4067,9 @@ mod focus_tests {
     //! movement, and the key names the host reports.
 
     use super::*;
-    use host_shared::waui::ui::widget::{Align as WAlign, Cursor as WCursor, Style as WStyle};
+    use host_shared::waui::ui::widget::{
+        Align as WAlign, Cursor as WCursor, Direction as WDirection, Style as WStyle,
+    };
 
     /// A tile: a pointer container with an id.
     fn tile(id: u32) -> Tree {
@@ -4011,13 +4138,14 @@ mod focus_tests {
         )
     }
 
-    /// A stop with `id`, on the main surface, of `kind` (for the ring's
-    /// movement tests).
+    /// A stop with `id`, on the main surface, of `kind`, in the main
+    /// context (for the ring's movement tests).
     fn stop(id: u32, kind: StopKind) -> FocusStop {
         FocusStop {
             id,
             owner: Surface::Main,
             kind,
+            context: StopContext::Main,
         }
     }
 
@@ -4040,7 +4168,7 @@ mod focus_tests {
             ],
         );
         let mut stops = Vec::new();
-        focus_stops(&tree, Surface::Main, true, false, &[], &mut stops);
+        focus_stops(&tree, Surface::Main, true, &RingCtx::MAIN, &[], &mut stops);
         assert_eq!(
             stops,
             vec![
@@ -4058,7 +4186,7 @@ mod focus_tests {
         // A standalone host has no tiles; a window's close marker is still a
         // stop (a close).
         let mut stops = Vec::new();
-        focus_stops(&tree, Surface::Main, false, false, &[], &mut stops);
+        focus_stops(&tree, Surface::Main, false, &RingCtx::MAIN, &[], &mut stops);
         assert_eq!(
             stops
                 .iter()
@@ -4124,7 +4252,7 @@ mod focus_tests {
             ],
         );
         let mut stops = Vec::new();
-        focus_stops(&tree, Surface::Main, true, false, &[], &mut stops);
+        focus_stops(&tree, Surface::Main, true, &RingCtx::MAIN, &[], &mut stops);
         assert!(stops.is_empty());
     }
 
@@ -4170,6 +4298,7 @@ mod focus_tests {
                 id: 1,
                 owner: Surface::Panel(10_000),
                 kind: StopKind::Button,
+                context: StopContext::Main,
             },
         ];
         assert_eq!(
@@ -4179,6 +4308,103 @@ mod focus_tests {
         // No stops: nowhere to move.
         assert_eq!(ring_next(&[], None, false), None);
         assert_eq!(ring_next(&[], Some((1, Surface::Main)), true), None);
+    }
+
+    #[test]
+    fn the_ring_is_contained_to_a_window() {
+        // A main button, then a window (positioned) whose content slot (id
+        // 5) inlines a panel holding a button and an input. The window's
+        // stops are in the window's context; the main button is in the main
+        // context.
+        let content_slot = Tree::Row(
+            Some(5),
+            WAlign::Center,
+            ContainerStyle::default(),
+            Vec::new(),
+        );
+        let tree = Tree::Column(
+            Some(1),
+            WAlign::Start,
+            ContainerStyle::default(),
+            vec![button(2), window(vec![content_slot])],
+        );
+        let panel_tree = Tree::Column(
+            None,
+            WAlign::Start,
+            ContainerStyle::default(),
+            vec![button(78), input(79)],
+        );
+        let panels = vec![(5u32, &panel_tree)];
+        let mut stops = Vec::new();
+        focus_stops(
+            &tree,
+            Surface::Main,
+            true,
+            &RingCtx::MAIN,
+            &panels,
+            &mut stops,
+        );
+        // The main button is in the main context; the window's inlined stops
+        // are in the window's context.
+        assert_eq!(stops[0].context, StopContext::Main);
+        assert_eq!(stops[1].context, StopContext::Window(5));
+        assert_eq!(stops[2].context, StopContext::Window(5));
+        // Tabbing from the lone main stop wraps to itself (it does not fall
+        // through to the window).
+        assert_eq!(
+            ring_next(&stops, Some((2, Surface::Main)), false),
+            Some((2, Surface::Main))
+        );
+        // Tabbing from a window stop wraps within the window.
+        assert_eq!(
+            ring_next(&stops, Some((78, Surface::Panel(5))), false),
+            Some((79, Surface::Panel(5)))
+        );
+        assert_eq!(
+            ring_next(&stops, Some((79, Surface::Panel(5))), false),
+            Some((78, Surface::Panel(5)))
+        );
+        // Shift+tab from a window stop wraps back within the window.
+        assert_eq!(
+            ring_next(&stops, Some((78, Surface::Panel(5))), true),
+            Some((79, Surface::Panel(5)))
+        );
+    }
+
+    #[test]
+    fn the_ring_is_contained_to_a_dialog() {
+        // A main button, then a dialog (id 10) holding a button. The dialog
+        // is modal: its stop is in the dialog's context, and the ring wraps
+        // within it (and enters it from the main stop).
+        let dialog = Tree::Dialog(
+            Some(10),
+            WDirection::Column,
+            WAlign::Center,
+            vec![button(11)],
+        );
+        let tree = Tree::Column(
+            Some(1),
+            WAlign::Start,
+            ContainerStyle::default(),
+            vec![button(2), dialog],
+        );
+        let mut stops = Vec::new();
+        focus_stops(&tree, Surface::Main, true, &RingCtx::MAIN, &[], &mut stops);
+        // The main button is in the main context; the dialog's button is in
+        // the dialog's context.
+        assert_eq!(stops[0].context, StopContext::Main);
+        assert_eq!(stops[1].context, StopContext::Dialog(10));
+        // The dialog is modal: tabbing from the main stop enters it.
+        assert_eq!(
+            ring_next(&stops, Some((2, Surface::Main)), false),
+            Some((11, Surface::Main))
+        );
+        // And the ring wraps within the dialog (its lone stop wraps to
+        // itself).
+        assert_eq!(
+            ring_next(&stops, Some((11, Surface::Main)), false),
+            Some((11, Surface::Main))
+        );
     }
 
     #[test]

@@ -313,6 +313,75 @@ function defineDesktopTests(url) {
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
   });
 
+  // The tab ring is contained to a window: tabbing from its last stop wraps
+  // to its first (and shift+tab the reverse), never falling through to the
+  // main app. The counter's window stops, in DOM order: the close marker,
+  // the title line's link, the "+" button, the "-" button.
+  test('the tab ring is contained to a window', async ({ page }) => {
+    await page.keyboard.press('Tab'); // the menu bar's link
+    await page.keyboard.press('Tab'); // the demo picker
+    await page.keyboard.press('Tab'); // the help trigger
+    await page.keyboard.press('Tab'); // the first tile (counter)
+    await page.keyboard.press('Enter'); // open; focus lands on the "+" button
+    const w = win(page, 10000);
+    await expect(w).toHaveCount(1);
+    await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
+    // Tab to the window's last stop (the "-" button).
+    await page.keyboard.press('Tab');
+    await expect(w.locator('[data-id="10000"] button[data-id="4"]')).toBeFocused();
+    // Tab wraps to the window's first stop (the close marker), not the main
+    // app: the ring is contained to the window.
+    await page.keyboard.press('Tab');
+    await expect(w.locator('[data-id="410000"]')).toBeFocused();
+    // Shift+tab wraps back to the window's last stop.
+    await page.keyboard.press('Shift+Tab');
+    await expect(w.locator('[data-id="10000"] button[data-id="4"]')).toBeFocused();
+    // The window is still open: the ring never left it.
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
+  });
+
+  // A modal dialog's content contains the ring: with the dialog open, a tab
+  // from a main-app stop jumps into it (the dialog traps the ring), and it
+  // wraps in place (its single stop) rather than escaping to the main app.
+  test('the tab ring is contained to the help dialog', async ({ page }) => {
+    // Open the dialog from the help trigger (a main-app stop); focus stays on
+    // the trigger.
+    await page.locator('#app [data-id="9"]').click();
+    await expect(page.locator('#app .waui-dialog')).toHaveCount(1);
+    // A tab jumps into the dialog (its close button), not to the next main
+    // stop: the dialog is modal and traps the ring.
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#app .waui-dialog button[data-id="11"]')).toBeFocused();
+    // The dialog's single stop wraps to itself, forward and back: the ring
+    // stays in the dialog.
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#app .waui-dialog button[data-id="11"]')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#app .waui-dialog button[data-id="11"]')).toBeFocused();
+  });
+
+  // The main app's ring is contained to the main app: with a window open,
+  // tabbing from the last tile wraps to the first main stop, not into the
+  // window (the window is a separate context, entered by its open action).
+  test('the main ring wraps among the main stops, not into an open window', async ({ page }) => {
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
+    await tiles.nth(0).dblclick(); // counter
+    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
+    // Focus the last tile (a main-app stop); the window is open but is a
+    // separate context.
+    await tiles.nth(8).focus();
+    await expect(tiles.nth(8)).toBeFocused();
+    // Tab wraps to the first main stop (the menu bar's link), not into the
+    // window's close marker. Scoped to the menu bar: the open window's title
+    // line carries its own link (the same id), and the strict mode would
+    // refuse to say which one is focused.
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#app [data-id="2"] a.waui-link')).toBeFocused();
+    // Shift+tab from the first main stop wraps to the last tile.
+    await page.keyboard.press('Shift+Tab');
+    await expect(tiles.nth(8)).toBeFocused();
+  });
+
   test('escape from a tile closes the frontmost window', async ({ page }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     await tiles.nth(0).dblclick();

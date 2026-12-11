@@ -300,7 +300,7 @@ the site chrome, the demos, and the contract gaps.
   text node is display-only there) and is not a tab stop on the web host.
   Make it an id'd container with a pointer cursor — the close-marker
   pattern — so it is a click target and a tab stop on every host.
-- [ ] Tab stops should be contained to their context: a focused window
+- [x] Tab stops should be contained to their context: a focused window
   wraps from the grip back to the title bar, and a dialog's content does
   the same, instead of falling through to the main app.
 - [ ] Selecting a tile on the desktop sets the current tab stop; tabbing

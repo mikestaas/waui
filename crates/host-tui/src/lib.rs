@@ -1941,14 +1941,56 @@ pub fn target_rect(
 // inputs, links, and (on a multi-window host) tiles and the windows' close
 // markers — in pre-order.
 
+/// The context a tab stop belongs to: the main app, a window (by handle), or
+/// a dialog (by id). The ring is contained to a context — tabbing wraps
+/// within it, not across to the main app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopContext {
+    Main,
+    Window(u32),
+    Dialog(u32),
+}
+
+/// The context a walk carries down the tree: whether the node is in a window
+/// (a positioned container, for the tile/closer decision), the window's
+/// handle (the ring is contained to it), and the enclosing dialog's id (its
+/// modal content contains the ring).
+#[derive(Clone, Copy)]
+struct RingCtx {
+    in_window: bool,
+    window: Option<u32>,
+    dialog: Option<u32>,
+}
+
+impl RingCtx {
+    const MAIN: RingCtx = RingCtx {
+        in_window: false,
+        window: None,
+        dialog: None,
+    };
+
+    /// The context a stop at this point in the walk belongs to: a dialog (its
+    /// modal content) over a window over the main app.
+    fn stop_context(&self) -> StopContext {
+        match self.dialog {
+            Some(d) => StopContext::Dialog(d),
+            None => match self.window {
+                Some(h) => StopContext::Window(h),
+                None => StopContext::Main,
+            },
+        }
+    }
+}
+
 /// One widget the focus ring can move to: its id, whether it is a text
 /// input (printable keys type into it; enter/space does not activate it),
 /// whether it is a tile (enter opens its entry, not a click), whether it is
 /// a link (enter opens its URL, the host's action), whether it is a picker
 /// (arrows step its selection, enter/space commit it, the host's action),
 /// the surface it belongs to (0 = the app, else a window's handle) — events
-/// activate the owning surface's component — and the node's cursor (a `grab`
-/// or `resize` cursor marks window chrome the arrow keys move, a nudge).
+/// activate the owning surface's component — the context the ring is
+/// contained to, and the node's cursor (a `grab` or `resize` cursor marks
+/// window chrome the arrow keys move, a nudge).
 #[derive(Clone, Copy)]
 pub struct FocusTarget {
     pub id: u32,
@@ -1957,21 +1999,43 @@ pub struct FocusTarget {
     pub is_link: bool,
     pub is_picker: bool,
     pub owner: u32,
+    pub context: StopContext,
     pub cursor: WCursor,
 }
 
+/// The window handle of a positioned container: the id of a content slot in
+/// its subtree (a container whose id is an open window's handle). `None` if
+/// the container holds no open window (a positioned container that is not a
+/// window).
+fn window_handle(node: &Tree, windows: &[Window]) -> Option<u32> {
+    match node {
+        Tree::Row(id, _, _, children) | Tree::Column(id, _, _, children) => {
+            if let Some(i) = id {
+                if windows.iter().any(|w| w.handle == *i) {
+                    return Some(*i);
+                }
+            }
+            children.iter().find_map(|c| window_handle(c, windows))
+        }
+        _ => None,
+    }
+}
+
 /// The ring's targets in pre-order: every actionable widget — a button, an
-/// input, a link, and a pointer container (a grid tile, or a window's
-/// close marker). A content slot (a container whose id is a window's
-/// handle) inlines that window's focusables in its place, so one ring spans
-/// the app and every open window. `in_window` marks a node under a
-/// positioned container (a window) or in a window's content: its pointer
-/// containers are window chrome (a close), not grid tiles.
+/// input, a link, a picker, a dialog's content, and a pointer container (a
+/// grid tile, or a window's close marker). A content slot (a container whose
+/// id is a window's handle) inlines that window's focusables in its place, so
+/// one ring spans the app and every open window. A positioned container and
+/// everything under it is a window. Each stop is tagged with the context the
+/// ring is contained to: the main app, a window (by handle), or a dialog (by
+/// id). `in_window` marks a node under a positioned container (a window) or
+/// in a window's content: its pointer containers are window chrome (a close),
+/// not grid tiles.
 fn focusables(
     node: &Tree,
     out: &mut Vec<FocusTarget>,
     has_registry: bool,
-    in_window: bool,
+    ctx: &RingCtx,
     windows: &[Window],
     owner: u32,
 ) {
@@ -1987,6 +2051,7 @@ fn focusables(
                     is_link: false,
                     is_picker: false,
                     owner,
+                    context: ctx.stop_context(),
                     cursor: WCursor::Default,
                 });
             }
@@ -2002,6 +2067,7 @@ fn focusables(
                     is_link: false,
                     is_picker: false,
                     owner,
+                    context: ctx.stop_context(),
                     cursor: WCursor::Default,
                 });
             }
@@ -2018,17 +2084,19 @@ fn focusables(
                     is_link: true,
                     is_picker: false,
                     owner,
+                    context: ctx.stop_context(),
                     cursor: WCursor::Default,
                 });
             }
         }
         Tree::Row(id, _, style, children) | Tree::Column(id, _, style, children) => {
             // A content slot (id = a window's handle): inline that window's
-            // focusables in its place, owned by the window. A window's
-            // content is in a window, whatever the slot's own context.
+            // focusables in its place, owned by the window. The slot's ring
+            // context carries over (its stops are the window's, not the main
+            // app's).
             if let Some(i) = id {
                 if let Some(win) = windows.iter().find(|w| w.handle == *i) {
-                    focusables(&win.tree, out, false, true, windows, *i);
+                    focusables(&win.tree, out, false, ctx, windows, *i);
                     return;
                 }
             }
@@ -2042,24 +2110,38 @@ fn focusables(
             if let Some(i) = id {
                 let actionable =
                     is_tile(style) || matches!(style.cursor, WCursor::Grab | WCursor::Resize);
-                if actionable && (in_window || has_registry) {
+                if actionable && (ctx.in_window || has_registry) {
                     out.push(FocusTarget {
                         id: *i,
                         is_input: false,
                         // The tile's double-click-open is for pointer
                         // containers only; a grab/resize chrome gets a
                         // click, never an open.
-                        is_tile: has_registry && !in_window && is_tile(style),
+                        is_tile: has_registry && !ctx.in_window && is_tile(style),
                         is_link: false,
                         is_picker: false,
                         owner,
+                        context: ctx.stop_context(),
                         cursor: style.cursor,
                     });
                 }
             }
-            let in_window = in_window || style.positioned;
-            for child in children {
-                focusables(child, out, has_registry, in_window, windows, owner);
+            // A positioned container is a window root: its handle is a
+            // content slot in its subtree. Everything under it (and the
+            // slot's inlined content) is in the window's context.
+            let in_window = ctx.in_window || style.positioned;
+            let window = if style.positioned && ctx.window.is_none() {
+                window_handle(node, windows)
+            } else {
+                ctx.window
+            };
+            let child = RingCtx {
+                in_window,
+                window,
+                dialog: ctx.dialog,
+            };
+            for c in children {
+                focusables(c, out, has_registry, &child, windows, owner);
             }
         }
         // A picker the component gave an id is a stop: the arrows step its
@@ -2074,13 +2156,24 @@ fn focusables(
                     is_link: false,
                     is_picker: true,
                     owner,
+                    context: ctx.stop_context(),
                     cursor: WCursor::Default,
                 });
             }
         }
-        // A dialog is a modal overlay: the ring never enters it (its
-        // children are reached by pointer, not by the tab ring).
-        Tree::Dialog(..) => {}
+        // A dialog's content is modal: its stops belong to the dialog's
+        // context, and the ring wraps within it. An id-less dialog inherits
+        // the enclosing context (it has no identity to contain to).
+        Tree::Dialog(id, _, _, children) => {
+            let dialog = match id {
+                Some(d) => Some(*d),
+                None => ctx.dialog,
+            };
+            let child = RingCtx { dialog, ..*ctx };
+            for c in children {
+                focusables(c, out, has_registry, &child, windows, owner);
+            }
+        }
         // Text and images are display-only.
         Tree::Text(..) | Tree::Image(..) => {}
     }
@@ -2153,7 +2246,14 @@ pub fn open_url(url: &str) {
 /// range otherwise.
 pub fn reseat(tree: &Tree, has_registry: bool, windows: &[Window], surf: &mut Surface) {
     surf.targets.clear();
-    focusables(tree, &mut surf.targets, has_registry, false, windows, 0);
+    focusables(
+        tree,
+        &mut surf.targets,
+        has_registry,
+        &RingCtx::MAIN,
+        windows,
+        0,
+    );
     if surf.targets.is_empty() {
         surf.focus_idx = 0;
         surf.focus = None;
@@ -2164,17 +2264,49 @@ pub fn reseat(tree: &Tree, has_registry: bool, windows: &[Window], surf: &mut Su
     }
 }
 
-/// Move the ring to its neighbor stop: `back` for the previous, wrapping to
-/// the last; else the next, wrapping to the first. The modulo keeps the index
-/// in range: a raw wrap would leave it out of range, and the next re-seat's
-/// `%= n` maps the overflow to an arbitrary stop, not the neighbor.
+/// The context the ring is in: a dialog (modal — its content contains the
+/// ring even when the ring was last on the main-app stop that opened it),
+/// else the focused stop's context (a window's, or the main app's when the
+/// ring is not on a stop).
+fn active_context(targets: &[FocusTarget], focus_idx: usize) -> StopContext {
+    if let Some(t) = targets
+        .iter()
+        .find(|t| matches!(t.context, StopContext::Dialog(_)))
+    {
+        return t.context;
+    }
+    targets
+        .get(focus_idx % targets.len())
+        .map(|t| t.context)
+        .unwrap_or(StopContext::Main)
+}
+
+/// Move the ring to its neighbor stop within its context: `back` for the
+/// previous, wrapping to the context's last; else the next, wrapping to the
+/// context's first. The ring is contained to a context (the main app, a
+/// window, or a dialog) — tabbing wraps within it, not across to the main
+/// app. A stale focus (the focused stop left its context, a closed window)
+/// drops to the context's first stop (or its last, with shift). The index is
+/// always left in range: a raw wrap would leave it out of range, and the next
+/// re-seat's `%= n` maps the overflow to an arbitrary stop, not the neighbor.
 pub fn step_focus(surf: &mut Surface, back: bool) {
     let n = surf.targets.len();
     if n == 0 {
         return;
     }
     let i = surf.focus_idx % n;
-    surf.focus_idx = if back { (i + n - 1) % n } else { (i + 1) % n };
+    let ctx = active_context(&surf.targets, i);
+    // The context's stops, as positions in the full list (pre-order).
+    let ctx_idx: Vec<usize> = (0..n).filter(|&k| surf.targets[k].context == ctx).collect();
+    let m = ctx_idx.len();
+    if m == 0 {
+        return;
+    }
+    let pos = ctx_idx.iter().position(|&k| k == i);
+    surf.focus_idx = match pos {
+        Some(p) => ctx_idx[(p + if back { m - 1 } else { 1 }) % m],
+        None => ctx_idx[if back { m - 1 } else { 0 }],
+    };
 }
 
 /// The active surface's ring: always the app's. The ring is unified — it
@@ -2612,7 +2744,8 @@ mod tests {
         );
     }
 
-    /// A ring of `n` targets, the ring on index `idx`.
+    /// A ring of `n` targets, all in the main app's context, the ring on
+    /// index `idx`.
     fn surf(n: usize, idx: usize) -> Surface {
         Surface {
             focus_idx: idx,
@@ -2624,6 +2757,32 @@ mod tests {
                     is_link: false,
                     is_picker: false,
                     owner: 0,
+                    context: StopContext::Main,
+                    cursor: WCursor::Default,
+                })
+                .collect(),
+            ..Surface::default()
+        }
+    }
+
+    /// A ring of two contexts: `main` main-app stops, then `win` window stops
+    /// (the window's handle). The ring on index `idx`.
+    fn surf_ctx(main: usize, win: usize, idx: usize) -> Surface {
+        Surface {
+            focus_idx: idx,
+            targets: (0..(main + win) as u32)
+                .map(|id| FocusTarget {
+                    id,
+                    is_input: false,
+                    is_tile: false,
+                    is_link: false,
+                    is_picker: false,
+                    owner: if (id as usize) < main { 0 } else { 10000 },
+                    context: if (id as usize) < main {
+                        StopContext::Main
+                    } else {
+                        StopContext::Window(10000)
+                    },
                     cursor: WCursor::Default,
                 })
                 .collect(),
@@ -2700,5 +2859,111 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A window's stops are contained: a back step from the window's first
+    /// stop wraps to the window's last, not to the main app's last stop. The
+    /// main app and the window are separate contexts; the ring never crosses
+    /// from one to the other on a tab.
+    #[test]
+    fn the_ring_is_contained_to_a_window() {
+        // main stops [0, 1, 2], window stops [3, 4, 5] (handle 10000).
+        // The ring on the window's first stop (3).
+        let mut s = surf_ctx(3, 3, 3);
+        step_focus(&mut s, true);
+        assert_eq!(
+            s.focus_idx, 5,
+            "a back step from the window's first stop wraps to the window's last"
+        );
+        // A forward step from the window's last wraps to the window's first,
+        // not to a main stop.
+        let mut s = surf_ctx(3, 3, 5);
+        step_focus(&mut s, false);
+        assert_eq!(
+            s.focus_idx, 3,
+            "a forward step from the window's last wraps to the window's first"
+        );
+        // The main app is likewise contained: a forward step from its last
+        // stop wraps to its first, not into the window.
+        let mut s = surf_ctx(3, 3, 2);
+        step_focus(&mut s, false);
+        assert_eq!(
+            s.focus_idx, 0,
+            "a forward step from the main app's last wraps to the main app's first"
+        );
+    }
+
+    /// A dialog's stops trap the ring: a dialog present in the list wins over
+    /// the focused stop's context, so a tab wraps within the dialog even when
+    /// the ring was last on a main-app stop (the one that opened it).
+    #[test]
+    fn the_ring_is_contained_to_a_dialog() {
+        // main stops [0, 1], dialog stops [2, 3] (id 10). The ring on a main
+        // stop (0) — but the dialog is open, so the trap engages.
+        let mut s = Surface {
+            focus_idx: 0,
+            targets: vec![
+                FocusTarget {
+                    id: 0,
+                    is_input: false,
+                    is_tile: false,
+                    is_link: false,
+                    is_picker: false,
+                    owner: 0,
+                    context: StopContext::Main,
+                    cursor: WCursor::Default,
+                },
+                FocusTarget {
+                    id: 1,
+                    is_input: false,
+                    is_tile: false,
+                    is_link: false,
+                    is_picker: false,
+                    owner: 0,
+                    context: StopContext::Main,
+                    cursor: WCursor::Default,
+                },
+                FocusTarget {
+                    id: 2,
+                    is_input: false,
+                    is_tile: false,
+                    is_link: false,
+                    is_picker: false,
+                    owner: 0,
+                    context: StopContext::Dialog(10),
+                    cursor: WCursor::Default,
+                },
+                FocusTarget {
+                    id: 3,
+                    is_input: false,
+                    is_tile: false,
+                    is_link: false,
+                    is_picker: false,
+                    owner: 0,
+                    context: StopContext::Dialog(10),
+                    cursor: WCursor::Default,
+                },
+            ],
+            ..Surface::default()
+        };
+        // The dialog is present: the ring enters it (its first stop), not the
+        // main app's next.
+        step_focus(&mut s, false);
+        assert_eq!(
+            s.focus_idx, 2,
+            "with a dialog open, a forward step enters the dialog's first stop"
+        );
+        // And it wraps within the dialog: from the dialog's last back to its
+        // first, never to the main app.
+        let mut s = Surface {
+            focus_idx: 3,
+            targets: s.targets.clone(),
+            ..Surface::default()
+        };
+        step_focus(&mut s, true);
+        assert_eq!(
+            s.focus_idx, 2,
+            "a back step from the dialog's last wraps to the dialog's first"
+        );
     }
 }

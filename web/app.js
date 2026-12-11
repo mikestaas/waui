@@ -800,22 +800,102 @@ function keyName(e) {
   return prefix ? prefix + '+' + e.key : e.key;
 }
 
+// The tabbable elements under `root` (or the whole document), in DOM order:
+// the natively focusable leaves plus the host's pointer stops (the
+// cursor-pointer nodes it marked `tabindex="0"`). A disabled field and a
+// `tabindex="-1"` element are not stops.
+const TABBABLE = 'button, input, select, textarea, a[href], [tabindex]';
+function tabbables(root) {
+  return [...root.querySelectorAll(TABBABLE)].filter((el) => {
+    if (el.disabled) return false;
+    if (el.hasAttribute('tabindex')) return el.tabIndex >= 0;
+    return true;
+  });
+}
+
+// The open panels' window roots: for each, the innermost positioned ancestor
+// of its content slot (the window the component drew for it), or the panel's
+// fallback when the component no longer draws its slot. A slot with no
+// positioned ancestor is the main app's, not a window's.
+function windowRoots() {
+  const roots = [];
+  for (const [handle, p] of panels) {
+    const slot = slotEl(handle);
+    const root = slot ? slot.closest('.waui-positioned') : p.fallback;
+    if (root) roots.push(root);
+  }
+  return roots;
+}
+
+// The context the tab ring is in for `el`: a modal dialog (its content
+// contains the ring, even when focus sits outside it), else the window (or
+// fallback) that contains `el`, else null (the main app).
+function tabContext(el) {
+  const dialog = document.querySelector('.waui-dialog[data-id]');
+  if (dialog) return dialog;
+  const roots = windowRoots();
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    for (const root of roots) {
+      if (root.contains(n)) return root;
+    }
+  }
+  return null;
+}
+
+// The main app's tabbables: every tabbable in the document, minus the other
+// contexts' subtrees (the windows' and a dialog's).
+function mainTabbables() {
+  const excluded = windowRoots();
+  const dialog = document.querySelector('.waui-dialog[data-id]');
+  if (dialog) excluded.push(dialog);
+  return tabbables(document).filter((el) => !excluded.some((x) => x.contains(el)));
+}
+
+// A tab (without control): the host moves focus within the focused element's
+// context, wrapping at the context's edges — the ring is contained to the
+// main app, a window, or a dialog, and never crosses from one to another.
+// The element's neighbor in the context's tabbables, in DOM order; the
+// context's first (forward) or last (backward) when the focus sits outside
+// it.
+function tabStep(e, el) {
+  e.preventDefault();
+  const ctx = tabContext(el);
+  const list = ctx ? tabbables(ctx) : mainTabbables();
+  const m = list.length;
+  if (m === 0) return;
+  const i = list.indexOf(el);
+  const next = i === -1 ? (e.shiftKey ? m - 1 : 0) : (i + (e.shiftKey ? m - 1 : 1)) % m;
+  list[next].focus();
+}
+
 // A key: the host's name for it. Keys typed into a text input go to
 // `on-text` (the input event), not here; its enter is a submit
 // (`on-input-submit`), handled before the return.
 //
+// A tab (without control) is the host's: it moves focus within the focused
+// element's context, wrapping at the context's edges (tabStep), so neither it
+// nor a window raise reaches `on-key`. A tab held with control is the
+// window-switching chord, which the component owns, so it passes to the
+// forward.
+//
 // A focused stop (a tab stop) is the host's, not the component's: enter and
 // space activate it (a tile opens — a synthesized double-click, as a
 // double-activation would; a window's close marker closes — a single click),
-// and tab moves focus natively, so neither is forwarded to `on-key` (a tab on
-// a stop is focus movement, not a window raise). Activation is guarded on the
-// stop being the target: a focusable nested in a tile (a button) keeps its
-// own enter and space.
+// so neither is forwarded to `on-key` (a key on a stop is focus movement or
+// activation, not a window raise). Activation is guarded on the stop being
+// the target: a focusable nested in a tile (a button) keeps its own enter
+// and space.
 addEventListener('keydown', (e) => {
+  const el = e.target instanceof Element ? e.target : null;
+  if (!el) return;
+  if (e.key === 'Tab' && !e.ctrlKey) {
+    tabStep(e, el);
+    return;
+  }
   if (
-    e.target instanceof HTMLInputElement ||
-    e.target instanceof HTMLTextAreaElement ||
-    e.target instanceof HTMLSelectElement
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement
   ) {
     // Enter on a field is a submit (the world's `on-input-submit`), routed
     // to the field's surface, as the `input` event routes `on-text`.
@@ -832,8 +912,6 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  const el = e.target instanceof Element ? e.target : null;
-  if (!el) return;
   const stop = el.closest('[data-id].waui-cursor-pointer');
   if (stop && el === stop && (e.key === 'Enter' || e.key === ' ')) {
     e.preventDefault();
@@ -867,11 +945,6 @@ addEventListener('keydown', (e) => {
     window.open(el.href, '_blank', 'noopener');
     return;
   }
-  // A focused stop is the host's: tab moves focus natively, not a window
-  // raise. Inputs returned above; this covers buttons, links, and pointer
-  // stops. A tab held with control is the window-switching chord, which the
-  // component owns, so it passes to the forward.
-  if (el.tabIndex >= 0 && e.key === 'Tab' && !e.ctrlKey) return;
   app.key(keyName(e));
   refreshMain();
 });

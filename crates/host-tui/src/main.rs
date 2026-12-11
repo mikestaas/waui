@@ -663,15 +663,17 @@ fn main() {
                                 }
                             }
                             // Move the focus ring to the previous/next
-                            // focusable widget (wrapping). Tab and
-                            // shift+tab move it as on the iced host; with
-                            // no stops there is nothing to move, so the
-                            // key falls through to the forward below. The
-                            // ring is unified (the app's), so it spans the
-                            // app and every open window; `active` follows
-                            // the focused target's owner. A tab held with
-                            // control is the window-switching chord, which
-                            // the app owns, so it does not move the ring.
+                            // focusable widget, wrapping within the
+                            // focused stop's context (the main app, or the
+                            // window or dialog that owns the stop) — the
+                            // ring never crosses from one context to
+                            // another. Tab and shift+tab move it as on the
+                            // iced host; with no stops there is nothing to
+                            // move, so the key falls through to the forward
+                            // below. `active` follows the focused target's
+                            // owner. A tab held with control is the
+                            // window-switching chord, which the app owns, so
+                            // it does not move the ring.
                             KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => {
                                 if !app_surf.targets.is_empty()
                                     && (!ctrl

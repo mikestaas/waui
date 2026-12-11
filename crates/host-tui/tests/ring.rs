@@ -1,7 +1,9 @@
 //! The desktop's keyboard ring, driven headlessly through the component's
-//! exports. The ring must span the main app and every open window (each
-//! window's stops inlined at its content slot), survive a window opening,
-//! closing, and a main rebuild, and wrap at both ends.
+//! exports. The ring spans the main app and every open window (each window's
+//! stops inlined at its content slot), and is contained to a context: a tab
+//! wraps within the main app, within a window, or within a dialog — never
+//! across to the main app. It must survive a window opening, closing, and a
+//! main rebuild, and wrap at both ends of its context.
 //!
 //! The ring is host-local state (the surface's target list and index), so
 //! the test drives the desktop component — `view`, the tile's double-click,
@@ -11,7 +13,9 @@
 
 use host_shared::waui::ui::widget::Cursor as WCursor;
 use host_shared::{build_tree, read_manifest, App, Tree};
-use host_tui::{active_target, focus_newest_window, reseat, step_focus, Host, Surface};
+use host_tui::{
+    active_target, focus_newest_window, reseat, step_focus, Host, StopContext, Surface,
+};
 use wasmtime::component::*;
 use wasmtime::Store;
 use waui_test::{build_component, component_path, waui_root, RUST_BUILD_LOCK};
@@ -105,10 +109,10 @@ fn the_ring_spans_main_and_windows() {
         "the open window's stops should inline at its content slot"
     );
 
-    // The reported bug, end to end: the window takes the ring (its first
-    // stop, the title line's link), the user walks it back to the first
-    // stop (the link), and steps back once more — it must wrap to the last
-    // stop, not an arbitrary one.
+    // The window takes the ring on its first owned stop (the title line's
+    // link). The ring is contained to the window: a tab wraps within the
+    // window's stops (its chrome and its content), not across to the main
+    // app.
     let mut surf = Surface::default();
     {
         let windows = &store.data().windows;
@@ -118,35 +122,58 @@ fn the_ring_spans_main_and_windows() {
     assert_eq!(
         active_target(&mut store, &mut surf, 1),
         (5, false, false, true, false, 10000, WCursor::Default),
-        "the opened window should take the ring on its first stop"
+        "the opened window should take the ring on its first owned stop"
     );
-    let n = surf.targets.len();
-    while surf.focus_idx != 0 {
-        step_focus(&mut surf, true);
-        assert!(surf.focus_idx < n, "a step must keep the index in range");
-    }
+    // The window's stops, in ring order: its chrome (the title bar, the close
+    // marker), its content (the link, the buttons), and the grip. The first
+    // is the title bar; the last is the grip.
+    let win_first = surf
+        .targets
+        .iter()
+        .position(|t| matches!(t.context, StopContext::Window(10000)))
+        .expect("the window's stops should be in the ring");
+    let win_last = surf
+        .targets
+        .iter()
+        .rposition(|t| matches!(t.context, StopContext::Window(10000)))
+        .expect("the window's stops should be in the ring");
+    assert_eq!(
+        surf.targets[win_first].id, 210000,
+        "the window's first stop is its title bar"
+    );
+    assert_eq!(
+        surf.targets[win_last].id, 510000,
+        "the window's last stop is its grip"
+    );
+    // A back step from the window's first stop wraps to the window's last,
+    // not to the main app's last stop.
+    surf.focus_idx = win_first;
     step_focus(&mut surf, true);
     assert_eq!(
-        surf.focus_idx,
-        n - 1,
-        "a back step from the first stop must wrap to the last"
+        surf.focus_idx, win_last,
+        "a back step from the window's first stop must wrap to the window's last"
     );
     assert_eq!(
         active_target(&mut store, &mut surf, 1),
         (510000, false, false, false, false, 0, WCursor::Resize),
-        "the back wrap must land on the frame's last stop (the grip)"
+        "the back wrap must land on the window's last stop (the grip)"
     );
+    // A forward step from the window's last wraps to the window's first, not
+    // to the main app.
     step_focus(&mut surf, false);
     assert_eq!(
-        surf.focus_idx, 0,
-        "a forward step from the last stop must wrap to the first"
+        surf.focus_idx, win_first,
+        "a forward step from the window's last must wrap to the window's first"
     );
 
-    // Close the window with the ring on a window stop (the worst case):
-    // the main stops stay in the ring, and the index normalizes onto one.
-    while active_target(&mut store, &mut surf, 1).5 == 0 {
-        step_focus(&mut surf, false);
-    }
+    // Close the window with the ring on a window content stop (the worst
+    // case): the main stops stay in the ring, and the saved index
+    // normalizes onto a main one (the window's stops are gone).
+    surf.focus_idx = surf
+        .targets
+        .iter()
+        .position(|t| matches!(t.context, StopContext::Window(10000)) && t.owner != 0)
+        .expect("a window content stop should be in the ring");
     app.call_on_click(&mut store, 410000)
         .expect("on-click() failed");
     let (tree, ids) = ring(&mut store, &app);
