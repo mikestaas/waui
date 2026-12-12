@@ -211,6 +211,18 @@ fn handle_mouse(
                 a.call_on_pointer_down(s, id, px, py)
                     .expect("on-pointer-down() failed");
             }
+            // A press in a window's content also raises the window: report it
+            // to the main app with the window's handle (the content slot's
+            // id), so the desktop bumps its z. Chrome is owned by the app
+            // (owner 0), so this fires only for content.
+            if owner != 0 {
+                {
+                    let (a, s) = active_app(store, app, 0);
+                    a.call_on_pointer_down(s, owner, px, py)
+                        .expect("on-pointer-down() failed");
+                }
+                mark_active_pending(store, 0, pending);
+            }
         } else {
             *press = None;
         }

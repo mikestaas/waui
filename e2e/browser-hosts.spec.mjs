@@ -544,6 +544,55 @@ test('tui host: desktop (rust) a click on the close marker closes the window', a
   await expect.poll(() => terminalText(page)).toContain('0 windows');
 });
 
+// A press in a window's content brings the window to the front: the host
+// reports the press to the main app with the window's handle, and the desktop
+// bumps its z. In a terminal the z-order shows as the overlap (the front
+// window is drawn on top of the back): the stopwatch's "start" button is
+// visible while the stopwatch is on top, and gone once the counter, raised by
+// the press, covers it. The counter is pressed on its exposed left edge (the
+// part the cascaded stopwatch does not cover), so the press raises it without
+// touching the stopwatch.
+test("tui host: desktop (rust) a press in a window's content raises it", async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector('.xterm-rows')?.innerText ?? ''))
+    .toContain('waui (tui)');
+  // Open the counter (the ring to the first tile, Enter opens it).
+  await press(page, 'ArrowDown');
+  await press(page, 'Enter');
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  // Open the stopwatch (a click seats the ring on its tile, Enter synthesizes
+  // the double-click that opens it). The last opened cascades over the counter
+  // and sits on top.
+  let lines = await bufferLines(page);
+  const stopRow = lines.findIndex((l) => l.includes('Stopwatch'));
+  const tc = await cellCenter(page, lines[stopRow].indexOf('Stopwatch') + 4, stopRow - 4);
+  await page.mouse.click(tc.x, tc.y);
+  await press(page, 'Enter');
+  await expect.poll(() => terminalText(page)).toContain('2 windows');
+  // The stopwatch is in front: its "start" button is drawn in the overlap.
+  const hasStart = async () => (await bufferLines(page)).some((l) => l.includes('start'));
+  await expect.poll(hasStart).toBe(true);
+  // Press the counter's exposed left edge to raise it. The counter is the
+  // leftmost window (opened first, no cascade), so its left border is the
+  // leftmost ink below the menu bar; the cascaded stopwatch starts a few cells
+  // right of it and does not cover that edge. One cell inside the border, in
+  // the content, is clear of the stopwatch and of the counter's own stops.
+  lines = await bufferLines(page);
+  let aLeft = Infinity;
+  for (let r = 4; r < 10; r++) {
+    const c = lines[r].search(/\S/);
+    if (c >= 0 && c < aLeft) aLeft = c;
+  }
+  const at = await cellCenter(page, aLeft + 1, 10);
+  await page.mouse.click(at.x, at.y);
+  // Both windows are still open: the press raised the counter, it closed
+  // nothing. The stopwatch's button is gone because the counter now covers it.
+  await expect.poll(() => terminalText(page)).toContain('2 windows');
+  await expect.poll(hasStart).toBe(false);
+});
+
 test('iced host: desktop (rust) opens a window', async ({ page }) => {
   await page.goto('/iced/index.html?demo=desktop&producer=rust');
   const canvas = page.locator('canvas');
