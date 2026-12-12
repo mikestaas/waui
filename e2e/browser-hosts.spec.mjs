@@ -593,6 +593,26 @@ test("tui host: desktop (rust) a press in a window's content raises it", async (
   await expect.poll(hasStart).toBe(false);
 });
 
+// A focused picker shows its options in a dropdown (the web host's native
+// select, the iced host's overlay). The tui host draws them in a bordered box
+// below the picker, the selected one in the accent. The picker is the menu
+// bar's second stop (after the GitHub link), so one tab from the initial
+// focus opens the dropdown: the grid shows three of each label, and the
+// dropdown's nine options (three of each label) raise the counts.
+test('tui host: desktop (rust) a focused picker shows its options', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await expect.poll(() => terminalText(page)).toContain('waui (tui)');
+  // A label's occurrences in the terminal (innerText drops empty rows, but a
+  // substring count is unaffected by that).
+  const count = async (label) => (await terminalText(page)).split(label).length - 1;
+  const base = await count('Stopwatch');
+  // One tab reaches the picker. The terminal lags the keypress while the
+  // renderer settles, so poll for the dropdown's options.
+  await press(page, 'Tab');
+  await expect.poll(() => count('Stopwatch'), { timeout: 5_000 }).toBeGreaterThan(base);
+});
+
 test('iced host: desktop (rust) opens a window', async ({ page }) => {
   await page.goto('/iced/index.html?demo=desktop&producer=rust');
   const canvas = page.locator('canvas');

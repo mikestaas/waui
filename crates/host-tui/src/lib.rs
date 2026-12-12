@@ -1111,6 +1111,15 @@ fn bar_bottom_line(
     frame.buffer_mut().set_line(area.x, row, &line, area.width);
 }
 
+/// The focused picker's rendered rect and options, captured during the
+/// render so the host can draw its options (a dropdown) below it, after the
+/// tree, on top. `None` when no picker is focused.
+struct PickerCapture {
+    area: Rect,
+    options: Vec<String>,
+    selected: u32,
+}
+
 /// Map a node to a widget and render it into `area`. `has_registry` enables
 /// the tile chrome (a bordered box) on the app's tiles. `in_window` marks a
 /// node in a window's content: its pointer containers are window chrome (a
@@ -1126,6 +1135,7 @@ fn render(
     in_window: bool,
     windows: &[Window],
     images: &mut ImageState,
+    pickers: &mut Option<PickerCapture>,
 ) {
     // A content slot: seat the opened component's tree here (centered). The
     // slot is empty in the app's tree; the window's tree fills it, in a
@@ -1153,6 +1163,7 @@ fn render(
                     true,
                     windows,
                     images,
+                    pickers,
                 );
             }
             return;
@@ -1270,6 +1281,15 @@ fn render(
         // highlights it as it does a button.
         Tree::Picker(id, options, selected, style) => {
             let focused = *id == focus;
+            // A focused picker shows its options: capture its rect and
+            // options so the dropdown can be drawn below it, after the tree.
+            if focused {
+                *pickers = Some(PickerCapture {
+                    area,
+                    options: options.to_vec(),
+                    selected: *selected,
+                });
+            }
             let style = if focused {
                 Style::default()
                     .fg(Color::Cyan)
@@ -1306,6 +1326,7 @@ fn render(
                 in_window,
                 windows,
                 images,
+                pickers,
             );
         }
         Tree::Column(id, align, style, children) if is_box(style, has_registry, in_window) => {
@@ -1322,6 +1343,7 @@ fn render(
                 in_window,
                 windows,
                 images,
+                pickers,
             );
         }
         Tree::Row(_, align, style, children) => {
@@ -1337,6 +1359,7 @@ fn render(
                     in_window,
                     windows,
                     images,
+                    pickers,
                 );
             }
         }
@@ -1361,6 +1384,7 @@ fn render(
                     in_window,
                     windows,
                     images,
+                    pickers,
                 );
             }
         }
@@ -1385,6 +1409,7 @@ fn render_box(
     in_window: bool,
     windows: &[Window],
     images: &mut ImageState,
+    pickers: &mut Option<PickerCapture>,
 ) {
     // A window is never the focus target (its content is), so its border is
     // dim; a focused tile takes the ring.
@@ -1422,6 +1447,7 @@ fn render_box(
             in_window,
             windows,
             images,
+            pickers,
         );
     }
 }
@@ -1570,6 +1596,9 @@ pub fn draw(
     // root is not in a window, so its pointer containers are tiles, not
     // window chrome.
     let root_area = root_area(app, bars[1], has_registry);
+    // The focused picker's rect and options, captured during the render so
+    // its dropdown can be drawn below it, after the tree, on top.
+    let mut pickers = None;
     if root_area.width > 0 && root_area.height > 0 {
         render(
             frame,
@@ -1580,6 +1609,7 @@ pub fn draw(
             false,
             windows,
             images,
+            &mut pickers,
         );
     }
     // A dialog: a modal overlay over the app area (the screen dimmed, a
@@ -1595,7 +1625,13 @@ pub fn draw(
             in_window,
             windows,
             images,
+            &mut pickers,
         );
+    }
+    // A focused picker's options: a dropdown below the picker, drawn after
+    // the tree (and any dialog) so it sits on top.
+    if let Some(pc) = pickers {
+        render_picker_dropdown(frame, &pc, area);
     }
 }
 
@@ -1688,6 +1724,7 @@ fn render_dialog(
     in_window: bool,
     windows: &[Window],
     images: &mut ImageState,
+    pickers: &mut Option<PickerCapture>,
 ) {
     let (id, direction, align, children) = match dialog {
         Tree::Dialog(id, direction, align, children) => (id, direction, align, children),
@@ -1740,9 +1777,83 @@ fn render_dialog(
                 in_window,
                 windows,
                 images,
+                pickers,
             );
         }
     }
+}
+
+/// The focused picker's options as a dropdown: a bordered box below the
+/// picker, one line per option, the selected one in the accent. Drawn after
+/// the tree (and any dialog) in [`draw`], so it sits on top. The box is
+/// clamped to the terminal: it shifts up or left if it would run past the
+/// bottom or right edge.
+fn render_picker_dropdown(frame: &mut Frame, pc: &PickerCapture, terminal: Rect) {
+    let options = &pc.options;
+    if options.is_empty() {
+        return;
+    }
+    // One line per option, one cell of padding on each side, then the border
+    // (one row each): the box is the options plus two border rows.
+    let max_w = options
+        .iter()
+        .map(|o| o.chars().count() as u16)
+        .max()
+        .unwrap_or(0);
+    let mut dw = (max_w + 4).min(terminal.width);
+    let mut dh = ((options.len() + 2) as u16).min(terminal.height);
+    // Directly below the picker, left-aligned with it.
+    let mut x = pc.area.x;
+    let mut y = pc.area.y + pc.area.height;
+    // Shift up or left if it would run past the terminal's bottom or right.
+    if x + dw > terminal.x + terminal.width {
+        x = terminal.x + terminal.width - dw;
+    }
+    if y + dh > terminal.y + terminal.height {
+        y = terminal.y + terminal.height - dh;
+    }
+    x = x.max(terminal.x);
+    y = y.max(terminal.y);
+    if x + dw > terminal.x + terminal.width {
+        dw = terminal.x + terminal.width - x;
+    }
+    if y + dh > terminal.y + terminal.height {
+        dh = terminal.y + terminal.height - y;
+    }
+    if dw < 2 || dh < 2 {
+        return;
+    }
+    let area = Rect::new(x, y, dw, dh);
+    // The border in the accent (the picker is focused); the interior cleared
+    // so the dropdown covers whatever the tree drew behind it.
+    let block = Block::default().borders(Borders::ALL).border_style(
+        Style::default()
+            .fg(Color::Cyan)
+            .add_modifier(Modifier::BOLD),
+    );
+    frame.render_widget(Paragraph::new("").block(block), area);
+    let inner = area.inner(Margin {
+        horizontal: 1,
+        vertical: 1,
+    });
+    frame.render_widget(Clear, inner);
+    // The options, one per line; the selected one in the accent, the rest
+    // default. Left-aligned, like a text field.
+    let lines: Vec<Line> = options
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            let style = if (i as u32) == pc.selected {
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default()
+            };
+            Line::from(o.as_str()).style(style)
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(lines).alignment(Alignment::Left), inner);
 }
 
 // --------------------------------------------------------------------------

@@ -312,7 +312,7 @@ the site chrome, the demos, and the contract gaps.
   also report it to the main app with the handle's id (the desktop raises
   on any press of its window). The tui host already switches the active
   window on a press.
-- [ ] The tui host's picker does not show its options when triggered: the
+- [x] The tui host's picker does not show its options when triggered: the
   widget renders only the selected label (arrow keys step the selection;
   the options are never drawn).
 - [ ] When the title bar or the close marker is tabbed to, it should
