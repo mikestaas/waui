@@ -327,7 +327,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] Esc on the tui host exits the app when no windows are open. Make it
   a no-op on every host: Esc is an app key (the desktop closes the
   frontmost window), not a host key.
-- [ ] The help dialog's content should render a background box so the text
+- [x] The help dialog's content should render a background box so the text
   is legible. The web host is a 60% backdrop with no panel and the tui
   host's panel is transparent; the iced host already has one.
 - [ ] The resize handle's hatch should run NE/SW, perpendicular to the

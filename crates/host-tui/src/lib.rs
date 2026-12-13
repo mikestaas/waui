@@ -1810,6 +1810,13 @@ fn render_dialog(
             vertical: 1,
         });
         frame.render_widget(Clear, inner);
+        // Paint the background fill over the whole panel (border + interior)
+        // so the dim backdrop does not show through; the border and the
+        // children draw on top of it. `set_style` preserves each cell's symbol
+        // and fg, so only the background changes.
+        frame
+            .buffer_mut()
+            .set_style(panel, Style::default().bg(Color::Rgb(0x1a, 0x1b, 0x26)));
         let style = ContainerStyle::default();
         let placed = child_rects(
             inner,

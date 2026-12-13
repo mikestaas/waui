@@ -280,14 +280,34 @@
         border-radius: 6px;
         cursor: pointer;
       }
-      /* A dialog: a modal overlay. The element is a fixed full-viewport
-         backdrop (dim); its children are laid out over it by their direction
-         and align tokens. `position: fixed` overrides the base `relative`. */
+      /* A dialog: a modal overlay. The element is a centered panel (sized to
+         its content); the `::before` is the full-viewport backdrop (dim). Its
+         children are laid out in the panel by their direction and align
+         tokens. `position: fixed` overrides the base `relative`. */
       .waui-dialog {
         position: fixed;
         inset: 0;
+        margin: auto;
+        width: fit-content;
+        height: fit-content;
         z-index: 100;
+        background: #1a1b26;
+        border: 1px solid #414868;
+        border-radius: 8px;
+        padding: 16px;
+      }
+      /* The backdrop behind the panel: a fixed full-viewport dim layer.
+         `z-index: -1` puts it behind the panel (the element's `position:
+         fixed` + `z-index` form a stacking context) but above the page. The
+         panel centers with `margin: auto`, never a `transform`: a `transform`
+         on the element would make this `fixed` layer resolve against the
+         panel, shrinking the backdrop to the panel size. */
+      .waui-dialog::before {
+        content: '';
+        position: fixed;
+        inset: 0;
         background: rgba(10, 12, 20, 0.6);
+        z-index: -1;
       }
       /* The component's semantic style tokens (waui:ui/widget), mapped onto
          this page's palette. The component says *what* it is, not *what
