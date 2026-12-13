@@ -446,6 +446,22 @@ async function titleBar(page) {
   return { row, col: lines[row].indexOf('Counter') };
 }
 
+// The window's bottom-right corner cell: the title bar row is the window's, so
+// its last non-space cell is the window's right edge; the bottom border is the
+// first row below it whose cell at that edge is the corner glyph. The grip
+// (the resize affordance) sits one cell in from this corner.
+async function windowCorner(page) {
+  const lines = await bufferLines(page);
+  const top = lines.findIndex((l) => l.includes('Counter') && l.includes('✕'));
+  if (top < 0) return null;
+  const col = lines[top].search(/\S$/);
+  if (col < 0) return null;
+  for (let r = top + 1; r < lines.length; r++) {
+    if (lines[r][col] === '┘') return { row: r, col };
+  }
+  return null;
+}
+
 // Press on the title bar and drag it down-right; the window (and its title)
 // follows the pointer. A press is a pointer-down on the title bar (the
 // desktop starts a move); the motions continue it; the release ends it.
@@ -523,6 +539,36 @@ test('tui host: desktop (rust) an arrow resizes the window from its grip', async
       const lines = await bufferLines(page);
       const row = lines.findIndex((l) => l.includes('Counter') && l.includes('✕'));
       return row >= 0 && lines[row].search(/\S$/) === edge0 + 1;
+    })
+    .toBe(true);
+});
+
+// A pointer drag on the window's bottom-right corner resizes it: the grip's
+// hit area reaches the corner cell, so a press there (not the window root)
+// starts a resize, and the drag grows the window by the pointer's delta. The
+// top-left stays put, so the corner cell — the window's bottom-right — moves
+// by the same delta.
+test('tui host: desktop (rust) a corner drag resizes the window', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await page.keyboard.press('ArrowDown'); // the menu bar's link -> the first tile
+  await page.keyboard.press('Enter'); // open the counter
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  const c0 = await windowCorner(page);
+  expect(c0).not.toBeNull();
+  // Press on the corner cell and drag five cells down-right; the window grows
+  // by the delta (its top-left is fixed, so the corner moves with it).
+  const from = await cellCenter(page, c0.col, c0.row);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  const to = await cellCenter(page, c0.col + 5, c0.row + 5);
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  // The corner lands five cells down and five right of where it was.
+  await expect
+    .poll(async () => {
+      const c = await windowCorner(page);
+      return !!c && c.col === c0.col + 5 && c.row === c0.row + 5;
     })
     .toBe(true);
 });

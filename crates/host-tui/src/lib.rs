@@ -392,6 +392,16 @@ fn is_actionable(style: &ContainerStyle) -> bool {
     )
 }
 
+/// A window's grip: a positioned container the component marked
+/// `cursor: resize` (the resize affordance).
+fn is_grip(node: &Tree) -> bool {
+    matches!(
+        node,
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _)
+            if s.positioned && s.cursor == WCursor::Resize
+    )
+}
+
 // --------------------------------------------------------------------------
 // Images: the registry's icons, decoded per `src` and drawn per surface.
 
@@ -1991,7 +2001,22 @@ fn node_rects(
                 area
             };
             let placed = child_rects(inner, *align, row, style, children, has_registry, in_window);
-            for (i, child_area) in placed {
+            for (i, mut child_area) in placed {
+                // A window's grip sits one cell short of the window's
+                // bottom-right corner (the border corner), so a press on the
+                // corner hits the window root, not the grip, and a corner drag
+                // would not resize. The branch is the window root, so its corner
+                // cell is the window's; grow the grip's rect to reach it. The
+                // growth is at the bottom-right, leaving the render (the grip's
+                // own cell) and the nudge (its top-left) unchanged.
+                if style.positioned && is_grip(&children[i]) {
+                    child_area = child_area.union(Rect::new(
+                        area.x + area.width.saturating_sub(1),
+                        area.y + area.height.saturating_sub(1),
+                        1,
+                        1,
+                    ));
+                }
                 node_rects(
                     &children[i],
                     child_area,
@@ -3124,6 +3149,70 @@ mod tests {
         assert_eq!(
             s.focus_idx, 2,
             "a back step from the dialog's last wraps to the dialog's first"
+        );
+    }
+
+    /// A window's grip sits one cell short of the window's bottom-right corner
+    /// (the border corner), so without the hit-rect extension a press on the
+    /// corner hits the window root, not the grip, and a corner drag would not
+    /// resize. The extension makes the corner hit the grip; a cell outside the
+    /// window still hits nothing, and the nudge (the grip's rect top-left) is
+    /// unchanged.
+    #[test]
+    fn a_press_on_the_window_corner_hits_the_grip() {
+        // A 10x6-cell window (a positioned, bordered column) with a grip (a
+        // positioned resize row) at its content's bottom-right. The grip's
+        // large `x`/`y` clamp it to the content's bottom-right, one cell short
+        // of the window's corner.
+        let grip = Tree::Row(
+            Some(2),
+            WAlign::Center,
+            ContainerStyle {
+                positioned: true,
+                x: 1000,
+                y: 1000,
+                w: 14,
+                h: 14,
+                cursor: WCursor::Resize,
+                ..ContainerStyle::default()
+            },
+            Vec::new(),
+        );
+        let window = Tree::Column(
+            Some(1),
+            WAlign::Start,
+            ContainerStyle {
+                positioned: true,
+                w: 80, // 10 cells
+                h: 96, // 6 cells
+                ..ContainerStyle::default()
+            },
+            vec![grip],
+        );
+        let terminal = Rect::new(0, 0, 40, 20);
+        let app = app_area(terminal);
+        let root = root_area(&window, app, false);
+        let (cx, cy) = (root.x + root.width - 1, root.y + root.height - 1);
+        // The corner cell hits the grip (the extension), not the window root.
+        let hit =
+            hit_test(&window, cx, cy, terminal, false, &[]).expect("the corner hits the grip");
+        assert_eq!(
+            hit.0, 2,
+            "the corner cell hits the grip, not the window root"
+        );
+        // A cell in the app area but outside the window hits nothing.
+        assert!(
+            hit_test(&window, 0, cy, terminal, false, &[]).is_none(),
+            "a cell outside the window hits nothing"
+        );
+        // The keyboard nudge presses the grip's rect top-left: the extension is
+        // at the bottom-right, so the top-left is the grip's own cell (one cell
+        // in from the corner), not the corner.
+        let (_, rect) = target_rect(&window, 2, terminal, false, &[]).expect("the grip has a rect");
+        assert_eq!(
+            (rect.x, rect.y),
+            (root.x + root.width - 2, root.y + root.height - 2),
+            "the nudge presses the grip's own top-left, unchanged by the extension"
         );
     }
 }

@@ -319,7 +319,7 @@ the site chrome, the demos, and the contract gaps.
   indicate focus: the web host's title bar is not a tab stop, the tui
   grip has no border to ring, and the iced host does not stop on grab
   or resize containers.
-- [ ] The resize handle's hit area on the tui host's windows should
+- [x] The resize handle's hit area on the tui host's windows should
   include the bottom corner.
 - [ ] On the tui host, clicking a link or double-clicking a tile should
   activate it: every interactable element should have sensible pointer
