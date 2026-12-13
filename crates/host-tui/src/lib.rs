@@ -22,8 +22,8 @@
 //! own store, drawn as an overlapping bordered box. Windows stack in z-order
 //! (newest on top) and cascade their placement; tab and shift+tab move the
 //! focus ring (as on the iced host) except a tab held with control, and the
-//! control+alt+tab window-switching chords forward to the app. Esc closes
-//! the frontmost window or, with none, quits.
+//! control+alt+tab window-switching chords forward to the app. Esc is an app
+//! key: it closes the frontmost window, a no-op with none open.
 //!
 //! The loop wakes each component — the app and every window — at the
 //! period it requests with `schedule` (0 = never; the 50ms event poll sets

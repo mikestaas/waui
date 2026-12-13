@@ -12,9 +12,9 @@
 //! ring spans the app and every open window) — but a tab held with control
 //! does not move the ring. Enter/space activates the focused widget (enter on
 //! a tile opens its entry, enter on a link opens its URL), printable keys type
-//! into the focused text input, and esc with no windows, or q, quits. Esc, a
-//! tab with no stops, and the control+alt+tab window-switching chords are
-//! forwarded to the app, the window manager, as on the iced host.
+//! into the focused text input, and q quits. Esc, a tab with no stops, and
+//! the control+alt+tab window-switching chords are forwarded to the app, the
+//! window manager, as on the iced host.
 //! `--dump` renders one frame with ANSI color and prints it, for headless
 //! verification of the tree-to-UI mapping; `--width <n>` sizes the `--dump`
 //! buffer to n columns (the hint bar wraps, as on a narrow terminal);
@@ -627,14 +627,6 @@ fn main() {
                             t_cursor,
                         ) = active_target(&mut store, &mut app_surf, active);
                         match key.code {
-                            // Escape: the host quits only when there are no
-                            // windows; otherwise it is forwarded to the
-                            // app below (the window manager closes the
-                            // frontmost). There is no host-level window
-                            // close.
-                            KeyCode::Esc if store.data().windows.is_empty() => {
-                                quit = true;
-                            }
                             // An arrow on window chrome (a `grab` title bar,
                             // a `resize` grip) nudges it: a synthesized press
                             // at the target's top-left cell, a move by the

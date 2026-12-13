@@ -324,7 +324,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] On the tui host, clicking a link or double-clicking a tile should
   activate it: every interactable element should have sensible pointer
   behaviour.
-- [ ] Esc on the tui host exits the app when no windows are open. Make it
+- [x] Esc on the tui host exits the app when no windows are open. Make it
   a no-op on every host: Esc is an app key (the desktop closes the
   frontmost window), not a host key.
 - [ ] The help dialog's content should render a background box so the text

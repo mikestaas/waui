@@ -333,9 +333,6 @@ struct WebHost {
     /// `last`. Updated on every click; a drag (a release off the cell)
     /// records nothing.
     last_click: Option<(u32, u64, u16, u16)>,
-    /// Whether the host quit (Escape with no windows): the terminal is
-    /// cleared, and the host stops redrawing (a page cannot exit).
-    quit: bool,
 }
 
 // A web page is single-threaded, so a thread-local is a plain global. It
@@ -464,11 +461,7 @@ fn sgr_mouse(data: &str) -> Option<(bool, bool, bool, u16, u16)> {
 impl WebHost {
     /// The page's 50ms tick: wake the components whose refresh period has
     /// elapsed, apply the diffs, re-seat, fire activations, and redraw.
-    /// After a quit, the host is idle.
     fn tick(&mut self) {
-        if self.quit {
-            return;
-        }
         let now = now_ms();
         {
             let mut w = self.wake.lock().unwrap();
@@ -495,11 +488,7 @@ impl WebHost {
 
     /// One key (a key name, and the modifier states): mutate the focus ring,
     /// the input buffer, and the windows, then run the pipeline and redraw.
-    /// After a quit, keys do nothing.
     fn handle_key(&mut self, key: &str, ctrl: bool, alt: bool, shift: bool) {
-        if self.quit {
-            return;
-        }
         // Whether the ring moved for this key: it decides the forward below
         // (a moved ring consumes the tab).
         let mut ring_moved = false;
@@ -513,17 +502,6 @@ impl WebHost {
         let (t_id, t_is_input, t_is_tile, t_is_link, t_is_picker, _t_owner, t_cursor) =
             active_target(&mut self.store, &mut self.app_surf, self.active);
         match key {
-            // Escape: the host quits only when there are no windows (a page
-            // cannot exit, so this clears the terminal and stops redrawing);
-            // otherwise it is forwarded to the app below (the window
-            // manager closes the frontmost). There is no host-level window
-            // close.
-            "Escape" if self.store.data().windows.is_empty() => {
-                self.quit = true;
-                if let Some(term) = &mut self.terminal {
-                    let _ = term.clear();
-                }
-            }
             // An arrow on window chrome (a `grab` title bar, a `resize`
             // grip) nudges it: a synthesized press at the target's top-left
             // cell, a move by the key's delta, and a release. The delta is
@@ -706,9 +684,9 @@ impl WebHost {
         // focused (its keys go to `on-text`, per the WIT), a link consumed
         // it (enter/space open the URL, the host's action), an arrow nudged
         // the window chrome (it synthesized pointer events, not a key), a
-        // tab moved the ring, or the host is quitting. 'q' is a host key
-        // (quit on the native host; no action on a page), so it is consumed
-        // too. A tab held with control does not move the ring, so the
+        // tab moved the ring, or 'q' (a host key, quit on the native host;
+        // no action on a page). A tab held with control does not move the
+        // ring, so the
         // window-switching chord reaches the app. It always routes to the
         // main component: the window manager on a multi-window host (esc
         // closes the frontmost; a tab with no stops raises it), the demo
@@ -721,15 +699,13 @@ impl WebHost {
                 && (key == "ArrowUp" || key == "ArrowDown" || key == "Enter" || key == " "))
             || key == "q"
             || (key == "Tab" || key == "Shift+Tab") && ring_moved;
-        if !self.quit && !consumed {
+        if !consumed {
             let name = compose(key, ctrl, alt, shift);
             let (a, s) = active_app(&mut self.store, &self.app, 0);
             a.call_on_key(s, &name).expect("on-key() failed");
             self.pending = true;
         }
-        if !self.quit {
-            self.run_pipeline();
-        }
+        self.run_pipeline();
     }
 
     /// One left-button mouse event (a press, a motion, or a release, and the
@@ -749,9 +725,6 @@ impl WebHost {
         col: u16,
         row: u16,
     ) {
-        if self.quit {
-            return;
-        }
         let Some(terminal) = self.terminal.as_ref() else {
             return;
         };
@@ -1138,7 +1111,6 @@ pub fn run(
         input_buf: String::new(),
         press: None,
         last_click: None,
-        quit: false,
     };
     // The first frame: the app's ring on its first focusable.
     reseat(

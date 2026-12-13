@@ -363,6 +363,31 @@ test('tui host: desktop (rust) enter on the close marker closes the window', asy
   await expect.poll(() => terminalText(page)).toContain('1 window');
 });
 
+// Esc is an app key, not a host key: with no windows open it is forwarded to
+// the window manager, which finds nothing to close, and the terminal keeps
+// its content (before the fix, the host cleared it and went idle).
+test('tui host: desktop (rust) esc with no windows is a no-op', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  // The menu bar is on screen: the app is running, zero windows.
+  await expect.poll(() => terminalText(page)).toContain('0 windows');
+  await press(page, 'Escape');
+  // The terminal still shows the app: the menu bar is intact.
+  await expect.poll(() => terminalText(page)).toContain('GitHub');
+});
+
+// With a window open, the forwarded Esc closes the frontmost (the window
+// manager's job, as on the iced host).
+test('tui host: desktop (rust) esc closes the frontmost window', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await press(page, 'ArrowDown'); // the link -> the first tile (counter)
+  await press(page, 'Enter'); // open
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  await press(page, 'Escape');
+  await expect.poll(() => terminalText(page)).toContain('0 windows');
+});
+
 // The desktop's registry icons are images: the host writes sixel for each,
 // and the page's xterm.js image addon renders it to a canvas it appends to
 // the terminal's screen element. A canvas in the terminal is the proof the
