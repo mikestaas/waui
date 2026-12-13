@@ -177,8 +177,8 @@
       .waui-cursor-pointer.waui-pressed {
         background: rgb(122 162 247 / 0.16);
       }
-      /* A focusable (a tile, a button, an input, a link) sits in an
-         overflow-clip row, which clips the browser's native focus outline
+      /* A focusable (a tile, a title bar, a button, an input, a link) sits in
+         an overflow-clip row, which clips the browser's native focus outline
          (it paints outside the box). `outline: none` drops it; the inset
          shadow is the focus ring — the accent, matching the click-selection
          ring (`.waui-border-ring`). `:focus-visible` shows it for keyboard
@@ -190,6 +190,14 @@
       .waui-link:focus-visible {
         outline: none;
         box-shadow: inset 0 0 0 2px #7aa2f7;
+      }
+      /* The window's chrome (a title bar, the close marker in it) rings in
+         the foreground, not the accent: a front window's title bar is filled
+         with the accent, so an accent ring would be invisible on it. */
+      .waui-cursor-grab:focus-visible,
+      .waui-cursor-grab .waui-cursor-pointer:focus-visible {
+        outline: none;
+        box-shadow: inset 0 0 0 2px #c0caf5;
       }
       .waui-cursor-grab {
         cursor: grab;
@@ -209,6 +217,12 @@
         -webkit-mask-image: linear-gradient(315deg, #000 30%, transparent 75%);
         mask-image: linear-gradient(315deg, #000 30%, transparent 75%);
         opacity: 0.8;
+      }
+      /* The grip's focus: its hatch turns accent. An inset ring would be
+         clipped by the grip's mask, so the color change is the indication. */
+      .waui-cursor-resize.waui-positioned:focus-visible {
+        background-image: repeating-linear-gradient(45deg, transparent 0 3px, #7aa2f7 3px 4px);
+        opacity: 1;
       }
       .waui-text {
         min-height: 1.5em;

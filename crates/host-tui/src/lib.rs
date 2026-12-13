@@ -383,6 +383,15 @@ fn is_tile(style: &ContainerStyle) -> bool {
     style.cursor == WCursor::Pointer
 }
 
+/// A container with an actionable cursor (a pointer tile, or a grab/resize
+/// window chrome) is a keyboard stop when it has an id.
+fn is_actionable(style: &ContainerStyle) -> bool {
+    matches!(
+        style.cursor,
+        WCursor::Pointer | WCursor::Grab | WCursor::Resize
+    )
+}
+
 // --------------------------------------------------------------------------
 // Images: the registry's icons, decoded per `src` and drawn per surface.
 
@@ -1346,8 +1355,16 @@ fn render(
                 pickers,
             );
         }
-        Tree::Row(_, align, style, children) => {
+        Tree::Row(id, align, style, children) => {
             bar_bottom_line(frame, style, node, area, has_registry, in_window, windows);
+            // A focused chrome container (a title bar, a close marker) is not a
+            // box, so it has no border to ring: draw a frame. The frame is drawn
+            // before the children so the content (the label, the close glyph)
+            // renders on top and stays readable: a full border on a 2-cell-tall
+            // bar would otherwise overwrite its only content row.
+            if id.is_some() && *id == focus && is_actionable(style) && (in_window || has_registry) {
+                render_chrome_ring(frame, area);
+            }
             let placed = child_rects(area, *align, true, style, children, has_registry, in_window);
             for (i, child_area) in placed {
                 render(
@@ -1363,8 +1380,16 @@ fn render(
                 );
             }
         }
-        Tree::Column(_, align, style, children) => {
+        Tree::Column(id, align, style, children) => {
             bar_bottom_line(frame, style, node, area, has_registry, in_window, windows);
+            // A focused chrome container (a title bar, a close marker) is not a
+            // box, so it has no border to ring: draw a frame. The frame is drawn
+            // before the children so the content renders on top and stays
+            // readable: a full border on a 2-cell-tall bar would otherwise
+            // overwrite its only content row.
+            if id.is_some() && *id == focus && is_actionable(style) && (in_window || has_registry) {
+                render_chrome_ring(frame, area);
+            }
             let placed = child_rects(
                 area,
                 *align,
@@ -1450,6 +1475,24 @@ fn render_box(
             pickers,
         );
     }
+}
+
+/// A focus ring for a focused container that is not a box (the window's
+/// chrome — a title bar, a close marker): a bordered accent frame around its
+/// rect, drawn before its children so the content (the label, the close glyph)
+/// renders on top and stays readable — a full border on a 2-cell-tall bar
+/// would otherwise overwrite its only content row. A box (a tile or a window)
+/// rings its own border instead (see [`render_box`]).
+fn render_chrome_ring(frame: &mut Frame, area: Rect) {
+    if area.width < 2 || area.height < 2 {
+        return;
+    }
+    let block = Block::default().borders(Borders::ALL).border_style(
+        Style::default()
+            .fg(Color::Cyan)
+            .add_modifier(Modifier::BOLD),
+    );
+    frame.render_widget(block, area);
 }
 
 /// The marker for an image whose `src` does not resolve: a dim framed box,
@@ -2137,15 +2180,15 @@ fn window_handle(node: &Tree, windows: &[Window]) -> Option<u32> {
 }
 
 /// The ring's targets in pre-order: every actionable widget — a button, an
-/// input, a link, a picker, a dialog's content, and a pointer container (a
-/// grid tile, or a window's close marker). A content slot (a container whose
-/// id is a window's handle) inlines that window's focusables in its place, so
-/// one ring spans the app and every open window. A positioned container and
-/// everything under it is a window. Each stop is tagged with the context the
-/// ring is contained to: the main app, a window (by handle), or a dialog (by
-/// id). `in_window` marks a node under a positioned container (a window) or
-/// in a window's content: its pointer containers are window chrome (a close),
-/// not grid tiles.
+/// input, a link, a picker, a dialog's content, and an actionable container
+/// (a grid tile, or a window's title bar, close marker, or grip). A content
+/// slot (a container whose id is a window's handle) inlines that window's
+/// focusables in its place, so one ring spans the app and every open window.
+/// A positioned container and everything under it is a window. Each stop is
+/// tagged with the context the ring is contained to: the main app, a window
+/// (by handle), or a dialog (by id). `in_window` marks a node under a
+/// positioned container (a window) or in a window's content: its pointer
+/// containers are window chrome (a close), not grid tiles.
 fn focusables(
     node: &Tree,
     out: &mut Vec<FocusTarget>,
@@ -2223,8 +2266,7 @@ fn focusables(
             // chrome (a title bar, a grip): enter clicks it (a no-op on the
             // desktop), and the arrow keys nudge it (a move or resize).
             if let Some(i) = id {
-                let actionable =
-                    is_tile(style) || matches!(style.cursor, WCursor::Grab | WCursor::Resize);
+                let actionable = is_actionable(style);
                 if actionable && (ctx.in_window || has_registry) {
                     out.push(FocusTarget {
                         id: *i,

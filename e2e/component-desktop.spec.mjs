@@ -369,8 +369,9 @@ function defineDesktopTests(url) {
 
   // The tab ring is contained to a window: tabbing from its last stop wraps
   // to its first (and shift+tab the reverse), never falling through to the
-  // main app. The counter's window stops, in DOM order: the close marker,
-  // the title line's link, the "+" button, the "-" button.
+  // main app. The counter's window stops, in DOM order: the title bar, the
+  // close marker, the title line's link, the "+" button, the "-" button, the
+  // grip.
   test('the tab ring is contained to a window', async ({ page }) => {
     await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the demo picker
@@ -380,16 +381,18 @@ function defineDesktopTests(url) {
     const w = win(page, 10000);
     await expect(w).toHaveCount(1);
     await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
-    // Tab to the window's last stop (the "-" button).
+    // Tab to the "-" button, then to the window's last stop (the grip).
     await page.keyboard.press('Tab');
     await expect(w.locator('[data-id="10000"] button[data-id="4"]')).toBeFocused();
-    // Tab wraps to the window's first stop (the close marker), not the main
-    // app: the ring is contained to the window.
     await page.keyboard.press('Tab');
-    await expect(w.locator('[data-id="410000"]')).toBeFocused();
-    // Shift+tab wraps back to the window's last stop.
+    await expect(w.locator('[data-id="510000"]')).toBeFocused();
+    // Tab wraps to the window's first stop (the title bar), not the main app:
+    // the ring is contained to the window.
+    await page.keyboard.press('Tab');
+    await expect(w.locator('[data-id="210000"]')).toBeFocused();
+    // Shift+tab wraps back to the window's last stop (the grip).
     await page.keyboard.press('Shift+Tab');
-    await expect(w.locator('[data-id="10000"] button[data-id="4"]')).toBeFocused();
+    await expect(w.locator('[data-id="510000"]')).toBeFocused();
     // The window is still open: the ring never left it.
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
   });

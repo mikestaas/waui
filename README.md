@@ -315,7 +315,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] The tui host's picker does not show its options when triggered: the
   widget renders only the selected label (arrow keys step the selection;
   the options are never drawn).
-- [ ] When the title bar or the close marker is tabbed to, it should
+- [x] When the title bar or the close marker is tabbed to, it should
   indicate focus: the web host's title bar is not a tab stop, the tui
   grip has no border to ring, and the iced host does not stop on grab
   or resize containers.

@@ -492,6 +492,15 @@ fn is_tile(style: &ContainerStyle) -> bool {
     style.cursor == WCursor::Pointer
 }
 
+/// A container with an actionable cursor (a pointer tile, or a grab/resize
+/// window chrome) is a keyboard stop when it has an id.
+fn is_actionable(style: &ContainerStyle) -> bool {
+    matches!(
+        style.cursor,
+        WCursor::Pointer | WCursor::Grab | WCursor::Resize
+    )
+}
+
 /// The kind of a tab stop: how a key activates it, and how the ring draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StopKind {
@@ -500,6 +509,10 @@ enum StopKind {
     Tile,
     /// A window's chrome (its close marker): enter/space clicks it (a close).
     Clicker,
+    /// A window's grab/resize chrome (its title bar, its grip): a tab stop
+    /// with a ring, no host activation (this host has no keyboard
+    /// move/resize).
+    Chrome,
     /// A button: enter/space clicks it.
     Button,
     /// A text input: no host activation (the field has the keys); the ring
@@ -589,14 +602,14 @@ fn panel_refs(panels: &[Panel]) -> Vec<(u32, &Tree)> {
 }
 
 /// The tree's tab stops, in pre-order: every actionable widget — a button,
-/// an input, a link, a picker, a dialog's content, and a pointer container
-/// (a grid tile, or a window's close marker). A content slot (a container
-/// whose id is an opened entry's handle) inlines that panel's stops in its
-/// place, owned by the panel. A positioned container and everything under it
-/// is a window. Each stop is tagged with the context the ring is contained
-/// to: the main app, a window (by handle), or a dialog (by id). A widget the
-/// component gave no id is unaddressable (the WIT identity note), so it is
-/// not a stop.
+/// an input, a link, a picker, a dialog's content, and an actionable
+/// container (a grid tile, or a window's title bar, close marker, or grip).
+/// A content slot (a container whose id is an opened entry's handle) inlines
+/// that panel's stops in its place, owned by the panel. A positioned container
+/// and everything under it is a window. Each stop is tagged with the context
+/// the ring is contained to: the main app, a window (by handle), or a dialog
+/// (by id). A widget the component gave no id is unaddressable (the WIT
+/// identity note), so it is not a stop.
 fn focus_stops(
     node: &Tree,
     surface: Surface,
@@ -648,19 +661,27 @@ fn focus_stops(
                     return;
                 }
             }
-            // A pointer container with an id is a stop. A grid tile (a
-            // registry host, outside a window): enter opens its entry. One
-            // in a window (its close marker): enter clicks it (a close).
+            // An actionable container with an id is a stop. A pointer grid
+            // tile (a registry host, outside a window): enter opens its
+            // entry. A pointer container in a window (its close marker):
+            // enter clicks it (a close). A grab/resize container (a window's
+            // title bar, its grip): a stop with a ring, no activation (this
+            // host has no keyboard move/resize).
             if let Some(i) = id {
-                if is_tile(style) && (ctx.in_window || has_registry) {
-                    out.push(FocusStop {
-                        id: *i,
-                        owner: surface,
-                        kind: if has_registry && !ctx.in_window {
+                if is_actionable(style) && (ctx.in_window || has_registry) {
+                    let kind = if is_tile(style) {
+                        if has_registry && !ctx.in_window {
                             StopKind::Tile
                         } else {
                             StopKind::Clicker
-                        },
+                        }
+                    } else {
+                        StopKind::Chrome
+                    };
+                    out.push(FocusStop {
+                        id: *i,
+                        owner: surface,
+                        kind,
                         context: ctx.stop_context(),
                     });
                 }
@@ -800,7 +821,7 @@ fn focused_here(focus: Option<(u32, Surface)>, surface: Surface, id: u32) -> boo
 }
 
 /// Whether the node with `id` on `surface` is one of the tree's tab stops
-/// (a button, an input, a link, or a pointer container). A press is a
+/// (a button, an input, a link, or an actionable container). A press is a
 /// focus, so the ring follows it.
 fn is_stop(state: &State, surface: Surface, id: u32) -> bool {
     let host = state.store.data();
@@ -818,7 +839,7 @@ fn is_stop(state: &State, surface: Surface, id: u32) -> bool {
             );
         }
         Surface::Panel(handle) => {
-            // The panel is a window's content: its pointer containers are
+            // The panel is a window's content: its actionable containers are
             // stops. The context does not affect the id/owner match.
             let ctx = RingCtx {
                 in_window: true,
@@ -1747,6 +1768,7 @@ fn view_tree<'a>(
         panels,
         assets,
         focus,
+        false,
     ))
     .width(Length::Fill)
     .height(Length::Fill)
@@ -1775,6 +1797,7 @@ fn view_tree<'a>(
                 &EMPTY_PANELS,
                 assets,
                 focus,
+                false,
             ))
             .width(Length::Fill)
             .height(Length::Fill)
@@ -3609,6 +3632,7 @@ fn map_container<'a>(
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
     focus: Option<(u32, Surface)>,
+    in_grab: bool,
 ) -> iced::Element<'a, Message> {
     use iced::widget;
     let style = match node {
@@ -3629,6 +3653,11 @@ fn map_container<'a>(
     // keyboard ring reaches in with it (only the owning panel draws it).
     let slot = id_of(node).and_then(|id| panels.iter().find(|p| p.handle == id));
 
+    // Whether the children are inside a title bar (a `grab` container): a
+    // pointer child that is (the close marker) rings in the foreground, not
+    // the accent, so the ring is visible on the accent-filled bar.
+    let in_grab_for_children = in_grab || style.cursor == WCursor::Grab;
+
     // The in-flow children, in order (the positioned ones — a window's grip —
     // stack on top, below). The component's `gap` (its pixels, 1:1 on this
     // host) or the host's default (8px) when it is `0`; its `padding` when
@@ -3642,6 +3671,7 @@ fn map_container<'a>(
                 &EMPTY_PANELS,
                 assets,
                 focus,
+                in_grab_for_children,
             )],
             vec![&panel.tree],
         )
@@ -3649,7 +3679,17 @@ fn map_container<'a>(
         let nodes: Vec<&Tree> = children.iter().filter(|c| !is_positioned(c)).collect();
         let els = nodes
             .iter()
-            .map(|c| map_tree(c, surface, has_registry, panels, assets, focus))
+            .map(|c| {
+                map_tree(
+                    c,
+                    surface,
+                    has_registry,
+                    panels,
+                    assets,
+                    focus,
+                    in_grab_for_children,
+                )
+            })
             .collect();
         (els, nodes)
     };
@@ -3668,14 +3708,23 @@ fn map_container<'a>(
         .map(|c| (child_fills(c, true), child_fills(c, false)))
         .collect();
 
-    // The chrome, with the keyboard ring over it: a focused pointer
-    // container (a tile, or a window's close marker) takes the accent ring
-    // (the selection's border) in place of its own. The ring only ever sits
-    // on a stop, so the match is the whole gate.
+    // The chrome, with the keyboard ring over it: a focused actionable
+    // container (a tile, or a window's title bar, its close marker, its grip)
+    // takes a ring in place of its own border. The window's chrome (the title
+    // bar, the close marker in it) rings in the foreground, not the accent:
+    // a front window's title bar is filled with the accent, so an accent ring
+    // would be invisible on it. A tile or a grip keeps the accent. The ring
+    // only ever sits on a stop, so the match is the whole gate.
     let mut iced_style = container_style(&style);
-    if is_tile(&style) && id_of(node).is_some_and(|id| focused_here(focus, surface, id)) {
+    if is_actionable(&style) && id_of(node).is_some_and(|id| focused_here(focus, surface, id)) {
+        let color =
+            if style.cursor == WCursor::Grab || (style.cursor == WCursor::Pointer && in_grab) {
+                iced::Color::from_rgb8(0xc0, 0xca, 0xf5)
+            } else {
+                iced::Color::from_rgb8(0x7a, 0xa2, 0xf7)
+            };
         iced_style.border = iced::Border {
-            color: iced::Color::from_rgb8(0x7a, 0xa2, 0xf7),
+            color,
             width: 2.0,
             radius: iced_radius(style.radius),
         };
@@ -3743,6 +3792,7 @@ fn map_container<'a>(
             panels,
             assets,
             focus,
+            in_grab_for_children,
         )));
     }
     widget::stack(layers).into()
@@ -3758,6 +3808,7 @@ fn positioned_element<'a>(
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
     focus: Option<(u32, Surface)>,
+    in_grab: bool,
 ) -> iced::Element<'a, Message> {
     let (x, y) = match node {
         Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) => (s.x as f32, s.y as f32),
@@ -3772,6 +3823,7 @@ fn positioned_element<'a>(
             panels,
             assets,
             focus,
+            in_grab,
         ),
         x,
         y,
@@ -3820,6 +3872,7 @@ fn map_tree<'a>(
     panels: &'a [Panel],
     assets: &'a BTreeMap<String, Vec<u8>>,
     focus: Option<(u32, Surface)>,
+    in_grab: bool,
 ) -> iced::Element<'a, Message> {
     use iced::widget;
     match node {
@@ -3989,7 +4042,7 @@ fn map_tree<'a>(
         Tree::Dialog(id, direction, align, children) => {
             let child_elements: Vec<_> = children
                 .iter()
-                .map(|c| map_tree(c, surface, has_registry, panels, assets, focus))
+                .map(|c| map_tree(c, surface, has_registry, panels, assets, focus, in_grab))
                 .collect();
             let dialog = DialogWidget {
                 id: *id,
@@ -4005,7 +4058,7 @@ fn map_tree<'a>(
         // host's fixed-position widget at its `(x, y)`.
         Tree::Row(..) | Tree::Column(..) => {
             if is_positioned(node) {
-                positioned_element(node, surface, has_registry, panels, assets, focus)
+                positioned_element(node, surface, has_registry, panels, assets, focus, in_grab)
             } else {
                 map_container(
                     node,
@@ -4015,6 +4068,7 @@ fn map_tree<'a>(
                     panels,
                     assets,
                     focus,
+                    in_grab,
                 )
             }
         }

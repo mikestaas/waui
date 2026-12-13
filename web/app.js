@@ -126,13 +126,15 @@ function elFor(n, childrenOf, elements, inWindow = false) {
     if ((mainIsWidth ? n.w > 0 : n.h > 0) && (n.stretch === 'main' || n.stretch === 'both')) {
       el.style.flexGrow = '0';
     }
-    // A cursor-pointer node with an id, on a registry host, is a tab stop:
-    // the browser cycles through them with tab, and enter/space activates it
-    // (the keydown handler). Outside a window it is a grid tile (a
-    // double-activation, an open); in a window it is the window's chrome (its
-    // close marker — a single click, a close). `inWindow` is in the dataset
-    // so the handler can tell the two apart.
-    if (registry.length > 0 && n.cursor === 'pointer' && n.id !== null) {
+    // An actionable node with an id, on a registry host, is a tab stop: the
+    // browser cycles through them with tab, and enter/space activates it (the
+    // keydown handler). A pointer node outside a window is a grid tile (a
+    // double-activation, an open); in a window it is the window's close
+    // marker (a single click, a close). A grab node is the window's title bar
+    // and a resize node its grip: tab stops with a focus ring, but no keyboard
+    // action here (this host has no move/resize). `inWindow` is in the dataset
+    // so the handler can tell the two pointer cases apart.
+    if (registry.length > 0 && ['pointer', 'grab', 'resize'].includes(n.cursor) && n.id !== null) {
       el.tabIndex = 0;
       if (inWindow) el.dataset.inWindow = '1';
     }
@@ -962,9 +964,15 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  const stop = el.closest('[data-id].waui-cursor-pointer');
+  const stop = el.closest(
+    '[data-id].waui-cursor-pointer, [data-id].waui-cursor-grab, [data-id].waui-cursor-resize',
+  );
   if (stop && el === stop && (e.key === 'Enter' || e.key === ' ')) {
     e.preventDefault();
+    // A grab/resize container (a title bar, a grip) has no keyboard action on
+    // this host (no move/resize): a no-op. The pointer branches close a
+    // window's marker or open a tile.
+    if (!stop.classList.contains('waui-cursor-pointer')) return;
     if (stop.dataset.inWindow === '1') {
       // A window's chrome (its close marker): a single click, a close.
       apiOf(surfaceOf(stop)).click(Number(stop.dataset.id));
