@@ -321,7 +321,7 @@ the site chrome, the demos, and the contract gaps.
   or resize containers.
 - [x] The resize handle's hit area on the tui host's windows should
   include the bottom corner.
-- [ ] On the tui host, clicking a link or double-clicking a tile should
+- [x] On the tui host, clicking a link or double-clicking a tile should
   activate it: every interactable element should have sensible pointer
   behaviour.
 - [ ] Esc on the tui host exits the app when no windows are open. Make it

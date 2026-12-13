@@ -31,9 +31,10 @@ use wasmtime::{Engine, Store};
 
 use crate::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, hit_test, input_content, link_href, mark_active_pending, now_ms, open_url,
-    owner_index, picker_state, pointer_pixels, report_input, report_input_submit, report_select,
-    reseat, reseat_active, step_focus, target_rect, viewport_size, Host, ImageMode, Surface, Wake,
+    focus_newest_window, hit_test, input_content, is_double_click, link_href, mark_active_pending,
+    now_ms, open_url, owner_index, picker_state, pointer_pixels, report_input, report_input_submit,
+    report_select, reseat, reseat_active, step_focus, target_rect, viewport_size, Host, ImageMode,
+    Surface, Wake,
 };
 
 // --------------------------------------------------------------------------
@@ -324,9 +325,14 @@ struct WebHost {
     /// The focused input's buffer (the component owns the field, per the
     /// WIT): re-synced from the active surface's tree each pass.
     input_buf: String,
-    /// The tracked left-button press (id, owner, press pixel, press cell): a
-    /// motion forwards while it is set, a release closes it.
-    press: Option<(u32, u32, u32, u32, u16, u16)>,
+    /// The tracked left-button press (id, owner, press pixel, press cell,
+    /// whether the node is a link, whether it is a tile): a motion forwards
+    /// while it is set, a release closes it (a click on the same cell).
+    press: Option<(u32, u32, u32, u32, u16, u16, bool, bool)>,
+    /// The last synthesized click (id, time, cell): the double-click rule's
+    /// `last`. Updated on every click; a drag (a release off the cell)
+    /// records nothing.
+    last_click: Option<(u32, u64, u16, u16)>,
     /// Whether the host quit (Escape with no windows): the terminal is
     /// cleared, and the host stops redrawing (a page cannot exit).
     quit: bool,
@@ -731,8 +737,10 @@ impl WebHost {
     /// host. A press hit-tests the cell to the deepest id'd node and opens a
     /// press on its surface (the app, or the window whose content slot holds
     /// the node); a motion forwards while a press is tracked, to the same
-    /// surface; a release closes it (a click on the same cell). After an
-    /// event that drove the component, the pipeline runs.
+    /// surface; a release closes it (a click on the same cell). A click on a
+    /// link opens its URL (the host's action, the component is not told); a
+    /// double-click on a tile opens its entry. After an event that drove the
+    /// component, the pipeline runs.
     fn handle_mouse(
         &mut self,
         is_press: bool,
@@ -766,7 +774,7 @@ impl WebHost {
             let owner = hit.map(|(_, o, _)| o).unwrap_or(0);
             (hit, owner_index(&self.store, owner))
         } else {
-            let owner = self.press.map(|(_, o, _, _, _, _)| o).unwrap_or(0);
+            let owner = self.press.map(|(_, o, _, _, _, _, _, _)| o).unwrap_or(0);
             (None, owner_index(&self.store, owner))
         };
         // Whether the event drove the component (a call to a pointer
@@ -775,11 +783,18 @@ impl WebHost {
         let mut drove = false;
         if is_press {
             if let (Some((id, owner, _)), Some((px, py))) = (hit, px_py) {
-                self.press = Some((id, owner, px, py, col, row));
                 // The ring moves to the pressed node iff it is a stop (a
                 // focusable target); else it clears (a press on plain
                 // content, a window's background) — as on the iced host.
                 let stop_idx = self.app_surf.targets.iter().position(|t| t.id == id);
+                // The target's link/tile flags, for the release: a link click
+                // opens its URL (the host's action), a tile double-click opens
+                // its entry.
+                let (is_link, is_tile) = stop_idx
+                    .and_then(|i| self.app_surf.targets.get(i))
+                    .map(|t| (t.is_link, t.is_tile))
+                    .unwrap_or((false, false));
+                self.press = Some((id, owner, px, py, col, row, is_link, is_tile));
                 match stop_idx {
                     Some(idx) => {
                         self.app_surf.focus_idx = idx;
@@ -809,8 +824,19 @@ impl WebHost {
                 }
             }
         } else if is_release {
-            if let Some((id, _, _, _, pcol, prow)) = self.press {
+            if let Some((id, _, _, _, pcol, prow, is_link, is_tile)) = self.press {
                 self.press = None;
+                // A link is the host's: the host opens the `href`, and the
+                // component is never told (the WIT). Looked up on the press's
+                // surface's tree (the tree may have re-rendered since the
+                // press; a missing href is a no-op). Read before the mutable
+                // store borrow below.
+                let href = if is_link {
+                    link_href(active_tree(&self.store, &self.tree, surf_idx), id)
+                        .map(|h| h.to_string())
+                } else {
+                    None
+                };
                 let (a, s) = active_app(&mut self.store, &self.app, surf_idx);
                 let mut called = false;
                 if let Some((px, py)) = px_py {
@@ -821,12 +847,36 @@ impl WebHost {
                 // A click: the release on the same cell as the press (the
                 // cell-granular equivalent of the iced host's ≤4px rule).
                 if (col, row) == (pcol, prow) {
-                    a.call_on_click(&mut *s, id).expect("on-click() failed");
+                    if let Some(href) = &href {
+                        open_url(href);
+                    } else {
+                        a.call_on_click(&mut *s, id).expect("on-click() failed");
+                    }
                     called = true;
                 }
                 if called {
                     mark_active_pending(&mut self.store, surf_idx, &mut self.pending);
                     drove = true;
+                }
+                // A double-click: a second click on the same tile, within the
+                // window, on the same cell, opens its entry. A drag (a release
+                // off the cell) is not a click, so it records nothing.
+                if (col, row) == (pcol, prow) {
+                    let now = now_ms();
+                    if is_tile && is_double_click(self.last_click, id, now, col, row) {
+                        let before = self.store.data().windows.len();
+                        self.app
+                            .call_on_double_click(&mut self.store, id)
+                            .expect("on-double-click() failed");
+                        self.pending = true;
+                        // The tile's entry opened a window: focus it (so it is
+                        // the active surface) on the next re-seat, once its
+                        // content is in the ring.
+                        if self.store.data().windows.len() > before {
+                            self.focus_newest_pending = true;
+                        }
+                    }
+                    self.last_click = Some((id, now, col, row));
                 }
             }
         }
@@ -1087,6 +1137,7 @@ pub fn run(
         double_click_pending: false,
         input_buf: String::new(),
         press: None,
+        last_click: None,
         quit: false,
     };
     // The first frame: the app's ring on its first focusable.

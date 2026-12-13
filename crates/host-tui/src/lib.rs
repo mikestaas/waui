@@ -2421,6 +2421,25 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// The double-click rule (a cell-granular pointer host): a second click on
+/// the same node, within the window, on the same cell, is a double-activation.
+/// `last` is the previous click's (id, time, cell); `id`, `now`, and the cell
+/// are this click's. The web host's pixel rule (≤8px) has no cell-granular
+/// twin, so a same-cell release is the spatial match.
+pub fn is_double_click(
+    last: Option<(u32, u64, u16, u16)>,
+    id: u32,
+    now: u64,
+    col: u16,
+    row: u16,
+) -> bool {
+    matches!(
+        last,
+        Some((lid, lt, lcol, lrow))
+            if lid == id && lcol == col && lrow == row && lt <= now && now - lt < 500
+    )
+}
+
 /// Re-seat the app's ring on its (possibly rebuilt) tree: recompute the
 /// targets (the open windows' focusables inlined at their content slots),
 /// and the focused id. A list that shrank (a closed window) wraps the saved
@@ -3214,5 +3233,22 @@ mod tests {
             (root.x + root.width - 2, root.y + root.height - 2),
             "the nudge presses the grip's own top-left, unchanged by the extension"
         );
+    }
+
+    /// A second click on the same node, within 500 ms, on the same cell is a
+    /// double-activation; anything else is not.
+    #[test]
+    fn the_double_click_rule_is_same_node_within_window_on_same_cell() {
+        // Within the window, same node, same cell: a double-click.
+        assert!(is_double_click(Some((7, 1000, 3, 4)), 7, 1499, 3, 4));
+        // Exactly 500 ms is past the window.
+        assert!(!is_double_click(Some((7, 1000, 3, 4)), 7, 1500, 3, 4));
+        // A different node, or a different cell: not one.
+        assert!(!is_double_click(Some((7, 1000, 3, 4)), 8, 1499, 3, 4));
+        assert!(!is_double_click(Some((7, 1000, 3, 4)), 7, 1499, 3, 5));
+        // The first click (no previous): not one.
+        assert!(!is_double_click(None, 7, 1499, 3, 4));
+        // A clock that stepped back is not one.
+        assert!(!is_double_click(Some((7, 1000, 3, 4)), 7, 900, 3, 4));
     }
 }

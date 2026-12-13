@@ -43,6 +43,21 @@ async function bufferLines(page) {
 // Whether any terminal line matches `re`.
 const hasLine = (text, re) => text.split('\n').some((l) => re.test(l));
 
+// Whether a buffer cell is bold: the tui host's focus ring is a bold border,
+// the unselected border is unbold (the glyphs are identical, so the text
+// cannot tell them apart).
+async function cellBold(page, col, row) {
+  return page.evaluate(
+    ([col, row]) => {
+      const buf = window.term.buffer.active;
+      const line = buf.getLine(buf.viewportY + row);
+      const cell = line && line.getCell(col);
+      return cell ? !!cell.isBold() : false;
+    },
+    [col, row],
+  );
+}
+
 // Focus the terminal's input. The page focuses it on load (xterm's `focus`),
 // so this re-focus is a no-op unless something blurred it. It focuses
 // programmatically rather than clicking the helper textarea: a click would
@@ -462,6 +477,20 @@ async function windowCorner(page) {
   return null;
 }
 
+// The page-pixel center of the first grid tile. The tile's top border is a
+// box at least 10 cells wide; the menu bar's picker (9) and help (3) boxes
+// are narrower, so the first wide top border is the first tile's. The tile's
+// label renders in its bottom border row and its interior is blank, so the
+// first 'Counter' text in the buffer (the picker's, on the menu bar row) is
+// not the tile.
+async function firstTileCenter(page) {
+  const lines = await bufferLines(page);
+  const row = lines.findIndex((l) => /┌─{8,}┐/.test(l));
+  expect(row).toBeGreaterThanOrEqual(0);
+  const m = lines[row].match(/┌─{8,}┐/);
+  return cellCenter(page, m.index + Math.floor(m[0].length / 2), row + 4);
+}
+
 // Press on the title bar and drag it down-right; the window (and its title)
 // follows the pointer. A press is a pointer-down on the title bar (the
 // desktop starts a move); the motions continue it; the release ends it.
@@ -588,6 +617,54 @@ test('tui host: desktop (rust) a click on the close marker closes the window', a
   const at = await cellCenter(page, lines[row].indexOf('✕'), row);
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => terminalText(page)).toContain('0 windows');
+});
+
+// A click on the menu bar's GitHub link opens its URL: the host's action (a
+// new tab on the browser; the component is never told, the WIT). The terminal
+// has no native link, so the host synthesizes the opening from the click.
+test('tui host: desktop (rust) a click on the menu bar link opens its URL', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  // The menu bar's GitHub link: its cell in the terminal.
+  const lines = await bufferLines(page);
+  const row = lines.findIndex((l) => l.includes('GitHub'));
+  expect(row).toBeGreaterThanOrEqual(0);
+  const at = await cellCenter(page, lines[row].indexOf('GitHub'), row);
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.mouse.click(at.x, at.y)]);
+  expect(popup.url()).toContain('github.com/mikestaas/waui');
+});
+
+// A double-click on a tile opens its entry: the host synthesizes a
+// double-activation from two quick clicks on the same cell (the cell-granular
+// twin of the web host's ≤8px rule).
+test('tui host: desktop (rust) a double-click on a tile opens its entry', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  const at = await firstTileCenter(page);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+});
+
+// A single click on a tile seats the ring on it (the press's existing
+// behavior) but opens no window: only a double-click opens a tile's entry.
+test('tui host: desktop (rust) a single click on a tile seats the ring without opening', async ({
+  page,
+}) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  const at = await firstTileCenter(page);
+  await page.mouse.click(at.x, at.y);
+  // The single activation opens no window (it is not a double-click).
+  await expect.poll(() => terminalText(page)).not.toContain('1 window');
+  // It seated the ring on the tile: the tile's border is now the ring's bold
+  // (the unselected border is dim and unbold; the glyphs are identical).
+  const lines = await bufferLines(page);
+  const row = lines.findIndex((l) => /┌─{8,}┐/.test(l));
+  const col = lines[row].search(/┌─{8,}┐/);
+  await expect.poll(() => cellBold(page, col, row)).toBe(true);
+  // Enter (the keyboard's double-click) opens the entry.
+  await press(page, 'Enter');
+  await expect.poll(() => terminalText(page)).toContain('1 window');
 });
 
 // A press in a window's content brings the window to the front: the host

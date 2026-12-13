@@ -39,9 +39,9 @@ use host_shared::waui::ui::widget::Cursor as WCursor;
 use host_shared::EntrySpec;
 use host_tui::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, hit_test, input_content, link_href, mark_active_pending, now_ms, open_url,
-    owner_index, picker_state, pointer_pixels, report_input, report_input_submit, report_select,
-    reseat_active, step_focus, target_rect, viewport_size, Host, ImageMode, Surface,
+    focus_newest_window, hit_test, input_content, is_double_click, link_href, mark_active_pending,
+    now_ms, open_url, owner_index, picker_state, pointer_pixels, report_input, report_input_submit,
+    report_select, reseat_active, step_focus, target_rect, viewport_size, Host, ImageMode, Surface,
 };
 use ratatui_image::picker::Picker;
 
@@ -150,8 +150,12 @@ fn set_viewport(store: &mut Store<Host>, terminal: &Terminal<CrosstermBackend<io
 /// surface (the app, or the window whose content slot holds the node); a
 /// motion forwards while a press is tracked; a release closes it (a click on
 /// the same cell). The host's own mouse drives the component's pointer
-/// handlers, mirroring the iced host. `press` is the driver's tracked press
-/// (id, owner, press pixel, press cell); `pending` marks the driven surface.
+/// handlers, mirroring the iced host. A click on a link opens its URL (the
+/// host's action, the component is not told); a double-click on a tile opens
+/// its entry. `press` is the driver's tracked press (id, owner, press pixel,
+/// press cell, link/tile flags); `last_click` is the double-click rule's
+/// previous click; `focus_newest_pending` and `pending` mark the driven
+/// surface.
 fn handle_mouse(
     store: &mut Store<Host>,
     app: &App,
@@ -159,7 +163,9 @@ fn handle_mouse(
     active: &mut usize,
     tree: &Tree,
     has_registry: bool,
-    press: &mut Option<(u32, u32, u32, u32, u16, u16)>,
+    press: &mut Option<(u32, u32, u32, u32, u16, u16, bool, bool)>,
+    last_click: &mut Option<(u32, u64, u16, u16)>,
+    focus_newest_pending: &mut bool,
     pending: &mut bool,
     term: Rect,
     ev: MouseEvent,
@@ -188,16 +194,23 @@ fn handle_mouse(
         let owner = hit.map(|(_, o, _)| o).unwrap_or(0);
         (hit, owner_index(store, owner))
     } else {
-        let owner = press.map(|(_, o, _, _, _, _)| o).unwrap_or(0);
+        let owner = press.map(|(_, o, _, _, _, _, _, _)| o).unwrap_or(0);
         (None, owner_index(store, owner))
     };
     if is_press {
         if let (Some((id, owner, _)), Some((px, py))) = (hit, px_py) {
-            *press = Some((id, owner, px, py, col, row));
             // The ring moves to the pressed node iff it is a stop (a
             // focusable target); else it clears (a press on plain content, a
             // window's background).
             let stop_idx = app_surf.targets.iter().position(|t| t.id == id);
+            // The target's link/tile flags, for the release: a link click
+            // opens its URL (the host's action), a tile double-click opens
+            // its entry.
+            let (is_link, is_tile) = stop_idx
+                .and_then(|i| app_surf.targets.get(i))
+                .map(|t| (t.is_link, t.is_tile))
+                .unwrap_or((false, false));
+            *press = Some((id, owner, px, py, col, row, is_link, is_tile));
             match stop_idx {
                 Some(idx) => {
                     app_surf.focus_idx = idx;
@@ -237,8 +250,18 @@ fn handle_mouse(
             mark_active_pending(store, surf_idx, pending);
         }
     } else if is_release {
-        if let Some((id, _, _, _, pcol, prow)) = *press {
+        if let Some((id, _, _, _, pcol, prow, is_link, is_tile)) = *press {
             *press = None;
+            // A link is the host's: the host opens the `href`, and the
+            // component is never told (the WIT). Looked up on the press's
+            // surface's tree (the tree may have re-rendered since the press;
+            // a missing href is a no-op). Read before the mutable store
+            // borrow below.
+            let href = if is_link {
+                link_href(active_tree(store, tree, surf_idx), id).map(|h| h.to_string())
+            } else {
+                None
+            };
             {
                 let (a, s) = active_app(store, app, surf_idx);
                 if let Some((px, py)) = px_py {
@@ -248,10 +271,33 @@ fn handle_mouse(
                 // A click: the release on the same cell as the press (the
                 // cell-granular equivalent of the iced host's ≤4px rule).
                 if (col, row) == (pcol, prow) {
-                    a.call_on_click(&mut *s, id).expect("on-click() failed");
+                    if let Some(href) = &href {
+                        open_url(href);
+                    } else {
+                        a.call_on_click(&mut *s, id).expect("on-click() failed");
+                    }
                 }
             }
             mark_active_pending(store, surf_idx, pending);
+            // A double-click: a second click on the same tile, within the
+            // window, on the same cell, opens its entry. A drag (a release
+            // off the cell) is not a click, so it records nothing.
+            if (col, row) == (pcol, prow) {
+                let now = now_ms();
+                if is_tile && is_double_click(*last_click, id, now, col, row) {
+                    let before = store.data().windows.len();
+                    app.call_on_double_click(&mut *store, id)
+                        .expect("on-double-click() failed");
+                    *pending = true;
+                    // The tile's entry opened a window: focus it (so it is the
+                    // active surface) on the next re-seat, once its content is
+                    // in the ring.
+                    if store.data().windows.len() > before {
+                        *focus_newest_pending = true;
+                    }
+                }
+                *last_click = Some((id, now, col, row));
+            }
         }
     }
 }
@@ -543,9 +589,13 @@ fn main() {
     // field, per the WIT): re-synced from the active surface's tree each
     // iteration; only the keystrokes between syncs are local.
     let mut input_buf = String::new();
-    // The tracked left-button press (id, owner, press pixel, press cell): a
-    // motion forwards while it is set, a release closes it.
-    let mut press: Option<(u32, u32, u32, u32, u16, u16)> = None;
+    // The tracked left-button press (id, owner, press pixel, press cell,
+    // link/tile flags): a motion forwards while it is set, a release closes
+    // it (a click on the same cell).
+    let mut press: Option<(u32, u32, u32, u32, u16, u16, bool, bool)> = None;
+    // The last synthesized click (id, time, cell): the double-click rule's
+    // `last`. Updated on every click; a drag records nothing.
+    let mut last_click: Option<(u32, u64, u16, u16)> = None;
 
     while !quit {
         // Read every pending event before acting on them.
@@ -838,6 +888,8 @@ fn main() {
                                 &tree,
                                 has_registry,
                                 &mut press,
+                                &mut last_click,
+                                &mut focus_newest_pending,
                                 &mut pending,
                                 Rect::new(0, 0, size.width, size.height),
                                 ev,
