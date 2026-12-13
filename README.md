@@ -330,7 +330,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] The help dialog's content should render a background box so the text
   is legible. The web host is a 60% backdrop with no panel and the tui
   host's panel is transparent; the iced host already has one.
-- [ ] The resize handle's hatch should run NE/SW, perpendicular to the
+- [x] The resize handle's hatch should run NE/SW, perpendicular to the
   `nwse-resize` cursor: a 90° rotation (the web host's 45deg gradient
   becomes 135deg; the iced host's grip marker matches).
 - [ ] Every host should show a plain dim "loading" text before the first

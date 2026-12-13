@@ -213,7 +213,8 @@
          (the node itself is chrome-less); its position and size are the
          component's. */
       .waui-cursor-resize.waui-positioned {
-        background-image: repeating-linear-gradient(45deg, transparent 0 3px, #565f89 3px 4px);
+        /* NE/SW bands, perpendicular to the `nwse-resize` cursor. */
+        background-image: repeating-linear-gradient(135deg, transparent 0 3px, #565f89 3px 4px);
         -webkit-mask-image: linear-gradient(315deg, #000 30%, transparent 75%);
         mask-image: linear-gradient(315deg, #000 30%, transparent 75%);
         opacity: 0.8;
@@ -221,7 +222,7 @@
       /* The grip's focus: its hatch turns accent. An inset ring would be
          clipped by the grip's mask, so the color change is the indication. */
       .waui-cursor-resize.waui-positioned:focus-visible {
-        background-image: repeating-linear-gradient(45deg, transparent 0 3px, #7aa2f7 3px 4px);
+        background-image: repeating-linear-gradient(135deg, transparent 0 3px, #7aa2f7 3px 4px);
         opacity: 1;
       }
       .waui-text {

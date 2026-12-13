@@ -3571,12 +3571,13 @@ impl<Message> iced::widget::canvas::Program<Message> for GripMarker {
         let mut frame = iced::widget::canvas::Frame::new(renderer, bounds.size());
         let dim = iced::Color::from_rgb8(0x56, 0x5f, 0x89);
         // The lines, as fractions of the node's box (the grip is 14x14):
-        // each from its fade point toward the corner, per the web host's
-        // mask (opaque at the corner, gone 75% of the way across).
+        // NE/SW bands, perpendicular to the `nwse-resize` cursor, each from
+        // its fade point toward the corner, per the web host's mask (opaque
+        // at the corner, gone 75% of the way across).
         let lines = [
-            ((0.568, 0.375), (1.0, 0.807)),
-            ((0.632, 0.168), (1.0, 0.571)),
-            ((0.471, 0.579), (0.893, 1.0)),
+            ((0.6, 1.0), (0.9, 0.7)),
+            ((0.4, 1.0), (0.8, 0.6)),
+            ((0.2, 1.0), (0.7, 0.5)),
         ];
         for ((x0, y0), (x1, y1)) in lines {
             let a = iced_core::Point::new(x0 * self.width, y0 * self.height);
