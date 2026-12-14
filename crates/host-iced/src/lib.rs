@@ -1769,6 +1769,7 @@ fn view_tree<'a>(
         assets,
         focus,
         false,
+        WRadius::None,
     ))
     .width(Length::Fill)
     .height(Length::Fill)
@@ -1798,6 +1799,7 @@ fn view_tree<'a>(
                 assets,
                 focus,
                 false,
+                WRadius::None,
             ))
             .width(Length::Fill)
             .height(Length::Fill)
@@ -3634,6 +3636,7 @@ fn map_container<'a>(
     assets: &'a BTreeMap<String, Vec<u8>>,
     focus: Option<(u32, Surface)>,
     in_grab: bool,
+    top_radius: WRadius,
 ) -> iced::Element<'a, Message> {
     use iced::widget;
     let style = match node {
@@ -3659,6 +3662,15 @@ fn map_container<'a>(
     // the accent, so the ring is visible on the accent-filled bar.
     let in_grab_for_children = in_grab || style.cursor == WCursor::Grab;
 
+    // The radius a child title bar rounds its top corners to: a window
+    // (positioned) passes its own, so the bar matches its rounded top; any
+    // other container passes none (its children are not a title bar).
+    let top_radius_for_children = if style.positioned {
+        style.radius
+    } else {
+        WRadius::None
+    };
+
     // The in-flow children, in order (the positioned ones — a window's grip —
     // stack on top, below). The component's `gap` (its pixels, 1:1 on this
     // host) or the host's default (8px) when it is `0`; its `padding` when
@@ -3673,6 +3685,7 @@ fn map_container<'a>(
                 assets,
                 focus,
                 in_grab_for_children,
+                WRadius::None,
             )],
             vec![&panel.tree],
         )
@@ -3689,6 +3702,7 @@ fn map_container<'a>(
                     assets,
                     focus,
                     in_grab_for_children,
+                    top_radius_for_children,
                 )
             })
             .collect();
@@ -3729,6 +3743,14 @@ fn map_container<'a>(
             width: 2.0,
             radius: iced_radius(style.radius),
         };
+    }
+    // The title bar (a `grab` container) is a window's top child. Iced clips
+    // a container's children to a rectangle, so the bar's square top corners
+    // would overhang the window's rounded ones; round the bar's own top
+    // corners to the window's radius instead (the web host's `overflow:
+    // hidden` does the clipping there).
+    if style.cursor == WCursor::Grab && top_radius != WRadius::None {
+        iced_style.border.radius = iced::border::top(iced_radius(top_radius).top_left);
     }
 
     let mut base: iced::Element<'_, Message> = iced::Element::new(Box {
@@ -3786,6 +3808,8 @@ fn map_container<'a>(
         // web host's div is. Iced's stack passes a `None` layer to the
         // layers below, so without this a window with no cursor token (its
         // body) would leak the tile's pointer through it.
+        // A positioned child is a window or a grip, never a title bar, so it
+        // takes no top radius.
         layers.push(widget::opaque(map_tree(
             c,
             surface,
@@ -3794,6 +3818,7 @@ fn map_container<'a>(
             assets,
             focus,
             in_grab_for_children,
+            WRadius::None,
         )));
     }
     widget::stack(layers).into()
@@ -3825,6 +3850,8 @@ fn positioned_element<'a>(
             assets,
             focus,
             in_grab,
+            // A positioned container is a window or a grip, never a title bar.
+            WRadius::None,
         ),
         x,
         y,
@@ -3863,9 +3890,10 @@ fn image_placeholder(w: f32, h: f32) -> iced::Element<'static, Message> {
 
 /// Map the tree onto iced widgets. `surface` names the component a node
 /// belongs to (the main app's and a panel's id spaces overlap), `panels`
-/// seats a panel whose handle is a content slot's id, and `focus` is the
-/// focused tab stop (the keyboard ring, as its id and surface; only its
-/// owner draws the ring).
+/// seats a panel whose handle is a content slot's id, `focus` is the focused
+/// tab stop (the keyboard ring, as its id and surface; only its owner draws
+/// the ring), and `top_radius` is the window radius a title bar child rounds
+/// its top corners to (none outside a window).
 fn map_tree<'a>(
     node: &'a Tree,
     surface: Surface,
@@ -3874,6 +3902,7 @@ fn map_tree<'a>(
     assets: &'a BTreeMap<String, Vec<u8>>,
     focus: Option<(u32, Surface)>,
     in_grab: bool,
+    top_radius: WRadius,
 ) -> iced::Element<'a, Message> {
     use iced::widget;
     match node {
@@ -4041,9 +4070,22 @@ fn map_tree<'a>(
             iced::Element::new(picker)
         }
         Tree::Dialog(id, direction, align, children) => {
+            // A dialog's children are its own content, not a window's title
+            // bar, so they take no top radius.
             let child_elements: Vec<_> = children
                 .iter()
-                .map(|c| map_tree(c, surface, has_registry, panels, assets, focus, in_grab))
+                .map(|c| {
+                    map_tree(
+                        c,
+                        surface,
+                        has_registry,
+                        panels,
+                        assets,
+                        focus,
+                        in_grab,
+                        WRadius::None,
+                    )
+                })
                 .collect();
             let dialog = DialogWidget {
                 id: *id,
@@ -4070,6 +4112,7 @@ fn map_tree<'a>(
                     assets,
                     focus,
                     in_grab,
+                    top_radius,
                 )
             }
         }

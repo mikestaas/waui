@@ -336,7 +336,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] Every host should show a plain dim "loading" text before the first
   frame, removed on the first frame. The web and iced pages are blank
   today; the tui page shows only xterm's blinking cursor.
-- [ ] On the iced host, a window's title-bar background is not clipped by
+- [x] On the iced host, a window's title-bar background is not clipped by
   the window's border radius: the host clips overflowing content to a
   rectangle.
 - [ ] There should be less padding to the left of a window's title-bar
