@@ -339,7 +339,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] On the iced host, a window's title-bar background is not clipped by
   the window's border radius: the host clips overflowing content to a
   rectangle.
-- [ ] There should be less padding to the left of a window's title-bar
+- [x] There should be less padding to the left of a window's title-bar
   icon (the demo's 8px spacer).
 - [ ] There should be no gap between a window's title bar and its content
   (the window column inherits the host's default gap on the web and iced
