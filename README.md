@@ -333,7 +333,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] The resize handle's hatch should run NE/SW, perpendicular to the
   `nwse-resize` cursor: a 90° rotation (the web host's 45deg gradient
   becomes 135deg; the iced host's grip marker matches).
-- [ ] Every host should show a plain dim "loading" text before the first
+- [x] Every host should show a plain dim "loading" text before the first
   frame, removed on the first frame. The web and iced pages are blank
   today; the tui page shows only xterm's blinking cursor.
 - [ ] On the iced host, a window's title-bar background is not clipped by

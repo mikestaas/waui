@@ -34,6 +34,16 @@
         padding: 2rem;
         position: relative;
       }
+      /* The loading label: the boot is async, so the page is blank until the
+         first frame. Fixed, not a second grid child — the body's grid would
+         split the two in-flow children into two rows. */
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+      }
       /* The windowing side of the `app` world (a registry the host can
          open): the app fills the viewport, so a root that stretches both
          axes fills it, and the page's padding is the host's standalone
@@ -356,6 +366,10 @@
     </style>
   </head>
   <body>
+    <!-- The loading label, removed on the first frame (app.js) or a failed
+         module load (the boot script). A sibling of #app, not a child: the
+         e2e serializer and loadDemo read #app's children. -->
+    <div id="loading" class="waui-dim">loading</div>
     <div id="app"></div>
     __WAUI_WASM_BOOT__
     <script type="module">

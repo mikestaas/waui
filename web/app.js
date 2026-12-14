@@ -1010,3 +1010,5 @@ addEventListener('keydown', (e) => {
 // The initial render (and the seat of any panel — there are none at boot).
 main.render();
 reseatAll();
+// The first frame is in: drop the loading label (the page template's).
+document.getElementById('loading')?.remove();

@@ -231,6 +231,7 @@ if (wasmUrl) {
     })
     .then((b) => new Uint8Array(b))
     .catch((err) => {
+      document.getElementById('loading')?.remove();
       document.getElementById('app').textContent =
         'Could not load the wasm module (' + err.message + '). Serve the site over http(s).';
       throw err;
@@ -255,6 +256,7 @@ if (wasmUrl) {
     })
     .then((b) => new Uint8Array(b))
     .catch((err) => {
+      document.getElementById('loading')?.remove();
       document.getElementById('app').textContent =
         'Could not load the wasm module (' + err.message + '). Serve the site over http(s).';
       throw err;

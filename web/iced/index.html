@@ -59,9 +59,24 @@
       canvas {
         outline: none;
       }
+      /* The loading label: the page is blank until the first frame (the
+         module load, the artifact fetch, the deserialize). The first frame
+         appends the canvas, which fills the body and covers the label; the
+         script removes it. */
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: #565f89;
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
+    <!-- The loading label, removed once the canvas lands (the first frame).
+         A failed load wipes the body (fail), which removes it too. -->
+    <div id="loading">loading</div>
     <script type="module">
       const params = new URLSearchParams(location.search);
       const demo = params.get('demo') ?? 'desktop';
@@ -164,6 +179,8 @@
         const canvas = await waitForCanvas(10_000);
         canvas.tabIndex = -1;
         canvas.focus();
+        // The first frame has landed: drop the loading label.
+        document.getElementById('loading')?.remove();
         if (demo === 'desktop') {
           prefetchComponents(mod, manifest);
         }

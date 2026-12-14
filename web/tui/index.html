@@ -45,10 +45,30 @@
         width: 100%;
         height: 100%;
       }
+      /* The loading label: the page shows only xterm's blinking cursor until
+         the first frame. The font matches the terminal's; the script removes
+         it once run has drawn. */
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: #565f89;
+        font:
+          14px ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
     <div id="terminal"></div>
+    <!-- The loading label, removed once run has drawn the first frame. An
+         overlay, not terminal text: the host diff-draws, so text written
+         into the terminal would survive the frame. -->
+    <div id="loading">loading</div>
     <!-- The xterm.js package ships a UMD build; in a browser it attaches
          its exports (Terminal, ...) to globalThis. The addon UMD builds
          attach a module namespace instead (self.FitAddon), and the class
@@ -165,6 +185,9 @@
         // `null` components: the grid's first frame never waits for the
         // entry artifacts; they are added as the background fetches resolve.
         mod.run(bytes, manifest, assets, null);
+        // The first frame is drawn (run draws it synchronously): drop the
+        // loading label.
+        document.getElementById('loading')?.remove();
         if (demo === 'desktop') {
           prefetchComponents(mod, manifest);
         }
@@ -172,6 +195,7 @@
         // has elapsed, apply the diffs, and redraw.
         setInterval(() => mod.tick(), 50);
       } catch (err) {
+        document.getElementById('loading')?.remove();
         console.error(`waui (tui host): ${err.message} (${artifact})`);
       }
     </script>
