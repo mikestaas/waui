@@ -19,8 +19,13 @@
 
 - Decide once and execute. Pick the first sound option and run it; do not
   re-evaluate settled choices or compare execution modes in prose.
+- A rule is a selector, not a wall: when a rule excludes the options on the
+  table, decide over the options that satisfy it. If none remain, report the
+  blocker; do not re-justify the excluded options.
 - Keep reasoning short and linear. State the action and run the tool; reserve
   deep analysis for failing tests, ABI/memory bugs, or ambiguous specs.
+- Cap re-derivation: recomputing a value already computed this session is a
+  loop; act on the prior result.
 - Ask when the code cannot settle it: a choice that changes external
   behavior, or a TODO item whose scope is ambiguous. Otherwise pick the
   default, proceed, and note what you chose.
