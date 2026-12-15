@@ -117,7 +117,9 @@ function elFor(n, childrenOf, elements, inWindow = false) {
     }
     if (n.w > 0) el.style.width = n.w + 'px';
     if (n.h > 0) el.style.height = n.h + 'px';
-    if (n.gap > 0) el.style.gap = n.gap + 'px';
+    // The gap always rides inline: the node's own value, `0` included, so the
+    // render never falls back on the stylesheet's default.
+    el.style.gap = n.gap + 'px';
     if (n.padding > 0) el.style.padding = n.padding + 'px';
     // An explicit dimension wins on the same axis (the iced host's rule):
     // it disables the stretch on that axis (the token class stays — the

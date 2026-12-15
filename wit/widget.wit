@@ -188,7 +188,7 @@ interface widget {
   /// (`1`) places the container at `(x, y)` relative to its parent instead of
   /// flowing with its siblings; `z` is its stacking order (`0` = none, a
   /// positioned container above unpositioned siblings). `gap` is the space
-  /// between children, `padding` the space around them. `stretch`,
+  /// between children (`0` = no gap), `padding` the space around them. `stretch`,
   /// `overflow`, `background`, `border`, `radius`, `shadow`, and `cursor` are
   /// semantic tokens, degraded per host as above.
   ///

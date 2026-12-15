@@ -965,10 +965,11 @@ test('iced host: desktop (rust) the control+alt+tab chords cycle the windows', a
   await page.keyboard.press('Enter'); // open the counter
   await page.mouse.dblclick(box.x + 464, box.y + 314); // the stopwatch tile
   // The stopwatch's title text (app 80..232 x 83..108, inside the overlap
-  // with the counter window; below the counter's accent title bar). The
-  // light-ink count is the z-order: the title is drawn while its window is
-  // on top, covered by the counter's body when it is behind. The poll doubles
-  // as the open check.
+  // with the counter window; below the counter's accent title bar), probed
+  // by its neutral ink color: the counter's own accent title line sits in
+  // this box, and a brightness test would count it as uncovered title. The
+  // ink count is the z-order: the title is drawn while its window is on top,
+  // gone when the counter covers it. The poll doubles as the open check.
   const titleInk = () =>
     page.evaluate(() => {
       const c = document.querySelector('canvas');
@@ -988,7 +989,13 @@ test('iced host: desktop (rust) the control+alt+tab chords cycle the windows', a
       let n = 0;
       for (let i = 0; i < d.length; i += 4) {
         if (d[i + 3] === 0) continue;
-        if (d[i] + d[i + 1] + d[i + 2] > 400) n++;
+        if (
+          Math.abs(d[i] - 0xc0) < 30 &&
+          Math.abs(d[i + 1] - 0xca) < 30 &&
+          Math.abs(d[i + 2] - 0xf5) < 30
+        ) {
+          n++;
+        }
       }
       return n;
     });

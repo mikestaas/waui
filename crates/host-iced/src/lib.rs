@@ -3673,8 +3673,8 @@ fn map_container<'a>(
 
     // The in-flow children, in order (the positioned ones — a window's grip —
     // stack on top, below). The component's `gap` (its pixels, 1:1 on this
-    // host) or the host's default (8px) when it is `0`; its `padding` when
-    // set. The nodes are kept for the box's per-child fill detection.
+    // host; `0` = no gap) and its `padding` when set. The nodes are kept for
+    // the box's per-child fill detection.
     let (in_flow, in_flow_nodes) = if let Some(panel) = slot {
         (
             vec![map_tree(
@@ -3708,7 +3708,7 @@ fn map_container<'a>(
             .collect();
         (els, nodes)
     };
-    let spacing = if style.gap > 0 { style.gap as f32 } else { 8.0 };
+    let spacing = style.gap as f32;
     let padding = if style.padding > 0 {
         style.padding as f32
     } else {

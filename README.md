@@ -341,7 +341,7 @@ the site chrome, the demos, and the contract gaps.
   rectangle.
 - [x] There should be less padding to the left of a window's title-bar
   icon (the demo's 8px spacer).
-- [ ] There should be no gap between a window's title bar and its content
+- [x] There should be no gap between a window's title bar and its content
   (the window column inherits the host's default gap on the web and iced
   hosts).
 - [ ] Remove the title / hint line from the tui host: the app now draws

@@ -372,7 +372,12 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
   }
   for (let i = 0; i < windows.length; i++) kids.push(window(windows[i], frontIdx == i));
   if (helpOpen == 1) kids.push(helpDialog());
-  return column(kids).id(1).align(ALIGN_START).stretch(STRETCH_BOTH).background(BACKGROUND_NONE);
+  return column(kids)
+    .id(1)
+    .align(ALIGN_START)
+    .gap(8)
+    .stretch(STRETCH_BOTH)
+    .background(BACKGROUND_NONE);
 }
 
 /// The menu bar: the shared title line (the name, the repo link, the host's

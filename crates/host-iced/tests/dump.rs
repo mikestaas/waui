@@ -161,6 +161,30 @@ fn count_light(buf: &[u8], width: u32, x: u32, y: u32, w: u32, h: u32, sum: u32)
     n
 }
 
+/// The number of pixels within `tol` (per channel) of `color` in a box.
+/// Color-specific, where `count_light`'s brightness test also counts other
+/// light content in the box (an accent fill) as a match.
+fn count_near_box(
+    buf: &[u8],
+    width: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    color: [u8; 3],
+    tol: u32,
+) -> u32 {
+    let mut n = 0u32;
+    for j in 0..h {
+        for i in 0..w {
+            if near(px(buf, width, x + i, y + j), color, tol) {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
 /// The mean x of the pixels within `tol` of `color`, for a centeredness
 /// check; `None` when there are none.
 fn centroid_x(buf: &[u8], width: u32, height: u32, color: [u8; 3], tol: u32) -> Option<f32> {
@@ -548,12 +572,13 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     args.push("Control+Alt+Tab".to_string());
     let (w, h, buf, bytes) = run_dump(path, &args, None);
     // The counter's body (panel fill) covers the stopwatch's title bar.
-    // Sample below the counter's title bar (its accent fill is light) to
-    // probe the stopwatch's title text against the counter's body.
-    let title_ink = count_light(&buf, w, 80, 83, 152, 25, 400);
+    // Sample below the counter's title bar, probing the stopwatch's title
+    // text by its ink color: the counter's own accent content sits in this
+    // box, and a brightness test would count it as uncovered title.
+    let title_ink = count_near_box(&buf, w, 80, 83, 152, 25, NEUTRAL, 24);
     assert_eq!(
         title_ink, 0,
-        "the stopwatch's title bar should be covered by the counter: {title_ink} light px"
+        "the stopwatch's title bar should be covered by the counter: {title_ink} ink px"
     );
     assert_png_golden(&bytes, producer, "desktop-switched.png");
 

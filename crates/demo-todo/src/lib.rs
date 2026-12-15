@@ -121,7 +121,7 @@ fn snapshot() -> (Vec<Todo>, Vec<Todo>, String) {
 fn row(t: &Todo) -> Tree {
     let base = t.idx * 4;
     ui! {
-        row id = base + if t.done { 500 } else { 100 }, {
+        row id = base + if t.done { 500 } else { 100 }, gap = 8, {
             button label = if t.done { "✓" } else { "○" },
                    id = 101 + base,
                    color = if t.done { Color::Positive } else { Color::Neutral },
@@ -164,7 +164,7 @@ fn add_entry() {
 /// The footer: the count, the input, the add button, and the clear button.
 fn footer(left: usize, input: &str) -> Tree {
     ui! {
-        row id = 6, {
+        row id = 6, gap = 8, {
             text content = format!("{left} left"), id = 7, size = Size::Small,
             input content = input, id = 8, size = Size::Medium, width = 12,
             button label = "add", id = 9, color = Color::Positive, size = Size::Medium,
@@ -180,13 +180,13 @@ fn footer(left: usize, input: &str) -> Tree {
 /// per row).
 fn tree(active: &[Todo], done: &[Todo], input: &str) -> Tree {
     ui! {
-        column id = 1, stretch = Stretch::Both, {
+        column id = 1, stretch = Stretch::Both, gap = 8, {
             title_line(12, host_name_cached(), "rust", 11, Vec::new()),
             Tree::row(Vec::new()).stretch(Stretch::Cross),
             text content = "todos", id = 2, color = Color::Accent, size = Size::Large,
-            column id = 3, align = Align::Start, {
-                column id = 4, align = Align::Start, { active.iter().map(row) }
-                column id = 5, align = Align::Start, { done.iter().map(row) }
+            column id = 3, align = Align::Start, gap = 8, {
+                column id = 4, align = Align::Start, gap = 8, { active.iter().map(row) }
+                column id = 5, align = Align::Start, gap = 8, { done.iter().map(row) }
             }
             footer(active.len(), input),
             Tree::row(Vec::new()).stretch(Stretch::Cross),

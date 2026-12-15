@@ -103,8 +103,9 @@ export class Widget {
   /// (`0` = the host's default). The storage is `_height`, set with `.height()`.
   _height: i32 = 0;
   // Containers only: the geometry and the chrome tokens. A `0`/token-default
-  // leaves the dimension to the host, as with the style tokens. The emitter
-  // reads these per kind, so a stray one on a leaf is inert.
+  // leaves the dimension to the host, as with the style tokens — gap excepted
+  // (`0` = no gap). The emitter reads these per kind, so a stray one on a leaf
+  // is inert.
   _positioned: i32 = 0;
   _x: i32 = 0;
   _y: i32 = 0;
@@ -412,6 +413,7 @@ export class Props {
   direction: i32 = DIRECTION_ROW; // honored by `container` and `dialog`
   align: i32 = ALIGN_CENTER; // honored by `row`/`column`/`container`/`dialog`
   stretch: i32 = STRETCH_NONE; // honored by `row`/`column`/`container`
+  gap: i32 = 0; // honored by `row`/`column`/`container` (`0` = no gap)
   width: i32 = 0; // honored by `input` (characters) and `image` (host units)
   height: i32 = 0; // honored only by `image` (host units)
   options: string[] = []; // honored only by `picker`
@@ -482,12 +484,14 @@ export function h(tag: string, props: Props | null, ...children: Object[]): Widg
     // `column` fix it in their constructor, and applying the props default
     // here would silently flip them.
     if (tag == 'container' || tag == 'dialog') w.direction = props.direction;
-    // `align` and `stretch` are orthogonal to direction, so the container tags
-    // take them (the props defaults match the factory defaults, so an
-    // unstated one is a no-op). A dialog takes `align` but no `stretch`.
+    // `align`, `stretch`, and `gap` are orthogonal to direction, so the
+    // container tags take them (the props defaults match the factory defaults,
+    // so an unstated one is a no-op). A dialog takes `align` but no `stretch`
+    // or `gap`.
     if (tag == 'row' || tag == 'column' || tag == 'container') {
       w._align = props.align;
       w._stretch = props.stretch;
+      w._gap = props.gap;
     }
     if (tag == 'dialog') w._align = props.align;
     // The WIT's `width` is an input field (characters) or an image (host

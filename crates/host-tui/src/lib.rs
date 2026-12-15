@@ -650,14 +650,18 @@ pub fn width_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
             }
         }
         // In-flow: a positioned child (a window) is out of flow, so it takes
-        // no space in the row/column's extent.
+        // no space in the row/column's extent. The extent includes the gaps
+        // the render places between the children, or the row overflows its
+        // parent and clips the last child.
         Tree::Row(_, _, style, children) => {
             let in_window = in_window || style.positioned;
-            children
+            let in_flow: Vec<_> = children.iter().filter(|c| !is_positioned(c)).collect();
+            in_flow
                 .iter()
-                .filter(|c| !is_positioned(c))
-                .map(|c| width_of(c, has_registry, in_window))
-                .sum()
+                .map(|c| width_of(*c, has_registry, in_window))
+                .sum::<u16>()
+                + ((style.gap / CELL_W) as u16)
+                    .saturating_mul((in_flow.len().saturating_sub(1)) as u16)
         }
         Tree::Column(_, _, style, children) => {
             let in_window = in_window || style.positioned;
@@ -715,13 +719,17 @@ pub fn height_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
                 .max()
                 .unwrap_or(0)
         }
+        // The column's extent includes the gaps the render places between the
+        // children, or the column overflows its parent.
         Tree::Column(_, _, style, children) => {
             let in_window = in_window || style.positioned;
-            children
+            let in_flow: Vec<_> = children.iter().filter(|c| !is_positioned(c)).collect();
+            in_flow
                 .iter()
-                .filter(|c| !is_positioned(c))
-                .map(|c| height_of(c, has_registry, in_window))
-                .sum()
+                .map(|c| height_of(*c, has_registry, in_window))
+                .sum::<u16>()
+                + ((style.gap / CELL_H) as u16)
+                    .saturating_mul((in_flow.len().saturating_sub(1)) as u16)
         }
     }
 }
@@ -915,7 +923,7 @@ fn content_main_cross(node: &Tree, row: bool, has_registry: bool, in_window: boo
 /// stretch, as in the web host's flexbox), else the space it fills along a
 /// filled axis, else its content size. Children that fill the main axis
 /// share its leftover space equally (the menubar's spacer). `0` gap and
-/// padding (the demos) reproduce the old flush layout.
+/// padding reproduce the old flush layout.
 fn child_rects(
     area: Rect,
     align: WAlign,

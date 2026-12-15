@@ -30,7 +30,7 @@
     (field $x i32)             ;; containers: the host's units
     (field $y i32)             ;; containers: the host's units
     (field $z i32)             ;; containers: the stacking order (0 = none)
-    (field $gap i32)           ;; containers: the child gap (0 = the host's default)
+    (field $gap i32)           ;; containers: the child gap (0 = no gap)
     (field $padding i32)       ;; containers: the host's units
     (field $stretch i32)       ;; containers: 0 none, 1 main, 2 cross, 3 both
     (field $overflow i32)      ;; containers: 0 clip, 1 scroll
@@ -624,7 +624,7 @@
               (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
               (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 3) (i32.const 0)
+              (i32.const 8) (i32.const 0) (i32.const 3) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (i32.const 0))

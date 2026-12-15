@@ -74,7 +74,7 @@ fn button(running: bool) -> Tree {
 /// stopwatch, and a spacer (the spacers center the content under the bar).
 fn tree(elapsed: u64, running: bool) -> Tree {
     ui! {
-        column id = 1, stretch = Stretch::Both, {
+        column id = 1, stretch = Stretch::Both, gap = 8, {
             title_line(6, host_name_cached(), "rust", 5, Vec::new()),
             Tree::row(Vec::new()).stretch(Stretch::Cross),
             readout(elapsed, running),

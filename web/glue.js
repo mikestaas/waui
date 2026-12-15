@@ -93,7 +93,7 @@
 //   bytes [32..36]  container: w (u32; 0 = the host's default)
 //   bytes [36..40]  container: h (u32; 0 = the host's default)
 //   bytes [40..44]  container: z (u32, stacking order; 0 = none)
-//   bytes [44..48]  container: gap (u32, host units; 0 = the host's default)
+//   bytes [44..48]  container: gap (u32, host units; 0 = no gap)
 //   bytes [48..52]  container: padding (u32; 0 = none)
 //   bytes [52]      container: stretch (u8: 0 = none, 1 = main, 2 = cross,
 //                   3 = both)

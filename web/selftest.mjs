@@ -249,7 +249,7 @@ function mutation(m) {
   // and the cleared field. The row lands at the top of the active column.
   app.click(9);
   assert.deepEqual(app.changes().map(mutation), [
-    'changed container{id:112,parent:4,dir:row,align:center} index:0',
+    'changed container{id:112,parent:4,dir:row,align:center,gap:8} index:0',
     'changed button{id:113,parent:112,label:"○",style:neutral:medium} index:0',
     'changed text{id:114,parent:112,content:"buy coffee",style:neutral:medium} index:1',
     'changed button{id:115,parent:112,label:"✕",style:negative:medium} index:2',
@@ -262,7 +262,7 @@ function mutation(m) {
   // removed. Six mutations.
   app.click(105);
   assert.deepEqual(app.changes().map(mutation), [
-    'changed container{id:504,parent:5,dir:row,align:center} index:0',
+    'changed container{id:504,parent:5,dir:row,align:center,gap:8} index:0',
     'changed button{id:105,parent:504,label:"✓",style:positive:medium} index:0',
     'changed text{id:106,parent:504,content:"walk the dog",style:warning:medium} index:1',
     'changed button{id:107,parent:504,label:"✕",style:negative:medium} index:2',
@@ -311,7 +311,7 @@ function mutation(m) {
   ]);
   app.inputSubmit(8);
   assert.deepEqual(app.changes().map(mutation), [
-    'changed container{id:116,parent:4,dir:row,align:center} index:0',
+    'changed container{id:116,parent:4,dir:row,align:center,gap:8} index:0',
     'changed button{id:117,parent:116,label:"○",style:neutral:medium} index:0',
     'changed text{id:118,parent:116,content:"call mom",style:neutral:medium} index:1',
     'changed button{id:119,parent:116,label:"✕",style:negative:medium} index:2',

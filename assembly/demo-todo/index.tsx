@@ -160,7 +160,7 @@ function todoRow(t: Todo): Widget {
   const base = t.idx * 4;
   const isDone = t.done != 0;
   return (
-    <row id={base + (isDone ? 500 : 100)}>
+    <row id={base + (isDone ? 500 : 100)} gap={8}>
       <button
         id={101 + base}
         label={isDone ? '✓' : '○'}
@@ -204,19 +204,19 @@ function tree(): Widget {
   applyCount(active.length);
   inputField.label(inputText);
   return (
-    <column id={BOX} stretch={STRETCH_BOTH}>
+    <column id={BOX} stretch={STRETCH_BOTH} gap={8}>
       {title_line(TITLE, hostName(), 'as', LINK, [])}
       {spacer()}
       <text id={HEADER} label="todos" color={COLOR_ACCENT} size={SIZE_LARGE} />
-      <column id={WRAPPER} align={ALIGN_START}>
-        <column id={ACTIVE_COL} align={ALIGN_START}>
+      <column id={WRAPPER} align={ALIGN_START} gap={8}>
+        <column id={ACTIVE_COL} align={ALIGN_START} gap={8}>
           {rows(active)}
         </column>
-        <column id={DONE_COL} align={ALIGN_START}>
+        <column id={DONE_COL} align={ALIGN_START} gap={8}>
           {rows(done)}
         </column>
       </column>
-      <row id={FOOTER}>
+      <row id={FOOTER} gap={8}>
         {count}
         {inputField}
         {addBtn}

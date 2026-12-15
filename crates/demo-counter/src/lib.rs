@@ -43,7 +43,7 @@ fn readout(value: i32) -> Tree {
 /// counter, and a spacer (the spacers center the content under the bar).
 fn tree(value: i32) -> Tree {
     ui! {
-        column id = 1, stretch = Stretch::Both, {
+        column id = 1, stretch = Stretch::Both, gap = 8, {
             title_line(6, host_name_cached(), "rust", 5, Vec::new()),
             Tree::row(Vec::new()).stretch(Stretch::Cross),
             button label = "+", id = 2, color = Color::Positive, size = Size::Medium,

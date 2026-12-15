@@ -209,7 +209,7 @@ pub struct ContainerStyle {
     pub h: u32,
     /// The stacking order; `0` = none.
     pub z: u32,
-    /// The space between children; `0` = the host's default.
+    /// The space between children; `0` = no gap.
     pub gap: u32,
     /// The space around the children; `0` = the host's default.
     pub padding: u32,

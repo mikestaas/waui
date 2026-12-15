@@ -362,6 +362,7 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
     Tree::column(children)
         .id(1)
         .align(Align::Start)
+        .gap(8)
         .stretch(Stretch::Both)
         .background(Background::None)
 }

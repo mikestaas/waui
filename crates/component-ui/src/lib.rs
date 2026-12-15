@@ -319,8 +319,7 @@ pub struct Container {
     /// The stacking order; `0` = none (a positioned container above
     /// unpositioned siblings).
     pub z: u32,
-    /// The space between children, in the host's units; `0` = the host's
-    /// default.
+    /// The space between children, in the host's units; `0` = no gap.
     pub gap: u32,
     /// The space around the children, in the host's units; `0` = the
     /// host's default.
@@ -586,8 +585,8 @@ impl Tree {
         self
     }
 
-    /// Replace a container's child gap, in the host's units (`0` = the
-    /// host's default). A no-op on a leaf.
+    /// Replace a container's child gap, in the host's units (`0` = no gap).
+    /// A no-op on a leaf.
     pub fn gap(mut self, gap: u32) -> Self {
         self.set_gap(gap);
         self
@@ -1859,7 +1858,8 @@ pub fn kid(c: impl Into<Kid>) -> Vec<Tree> {
 /// `width` on a `text` or `button` is a no-op. Pickers also take an optional
 /// `selected` (the 0-based index, default `0`). Containers and dialogs take
 /// an optional `align` (a [`Align`], default [`Align::Center`]); containers
-/// also take `stretch` (a [`Stretch`], default [`Stretch::None`]).
+/// also take `stretch` (a [`Stretch`], default [`Stretch::None`]) and `gap`
+/// (a `u32`, default `0` = no gap).
 /// Containers and dialogs take a `{ ... }` children block; children are tags
 /// or bare expressions, comma-separated.
 /// A bare expression whose first token is a tag name (a `Tree` named
@@ -1976,13 +1976,13 @@ macro_rules! __ui_kids {
 #[doc(hidden)]
 macro_rules! __ui_cmb {
     ( $ctx:tt $acc:tt row , { $( $c:tt )* } $( $r:tt )* ) => {
-        $crate::__ui_cont!(row $ctx $acc ( some $crate::Direction::Row) () () () , { $( $c )* } $( $r )* )
+        $crate::__ui_cont!(row $ctx $acc ( some $crate::Direction::Row) () () () () , { $( $c )* } $( $r )* )
     };
     ( $ctx:tt $acc:tt column , { $( $c:tt )* } $( $r:tt )* ) => {
-        $crate::__ui_cont!(column $ctx $acc ( some $crate::Direction::Column) () () () , { $( $c )* } $( $r )* )
+        $crate::__ui_cont!(column $ctx $acc ( some $crate::Direction::Column) () () () () , { $( $c )* } $( $r )* )
     };
     ( $ctx:tt $acc:tt container , { $( $c:tt )* } $( $r:tt )* ) => {
-        $crate::__ui_cont!(container $ctx $acc () () () () , { $( $c )* } $( $r )* )
+        $crate::__ui_cont!(container $ctx $acc () () () () () , { $( $c )* } $( $r )* )
     };
     ( $ctx:tt $acc:tt dialog , { $( $c:tt )* } $( $r:tt )* ) => {
         $crate::__ui_dialog!($ctx $acc () () () , { $( $c )* } $( $r )* )
@@ -2014,13 +2014,13 @@ macro_rules! __ui_tag {
         $crate::__ui_leaf!(link $ctx $acc () () () () () () () $t1 $( $r )* )
     };
     ( $ctx:tt $acc:tt row $t1:tt $( $r:tt )* ) => {
-        $crate::__ui_cont!(row $ctx $acc ( some $crate::Direction::Row) () () () $t1 $( $r )* )
+        $crate::__ui_cont!(row $ctx $acc ( some $crate::Direction::Row) () () () () $t1 $( $r )* )
     };
     ( $ctx:tt $acc:tt column $t1:tt $( $r:tt )* ) => {
-        $crate::__ui_cont!(column $ctx $acc ( some $crate::Direction::Column) () () () $t1 $( $r )* )
+        $crate::__ui_cont!(column $ctx $acc ( some $crate::Direction::Column) () () () () $t1 $( $r )* )
     };
     ( $ctx:tt $acc:tt container $t1:tt $( $r:tt )* ) => {
-        $crate::__ui_cont!(container $ctx $acc () () () () $t1 $( $r )* )
+        $crate::__ui_cont!(container $ctx $acc () () () () () $t1 $( $r )* )
     };
     ( $ctx:tt $acc:tt picker $t1:tt $( $r:tt )* ) => {
         $crate::__ui_picker!($ctx $acc () () () () () () $t1 $( $r )* )
@@ -2203,59 +2203,62 @@ macro_rules! __ui_link {
 }
 
 /// A container: `row` / `column` / `container`. Slot order: direction, id,
-/// align, stretch. `row` / `column` preset the direction (a `direction`
-/// attribute is a compile error on them); `container` requires one. `align`
-/// and `stretch` are optional (they default to `center` / `none`).
+/// align, stretch, gap. `row` / `column` preset the direction (a `direction`
+/// attribute is a compile error on them); `container` requires one. `align`,
+/// `stretch`, and `gap` are optional (they default to `center` / `none` / `0`).
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __ui_cont {
     // Attribute peels: each consumes `key = <expr>,` and restates its slot.
-    ( $tag:tt $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt id = $v:expr , $( $r:tt )* ) => {
-        $crate::__ui_cont!($tag $ctx $acc $d ( some $v) $al $st $( $r )* )
+    ( $tag:tt $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt id = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_cont!($tag $ctx $acc $d ( some $v) $al $st $gp $( $r )* )
     };
-    ( $tag:tt $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt align = $v:expr , $( $r:tt )* ) => {
-        $crate::__ui_cont!($tag $ctx $acc $d $i ( some $v) $st $( $r )* )
+    ( $tag:tt $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt align = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_cont!($tag $ctx $acc $d $i ( some $v) $st $gp $( $r )* )
     };
-    ( $tag:tt $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt stretch = $v:expr , $( $r:tt )* ) => {
-        $crate::__ui_cont!($tag $ctx $acc $d $i $al ( some $v) $( $r )* )
+    ( $tag:tt $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt stretch = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_cont!($tag $ctx $acc $d $i $al ( some $v) $gp $( $r )* )
     };
-    ( container $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt direction = $v:expr , $( $r:tt )* ) => {
-        $crate::__ui_cont!(container $ctx $acc ( some $v) $i $al $st $( $r )* )
+    ( $tag:tt $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt gap = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_cont!($tag $ctx $acc $d $i $al $st ( some $v) $( $r )* )
+    };
+    ( container $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt direction = $v:expr , $( $r:tt )* ) => {
+        $crate::__ui_cont!(container $ctx $acc ( some $v) $i $al $st $gp $( $r )* )
     };
     // A separator comma with no attributes (a `column, { ... }`): strip it
     // and retry; a comma-less block matches the terminals below.
-    ( $tag:tt $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt , { $( $c:tt )* } $( $r:tt )* ) => {
-        $crate::__ui_cont!($tag $ctx $acc $d $i $al $st { $( $c )* } $( $r )* )
+    ( $tag:tt $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt , { $( $c:tt )* } $( $r:tt )* ) => {
+        $crate::__ui_cont!($tag $ctx $acc $d $i $al $st $gp { $( $c )* } $( $r )* )
     };
     // Terminals: the children block. `row` / `column` keep their preset
     // direction; `container` must have been given one. The children are
     // rewrapped in a group: a `:tt` repetition ends where an `:expr` begins
     // only at a delimiter.
-    ( $tag:tt top $acc:tt ( some $d:expr ) $i:tt $al:tt $st:tt { $( $c:tt )* } ) => {
-        $crate::__ui_contnode!($tag $i $al $st ( $( $c )* ) $d)
+    ( $tag:tt top $acc:tt ( some $d:expr ) $i:tt $al:tt $st:tt $gp:tt { $( $c:tt )* } ) => {
+        $crate::__ui_contnode!($tag $i $al $st $gp ( $( $c )* ) $d)
     };
-    ( $tag:tt top $acc:tt ( some $d:expr ) $i:tt $al:tt $st:tt { $( $c:tt )* } , ) => {
-        $crate::__ui_contnode!($tag $i $al $st ( $( $c )* ) $d)
+    ( $tag:tt top $acc:tt ( some $d:expr ) $i:tt $al:tt $st:tt $gp:tt { $( $c:tt )* } , ) => {
+        $crate::__ui_contnode!($tag $i $al $st $gp ( $( $c )* ) $d)
     };
-    ( $tag:tt top $acc:tt ( some $d:expr ) $i:tt $al:tt $st:tt { $( $c:tt )* } , $x:tt $( $y:tt )* ) => {
+    ( $tag:tt top $acc:tt ( some $d:expr ) $i:tt $al:tt $st:tt $gp:tt { $( $c:tt )* } , $x:tt $( $y:tt )* ) => {
         compile_error!("`ui!` takes a single root widget")
     };
-    ( $tag:tt top $acc:tt () $i:tt $al:tt $st:tt { $( $c:tt )* } $( $r:tt )* ) => {
+    ( $tag:tt top $acc:tt () $i:tt $al:tt $st:tt $gp:tt { $( $c:tt )* } $( $r:tt )* ) => {
         compile_error!("a `container` needs a `direction = ...` attribute (or use `row` / `column`)")
     };
     // An empty acc matches with zero repetitions: one arm serves both. Each
     // acc item ends in its comma; the `:expr` binding consumes them.
-    ( $tag:tt kids ( $( $a:expr , )* ) ( some $d:expr ) $i:tt $al:tt $st:tt { $( $c:tt )* } $( $r:tt )* ) => {
-        $crate::__ui_kids!(kids ( $( $a , )* $crate::__ui_wrap!(kids $crate::__ui_contnode!($tag $i $al $st ( $( $c )* ) $d)) , ) $( $r )* )
+    ( $tag:tt kids ( $( $a:expr , )* ) ( some $d:expr ) $i:tt $al:tt $st:tt $gp:tt { $( $c:tt )* } $( $r:tt )* ) => {
+        $crate::__ui_kids!(kids ( $( $a , )* $crate::__ui_wrap!(kids $crate::__ui_contnode!($tag $i $al $st $gp ( $( $c )* ) $d)) , ) $( $r )* )
     };
-    ( $tag:tt kids $acc:tt () $i:tt $al:tt $st:tt { $( $c:tt )* } $( $r:tt )* ) => {
+    ( $tag:tt kids $acc:tt () $i:tt $al:tt $st:tt $gp:tt { $( $c:tt )* } $( $r:tt )* ) => {
         compile_error!("a `container` needs a `direction = ...` attribute (or use `row` / `column`)")
     };
     // `direction` on a preset container: a compile error, not an attribute.
-    ( row $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt direction = $v:expr , $( $r:tt )* ) => {
+    ( row $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt direction = $v:expr , $( $r:tt )* ) => {
         compile_error!("a `row` does not take a `direction` attribute (it is preset); use `container`")
     };
-    ( column $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt direction = $v:expr , $( $r:tt )* ) => {
+    ( column $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt direction = $v:expr , $( $r:tt )* ) => {
         compile_error!("a `column` does not take a `direction` attribute (it is preset); use `container`")
     };
 }
@@ -2264,7 +2267,7 @@ macro_rules! __ui_cont {
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __ui_contnode {
-    ( $tag:tt $i:tt $al:tt $st:tt ( $( $c:tt )* ) $d:expr ) => {
+    ( $tag:tt $i:tt $al:tt $st:tt $gp:tt ( $( $c:tt )* ) $d:expr ) => {
         {
             let mut node = $crate::Tree::container($d, $crate::__ui_kids!(kids () $( $c )* ));
             if let Some(id) = $crate::__ui_opt!($i) {
@@ -2275,6 +2278,9 @@ macro_rules! __ui_contnode {
             }
             if let Some(stretch) = $crate::__ui_opt!($st) {
                 node.set_stretch(stretch);
+            }
+            if let Some(gap) = $crate::__ui_opt!($gp) {
+                node.set_gap(gap);
             }
             node
         }
