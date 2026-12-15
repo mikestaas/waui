@@ -32,6 +32,8 @@
 - For visual checks, inspect rendered screenshots directly; never decode raw
   pixels or compute geometry manually.
 - Finish and commit one atomic task item before planning or sequencing the next.
+- For plans, inspect the target symbols first, state the exact files and tests 
+  affected, and stop re-evaluating scope once the item's boundary is clear.
 
 ## Delegation and decision discipline
 
