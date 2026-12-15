@@ -371,7 +371,7 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
     }
   }
   for (let i = 0; i < windows.length; i++) kids.push(window(windows[i], frontIdx == i));
-  if (helpOpen == 1) kids.push(helpDialog());
+  if (helpOpen == 1) kids.push(helpDialog(hostName()));
   return column(kids)
     .id(1)
     .align(ALIGN_START)
@@ -526,12 +526,17 @@ function window(w: Win, front: bool): Widget {
 
 /// The help dialog (id 10): a centered column over a backdrop (the host's
 /// rendering), present only while open. Its close button is id 11; the
-/// backdrop itself (id 10) closes it too.
-function helpDialog(): Widget {
+/// backdrop itself (id 10) closes it too. The arrow-keys line renders only on
+/// the tui host (where the arrow keys nudge a window); the iced and web hosts
+/// do nothing with them.
+function helpDialog(host: string): Widget {
   const kids: Widget[] = new Array<Widget>();
   kids.push(text('waui', COLOR_ACCENT, SIZE_LARGE));
   kids.push(text('a window manager for web components', COLOR_DIM, SIZE_SMALL));
   kids.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
+  if (host == 'tui') {
+    kids.push(text('arrows: move or resize a window', COLOR_DIM, SIZE_SMALL));
+  }
   kids.push(text('double-click a tile to open', COLOR_DIM, SIZE_SMALL));
   kids.push(button('close', COLOR_NEUTRAL, SIZE_MEDIUM).id(11));
   return dialog(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(10);

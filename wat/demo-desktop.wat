@@ -193,6 +193,7 @@
    (data (i32.const 65719) "a window manager for web components")
    (data (i32.const 65754) "double-click a tile to open")
    (data (i32.const 65781) "close")
+    (data (i32.const 65786) "arrows: move or resize a window")
   ;; ================================================================ the ABI
 
   ;; Bump-allocate n bytes, 8-aligned, from the result arena.
@@ -919,12 +920,32 @@
     (local.get $a)
   )
 
+  ;; Whether the host is the tui: the help dialog's arrow-keys line renders
+  ;; only there (the arrow keys nudge a window on the tui host; the iced and
+  ;; web hosts do nothing with them). A length-guarded byte compare of the
+  ;; cached host name.
+  (func $is-tui-host (result i32)
+    (local $name (ref $bytes))
+    (if (result i32) (ref.is_null (global.get $host-name))
+      (then (i32.const 0))
+      (else
+        (local.set $name (ref.cast (ref $bytes) (global.get $host-name)))
+        (if (result i32) (i32.ne (array.len (local.get $name)) (i32.const 3))
+          (then (i32.const 0))
+          (else
+            (i32.and
+              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 116)) ;; 't'
+              (i32.and
+                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 117)) ;; 'u'
+                (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 105))))))))) ;; 'i'
+
   ;; The desktop's export size: the root, the menu bar (ten), the grid
   ;; area and the grid, one node per row, one node per tile plus its
   ;; children (an icon, a label, and a caption, each when the entry's blob
   ;; supplies it), one node per window plus its chrome (a title bar and
   ;; its children, the content slot, and the grip), and the help dialog
-  ;; (itself and its five children) when it is open.
+  ;; (itself and its children, the arrow-keys line among them only on the
+  ;; tui host) when it is open.
   (func $node-count (result i32)
     (local $total i32)
     (local $i i32)
@@ -966,9 +987,11 @@
             (local.set $i (i32.add (local.get $i) (i32.const 1)))
             (br $lp)
           ))))
-    ;; The help dialog, when open: itself and its five children.
+    ;; The help dialog, when open: itself and its children (the arrow-keys
+    ;; line adds one, only on the tui host).
     (if (global.get $help-open)
-      (then (local.set $total (i32.add (local.get $total) (i32.const 6)))))
+      (then (local.set $total
+        (i32.add (local.get $total) (i32.add (i32.const 6) (call $is-tui-host))))))
     (local.get $total)
   )
 
@@ -1457,6 +1480,22 @@
             (i32.const 0)
             (call $label (i32.const 65607) (i32.const 36)) (ref.null $bytes) (i32.const 2) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+        ;; The arrow-keys line (dim, small): the tui host's arrow keys nudge
+        ;; a window; the iced and web hosts do nothing with them, so it
+        ;; renders only on the tui host.
+        (if (call $is-tui-host)
+          (then
+            (array.set $flats (local.get $arr) (local.get $pos)
+              (struct.new $flat
+                (i32.const 0) (i32.const 0) (i32.const 10)
+                (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0) (i32.const 0)
+                (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0)
+                (call $label (i32.const 65786) (i32.const 31)) (ref.null $bytes) (i32.const 3) (ref.null $opt-list) (i32.const 0)))
+            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
         ;; The double-click hint (dim, small).
         (array.set $flats (local.get $arr) (local.get $pos)
           (struct.new $flat
@@ -1467,7 +1506,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
-            (call $label (i32.const 65754) (i32.const 27)) (ref.null $bytes) (i32.const 3) (ref.null $opt-list) (i32.const 0)))
+            (call $label (i32.const 65754) (i32.const 27)) (ref.null $bytes) (i32.add (i32.const 3) (call $is-tui-host)) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The close button (neutral, medium).
         (array.set $flats (local.get $arr) (local.get $pos)
@@ -1479,7 +1518,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
-            (call $label (i32.const 65781) (i32.const 5)) (ref.null $bytes) (i32.const 4) (ref.null $opt-list) (i32.const 0)))
+            (call $label (i32.const 65781) (i32.const 5)) (ref.null $bytes) (i32.add (i32.const 4) (call $is-tui-host)) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
     (local.get $arr)
   )

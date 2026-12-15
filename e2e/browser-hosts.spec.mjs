@@ -77,10 +77,10 @@ for (const demo of demos) {
   for (const producer of producers) {
     test(`tui host: ${demo} (${producer})`, async ({ page }) => {
       await page.goto(`/tui/index.html?demo=${demo}&producer=${producer}`);
-      // The first frame: the hint bar (the host's name), always. It renders
-      // only once the host is running, so it is also the load signal (a
-      // failed load leaves no terminal text).
-      await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('waui (tui)');
+      // The title line (the host's wordmark) renders only once the host is
+      // running, so it is also the load signal (a failed load leaves no
+      // terminal text).
+      await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('waui');
 
       if (demo === 'counter') {
         expect(await terminalText(page)).toContain('│+│');
@@ -404,9 +404,9 @@ test('tui host: desktop (rust) renders the registry icons as images', async ({ p
 // viewport: fit at 1280x720, shrink it, and expect the rows to follow.
 test('tui host: the fit addon resizes the terminal to the viewport', async ({ page }) => {
   await page.goto('/tui/index.html?demo=counter&producer=rust');
-  // The first frame: the hint bar (the host's name), always (a failed load
+  // The title line (the host's wordmark) is the load signal (a failed load
   // leaves no text).
-  await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('waui (tui)');
+  await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('waui');
   const size = () => page.evaluate(() => [window.term.cols, window.term.rows]);
   // The first fit (after open) has run by now; record the fitted size.
   const [cols, rows] = await size();
@@ -705,7 +705,7 @@ test("tui host: desktop (rust) a press in a window's content raises it", async (
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   await expect
     .poll(() => page.evaluate(() => document.querySelector('.xterm-rows')?.innerText ?? ''))
-    .toContain('waui (tui)');
+    .toContain('waui');
   // Open the counter (the ring to the first tile, Enter opens it).
   await press(page, 'ArrowDown');
   await press(page, 'Enter');
@@ -750,7 +750,7 @@ test("tui host: desktop (rust) a press in a window's content raises it", async (
 test('tui host: desktop (rust) a focused picker shows its options', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await expect.poll(() => terminalText(page)).toContain('waui (tui)');
+  await expect.poll(() => terminalText(page)).toContain('waui');
   // A label's occurrences in the terminal (innerText drops empty rows, but a
   // substring count is unaffected by that).
   const count = async (label) => (await terminalText(page)).split(label).length - 1;

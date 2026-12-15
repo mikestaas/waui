@@ -4,7 +4,7 @@
 # A tui golden is a fixed-width grid of SGR-colored cells; GitHub READMEs
 # can't render it inline, so each becomes an image. freeze renders the ANSI
 # with a real monospace font. The terminal is sized to the frame (its widest
-# line and its line count) so the hint bar and the content don't wrap.
+# line and its line count) so the content doesn't wrap.
 #
 # Usage: tools/tui-screenshots.sh   (writes docs/screenshots/*-tui*.png)
 

@@ -17,7 +17,7 @@
 //! window manager, as on the iced host.
 //! `--dump` renders one frame with ANSI color and prints it, for headless
 //! verification of the tree-to-UI mapping; `--width <n>` sizes the `--dump`
-//! buffer to n columns (the hint bar wraps, as on a narrow terminal);
+//! buffer to n columns;
 //! `--click <id>`, `--double-click <id>`, `--close <handle>`, and
 //! `--key <name>` inject events before the frame or the interactive loop;
 //! `--now <base> <step>`
@@ -136,9 +136,8 @@ fn combine(base: String, ctrl: bool, alt: bool, shift: bool) -> String {
     }
 }
 
-/// The app area in pixels, as the terminal reports it (the terminal's, minus
-/// the hint bar's rows): the world's `viewport`. A component clamps a drag or
-/// resize against it.
+/// The app area in pixels, as the terminal reports it (the terminal's): the
+/// world's `viewport`. A component clamps a drag or resize against it.
 fn set_viewport(store: &mut Store<Host>, terminal: &Terminal<CrosstermBackend<io::Stdout>>) {
     if let Ok(size) = terminal.size() {
         store.data_mut().viewport = viewport_size(Rect::new(0, 0, size.width, size.height));
@@ -558,9 +557,9 @@ fn main() {
     // it. A dump never reaches here (it returns above in halfblocks mode).
     let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
     store.data_mut().image.mode = ImageMode::Protocol(picker);
-    // The app area in pixels (the terminal's, minus the hint bar's rows): the
-    // world's `viewport`. The component clamps a drag or resize against it;
-    // it is refreshed on a terminal resize.
+    // The app area in pixels (the terminal's): the world's `viewport`. The
+    // component clamps a drag or resize against it; it is refreshed on a
+    // terminal resize.
     set_viewport(&mut store, &terminal);
     // The host's own mouse drives the component's pointer handlers (a title
     // bar drag, a grip resize, a close click). Mouse capture is on for the

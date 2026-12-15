@@ -62,10 +62,10 @@ use host_shared::waui::ui::widget::{
 
 use ratatui::{
     backend::TestBackend,
-    layout::{Alignment, Constraint, Layout, Margin, Position, Rect, Size},
+    layout::{Alignment, Margin, Position, Rect, Size},
     style::{Color, Modifier, Style},
     text::Line,
-    widgets::{Block, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, Paragraph},
     Frame, Terminal,
 };
 // The halfblocks image encoder: the vendored copy of ratatui-image's
@@ -157,10 +157,10 @@ pub struct Host {
     pub windows: Vec<Window>,
     /// The next window handle (the host's flat id, from [`HANDLE_BASE`]).
     pub next_handle: u32,
-    /// The app area in pixels (the terminal's, minus the hint bar's rows):
-    /// what the world's `viewport` import reports, and the space a pointer
-    /// cell maps into. `(0, 0)` on a dump (the unknown size: a component
-    /// skips viewport-dependent math on it) and until a driver sets it.
+    /// The app area in pixels (the terminal's): what the world's `viewport`
+    /// import reports, and the space a pointer cell maps into. `(0, 0)` on a
+    /// dump (the unknown size: a component skips viewport-dependent math on
+    /// it) and until a driver sets it.
     pub viewport: (u32, u32),
 }
 
@@ -267,10 +267,10 @@ impl AppImports for Host {
             })
             .collect()
     }
-    // The app area in pixels, as the driver set it (the terminal's, minus the
-    // hint bar's rows). `(0, 0)` on a dump and until a driver sets it: the
-    // unknown size (see the WIT note), which a component skips
-    // viewport-dependent math (a drag clamp) on.
+    // The app area in pixels, as the driver set it (the terminal's). `(0, 0)`
+    // on a dump and until a driver sets it: the unknown size (see the WIT
+    // note), which a component skips viewport-dependent math (a drag clamp)
+    // on.
     fn viewport(&mut self) -> ViewportSize {
         let (w, h) = self.viewport;
         ViewportSize { w, h }
@@ -1245,8 +1245,8 @@ fn render(
             );
         }
         // The registry's icons: the decoded image in its slot, or the
-        // placeholder when the `src` does not resolve (a display-only
-        // marker, dim, like the hint bar).
+        // placeholder when the `src` does not resolve (a display-only dim
+        // marker).
         Tree::Image(_, src, width, height) => {
             let size = image_slot(*width, *height);
             match images.image(src, size) {
@@ -1514,8 +1514,7 @@ fn render_chrome_ring(frame: &mut Frame, area: Rect) {
 }
 
 /// The marker for an image whose `src` does not resolve: a dim framed box,
-/// the node's size. An image is display-only, so the marker is dim, like
-/// the hint bar.
+/// the node's size. An image is display-only, so the marker is dim.
 fn render_image_placeholder(frame: &mut Frame, area: Rect) {
     let style = Style::default().fg(Color::DarkGray);
     let block = Block::default().borders(Borders::ALL).border_style(style);
@@ -1529,62 +1528,22 @@ fn render_image_placeholder(frame: &mut Frame, area: Rect) {
 }
 
 // --------------------------------------------------------------------------
-// The hint bar: the host's name and its own keys. The app's key legend is
-// the app's concern (the desktop's menu bar draws its own); the host
-// documents only what it does — the arrow keys nudge a window.
+// Pointer geometry: the app fills the whole terminal (the shared title line
+// is the app's, so the host draws nothing of its own above it).
 
-/// Its length floors the default `--dump` buffer's width (half of it), so
-/// the bar wraps to at most two rows.
-pub const HINT: &str = " waui (tui)  arrows move or resize a window ";
-
-pub fn hint_text() -> &'static str {
-    HINT
-}
-
-/// The hint bar widget: dim, left-aligned, wrapping. `trim: false` keeps
-/// the hint's leading space, so a wide terminal renders the bar unchanged.
-fn hint_bar() -> Paragraph<'static> {
-    Paragraph::new(hint_text())
-        .style(Style::default().fg(Color::DarkGray))
-        .alignment(Alignment::Left)
-        .wrap(Wrap { trim: false })
-}
-
-/// The bar's row count at a width: as many rows as the hint wraps to, one
-/// on a wide terminal.
-pub fn hint_rows(width: u16) -> u16 {
-    hint_bar().line_count(width).max(1) as u16
-}
-
-/// The app area within `area`: below the hint bar's wrapped rows (the render
-/// path's `bars[1]`). Pointer cells and the viewport are in this space.
-pub fn app_area(area: Rect) -> Rect {
-    let rows = hint_rows(area.width).min(area.height.max(1));
-    let bars: [Rect; 2] =
-        Layout::vertical([Constraint::Length(rows), Constraint::Min(0)]).areas(area);
-    bars[1]
-}
-
-/// The app area in pixels (the world's `viewport`): the terminal's, minus the
-/// hint bar's rows, at the cell's pixel size. A component clamps a drag or
-/// resize against it.
+/// The app area in pixels (the world's `viewport`): the terminal's, at the
+/// cell's pixel size. A component clamps a drag or resize against it.
 pub fn viewport_size(area: Rect) -> (u32, u32) {
-    let hint = hint_rows(area.width).min(area.height.max(1));
-    (
-        area.width as u32 * CELL_W,
-        area.height.saturating_sub(hint) as u32 * CELL_H,
-    )
+    (area.width as u32 * CELL_W, area.height as u32 * CELL_H)
 }
 
-/// A terminal cell's pointer position in app-area pixels, or `None` for a
-/// cell in the hint bar (or past the terminal's edge): a pointer payload is
-/// in the app area's pixel space, which begins below the hint bar.
+/// A terminal cell's pointer position in pixels, or `None` for a cell past
+/// the terminal's edge.
 pub fn pointer_pixels(col: u16, row: u16, terminal: Rect) -> Option<(u32, u32)> {
-    let hint = hint_rows(terminal.width).min(terminal.height.max(1));
-    if row < hint || row >= terminal.height || col >= terminal.width {
+    if row >= terminal.height || col >= terminal.width {
         return None;
     }
-    Some((col as u32 * CELL_W, (row - hint) as u32 * CELL_H))
+    Some((col as u32 * CELL_W, row as u32 * CELL_H))
 }
 
 /// The root's area within `area`: it fills the space along a stretched axis
@@ -1630,12 +1589,12 @@ fn root_area(root: &Tree, area: Rect, has_registry: bool) -> Rect {
     )
 }
 
-/// Draw one full frame: a hint bar, and the app below it. The open windows
-/// are the app's own positioned children (the component draws their chrome
-/// and placement); the host seats each in its content slot. `has_registry`
-/// marks a multi-window host (the tile chrome applies to its tiles whether
-/// or not a window is open). The ring's focus highlights its target wherever
-/// it sits (the app or a seated window).
+/// Draw one full frame: the app. The open windows are the app's own
+/// positioned children (the component draws their chrome and placement); the
+/// host seats each in its content slot. `has_registry` marks a multi-window
+/// host (the tile chrome applies to its tiles whether or not a window is
+/// open). The ring's focus highlights its target wherever it sits (the app
+/// or a seated window).
 pub fn draw(
     frame: &mut Frame,
     app: &Tree,
@@ -1646,17 +1605,11 @@ pub fn draw(
     images: &mut ImageState,
 ) {
     let area = frame.area();
-    // The bar takes its wrapped rows, at most the terminal's.
-    let rows = hint_rows(area.width).min(area.height.max(1));
-    let bars: [Rect; 2] =
-        Layout::vertical([Constraint::Length(rows), Constraint::Min(0)]).areas(area);
-    frame.render_widget(hint_bar(), bars[0]);
-
     // The app: its root fills the space along a stretched axis (the app's
     // root is `stretch: both`) and is centered along the rest. The app's
     // root is not in a window, so its pointer containers are tiles, not
     // window chrome.
-    let root_area = root_area(app, bars[1], has_registry);
+    let root_area = root_area(app, area, has_registry);
     // The focused picker's rect and options, captured during the render so
     // its dropdown can be drawn below it, after the tree, on top.
     let mut pickers = None;
@@ -1680,7 +1633,7 @@ pub fn draw(
         render_dialog(
             frame,
             dialog,
-            bars[1],
+            area,
             app_focus,
             has_registry,
             in_window,
@@ -2049,8 +2002,8 @@ fn node_rects(
 /// The node under a terminal cell: the deepest id'd node the render drew
 /// there. The walk is in draw order (parents before children, later `z`
 /// after earlier), so the last entry containing the cell is the topmost
-/// node — the one a pointer press lands on. A cell in the hint bar, or past
-/// the terminal's edge, hits nothing.
+/// node — the one a pointer press lands on. A cell past the terminal's edge
+/// hits nothing.
 pub fn hit_test(
     tree: &Tree,
     col: u16,
@@ -2059,13 +2012,10 @@ pub fn hit_test(
     has_registry: bool,
     windows: &[Window],
 ) -> Option<Hit> {
-    // The app area is the terminal minus the hint bar; a cell outside it
-    // (the hint bar, or past the edge) hits nothing.
-    let app = app_area(terminal);
-    if !app.contains(Position { x: col, y: row }) {
+    if !terminal.contains(Position { x: col, y: row }) {
         return None;
     }
-    let root = root_area(tree, app, has_registry);
+    let root = root_area(tree, terminal, has_registry);
     let mut table = Vec::new();
     node_rects(tree, root, has_registry, false, windows, 0, &mut table);
     // An open dialog is a modal overlay drawn on top: its backdrop covers
@@ -2078,8 +2028,8 @@ pub fn hit_test(
             _ => unreachable!("find_dialog returned a non-dialog"),
         };
         if let Some(id) = id {
-            table.push((id, owner, app));
-            let panel = dialog_panel_rect(direction, children, app, has_registry, in_window);
+            table.push((id, owner, terminal));
+            let panel = dialog_panel_rect(direction, children, terminal, has_registry, in_window);
             if panel.width > 0 && panel.height > 0 {
                 table.push((id, owner, panel));
                 let inner = panel.inner(Margin {
@@ -2124,8 +2074,7 @@ pub fn target_rect(
     has_registry: bool,
     windows: &[Window],
 ) -> Option<(u32, Rect)> {
-    let app = app_area(terminal);
-    let root = root_area(tree, app, has_registry);
+    let root = root_area(tree, terminal, has_registry);
     let mut table = Vec::new();
     node_rects(tree, root, has_registry, false, windows, 0, &mut table);
     table
@@ -2794,13 +2743,12 @@ fn positioned_extent(node: &Tree) -> (u16, u16) {
 /// and serialized with ANSI SGR codes for the styled cells, trailing
 /// spaces trimmed per row — the same bytes the `--dump` flag prints.
 ///
-/// The buffer fits the app whole (floored at half the hint's length, so the
-/// bar wraps to at most two rows) and the windows' extent, or `width`
-/// columns when given (the hint bar wraps, as on a narrow terminal). The
-/// windows are the app's positioned children, so their extent comes from the
-/// app's tree, not from the host. A dump has no pointer to raise a window:
-/// the ring seats on the app's first target, and the windows' content is
-/// inlined at their content slots.
+/// The buffer fits the app whole (plus one cell of margin each side) and the
+/// windows' extent, or `width` columns when given. The windows are the app's
+/// positioned children, so their extent comes from the app's tree, not from
+/// the host. A dump has no pointer to raise a window: the ring seats on the
+/// app's first target, and the windows' content is inlined at their content
+/// slots.
 ///
 /// This is the byte-parity surface between the native and the browser
 /// host: a pure function of the tree, the windows, the width, whether a
@@ -2814,22 +2762,17 @@ pub fn dump_frame(
     has_registry: bool,
     images: &mut ImageState,
 ) -> String {
-    // The buffer fits the app whole, floored at half the hint's length, so
-    // the bar wraps to at most two rows; it also widens and grows until the
-    // app's positioned windows fit.
+    // The buffer fits the app whole, plus one cell of margin each side; it
+    // also widens and grows until the app's positioned windows fit.
     let (pos_x, pos_y) = positioned_extent(tree);
     let w = width.unwrap_or_else(|| {
-        let base =
-            width_of(tree, has_registry, false).max((hint_text().chars().count() / 2) as u16) + 2;
+        let base = width_of(tree, has_registry, false) + 2;
         base.max(pos_x)
     });
-    // The bar's wrapped rows, then the app with one margin row above and
-    // below, and the windows' extent.
-    let hint = hint_rows(w);
-    let area_h = height_of(tree, has_registry, false)
+    // The app with one margin row above and below, and the windows' extent.
+    let h = height_of(tree, has_registry, false)
         .max(pos_y)
         .saturating_add(2);
-    let h = area_h + hint;
     let mut terminal = Terminal::new(TestBackend::new(w, h)).expect("failed to create terminal");
     // The ring seats on the app's first target (a link, a button, or a
     // tile); the first target is an app one, so the app is active.
@@ -2898,70 +2841,9 @@ pub mod web;
 mod tests {
     //! The frame is a pure function of (tree, focus, windows, terminal
     //! size), so a `TestBackend` pins the host-local behavior the component
-    //! goldens do not reach: the hint bar on a terminal narrower than the
-    //! hint.
+    //! goldens do not reach: the ring, the hit test, and the focus stepping.
 
     use super::*;
-
-    /// The words visible in the buffer, in reading order (top to bottom,
-    /// left to right).
-    fn visible_words(terminal: &Terminal<TestBackend>) -> Vec<String> {
-        let buf = terminal.backend().buffer();
-        let area = buf.area();
-        let mut words = Vec::new();
-        for y in 0..area.height {
-            let line: String = (0..area.width)
-                .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
-                .collect();
-            for word in line.split_whitespace() {
-                words.push(word.to_string());
-            }
-        }
-        words
-    }
-
-    /// A terminal narrower than the hint: the bar wraps and every word of
-    /// the hint stays visible — none of it clipped.
-    #[test]
-    fn the_hint_bar_wraps_on_a_narrow_terminal() {
-        let mut terminal =
-            Terminal::new(TestBackend::new(8, 12)).expect("failed to create terminal");
-        let tree = Tree::Column(None, WAlign::Center, ContainerStyle::default(), Vec::new());
-        terminal
-            .draw(|f| draw(f, &tree, None, &[], 0, false, &mut ImageState::default()))
-            .expect("draw failed");
-        let want: Vec<String> = HINT.split_whitespace().map(str::to_string).collect();
-        assert_eq!(
-            visible_words(&terminal),
-            want,
-            "the hint bar lost words on an 8-column terminal"
-        );
-    }
-
-    /// A wide terminal: the bar stays one row, byte-identical to the
-    /// pre-wrap behavior, and takes no further rows.
-    #[test]
-    fn the_hint_bar_is_one_row_on_a_wide_terminal() {
-        let mut terminal =
-            Terminal::new(TestBackend::new(100, 10)).expect("failed to create terminal");
-        let tree = Tree::Column(None, WAlign::Center, ContainerStyle::default(), Vec::new());
-        terminal
-            .draw(|f| draw(f, &tree, None, &[], 0, false, &mut ImageState::default()))
-            .expect("draw failed");
-        let buf = terminal.backend().buffer();
-        let row = |y: u16| -> String {
-            (0..buf.area().width)
-                .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
-                .collect()
-        };
-        // `trim_end` on both sides: the row is padded to the buffer width
-        // with unstyled spaces. The leading space of the hint is asserted.
-        assert_eq!(row(0).trim_end(), HINT.trim_end());
-        assert!(
-            (1..buf.area().height).all(|y| row(y).trim().is_empty()),
-            "the bar should take exactly one row on a wide terminal"
-        );
-    }
 
     /// A ring of `n` targets, all in the main app's context, the ring on
     /// index `idx`.
@@ -3224,8 +3106,7 @@ mod tests {
             vec![grip],
         );
         let terminal = Rect::new(0, 0, 40, 20);
-        let app = app_area(terminal);
-        let root = root_area(&window, app, false);
+        let root = root_area(&window, terminal, false);
         let (cx, cy) = (root.x + root.width - 1, root.y + root.height - 1);
         // The corner cell hits the grip (the extension), not the window root.
         let hit =

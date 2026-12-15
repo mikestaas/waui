@@ -20,12 +20,10 @@ required-features = ["native"]
 
 [dependencies]
 host-shared = { path = "../host-shared" }
-# `unstable-rendered-line-info` enables `Paragraph::line_count`: the rows
-# the hint bar needs at a given width.
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wasmtime = { workspace = true }
-ratatui = { workspace = true, features = ["unstable-rendered-line-info"] }
+ratatui = { workspace = true }
 crossterm = { workspace = true }
 # The image widget: sixel/kitty/iterm2 in a terminal that supports them, its
 # halfblocks fallback otherwise. `default-features = false`: no chafa (it
@@ -53,7 +51,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 wasmtime = { version = "49", default-features = false, features = ["anyhow", "runtime", "gc", "gc-copying", "gc-drc", "gc-null", "component-model", "demangle"] }
 # No crossterm (it does not compile for wasm32-unknown-unknown): the `web`
 # module's xterm.js backend replaces it.
-ratatui = { version = "0.30", default-features = false, features = ["all-widgets", "layout-cache", "macros", "underline-color", "std", "unstable-rendered-line-info"] }
+ratatui = { version = "0.30", default-features = false, features = ["all-widgets", "layout-cache", "macros", "underline-color", "std"] }
 wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
 web-sys = { workspace = true, features = ["Window", "KeyboardEvent"] }

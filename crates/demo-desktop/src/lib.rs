@@ -357,7 +357,7 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
         children.push(window(w, front == Some(w.z)));
     }
     if HELP_OPEN.load(Ordering::SeqCst) {
-        children.push(help_dialog());
+        children.push(help_dialog(host_name_cached()));
     }
     Tree::column(children)
         .id(1)
@@ -559,9 +559,11 @@ fn window(w: &Window, front: bool) -> Tree {
 
 /// The help dialog (id 10): a centered column over a backdrop (the host's
 /// rendering), present only while open. Its close button is id 11; the
-/// backdrop itself (id 10) closes it too.
-fn help_dialog() -> Tree {
-    let children = vec![
+/// backdrop itself (id 10) closes it too. The arrow-keys line renders only on
+/// the tui host (where the arrow keys nudge a window); the iced and web hosts
+/// do nothing with them.
+fn help_dialog(host: &str) -> Tree {
+    let mut children = vec![
         Tree::text("waui", Style::new(Color::Accent, Size::Large)),
         Tree::text(
             "a window manager for web components",
@@ -571,12 +573,18 @@ fn help_dialog() -> Tree {
             "tab: focus  enter: click  esc: close",
             Style::new(Color::Dim, Size::Small),
         ),
-        Tree::text(
-            "double-click a tile to open",
-            Style::new(Color::Dim, Size::Small),
-        ),
-        Tree::button("close", Style::new(Color::Neutral, Size::Medium)).id(11),
     ];
+    if host == "tui" {
+        children.push(Tree::text(
+            "arrows: move or resize a window",
+            Style::new(Color::Dim, Size::Small),
+        ));
+    }
+    children.push(Tree::text(
+        "double-click a tile to open",
+        Style::new(Color::Dim, Size::Small),
+    ));
+    children.push(Tree::button("close", Style::new(Color::Neutral, Size::Medium)).id(11));
     Tree::dialog(Direction::Column, Align::Center, children).id(10)
 }
 

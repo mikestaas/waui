@@ -752,7 +752,7 @@ impl WebHost {
         };
         // Whether the event drove the component (a call to a pointer
         // handler): the pipeline runs only then (a hover motion, or a
-        // motion into the hint bar, drives nothing).
+        // motion past the terminal's edge, drives nothing).
         let mut drove = false;
         if is_press {
             if let (Some((id, owner, _)), Some((px, py))) = (hit, px_py) {
@@ -782,8 +782,8 @@ impl WebHost {
                 mark_active_pending(&mut self.store, surf_idx, &mut self.pending);
                 drove = true;
             } else {
-                // A press on the hint bar (or past the edge) has no app-area
-                // pixel: it is the host's own chrome, not the component's.
+                // A press past the terminal's edge has no pixel: the host
+                // ignores it.
                 self.press = None;
             }
         } else if is_motion {
@@ -1087,9 +1087,8 @@ pub fn run(
     let retained = Retained::from_view(nodes);
     let tree = build_tree(retained.nodes());
     let terminal = open_terminal().map_err(|e| JsValue::from_str(&e))?;
-    // The app area in pixels (the terminal's, minus the hint bar's rows):
-    // the world's `viewport`, refreshed on a resize. A component clamps a
-    // drag or resize against it.
+    // The app area in pixels (the terminal's): the world's `viewport`,
+    // refreshed on a resize. A component clamps a drag or resize against it.
     if let Ok(size) = terminal.size() {
         store.data_mut().viewport = viewport_size(Rect::new(0, 0, size.width, size.height));
     }

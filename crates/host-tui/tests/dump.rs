@@ -209,11 +209,6 @@ fn assert_counter_frame(path: &Path, producer: &str) {
     // the ring is on it and neither button carries it.
     let frame = dump(path, &[], None, None);
     let ls = lines(&frame);
-    assert!(
-        ls.iter().any(|l| l.plain.contains("(tui)")),
-        "the hint bar is clipped: {:?}",
-        ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
-    );
     let plus = find(&ls, "│+│");
     assert!(
         plus.raw.contains(SGR_GREEN),
@@ -320,11 +315,6 @@ fn assert_stopwatch_frame(path: &Path, producer: &str) {
 fn assert_todo_frame(path: &Path, producer: &str) {
     let frame = dump(path, &[], None, None);
     let ls = lines(&frame);
-    assert!(
-        ls.iter().any(|l| l.plain.contains("(tui)")),
-        "the hint bar is clipped: {:?}",
-        ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
-    );
     let header = find(&ls, "todos");
     assert!(
         header.raw.contains(SGR_CYAN_BOLD),
@@ -421,10 +411,9 @@ fn counter_dump_wat() {
 }
 
 /// `--width` sizes the dump buffer like a terminal of that width: every
-/// word of the hint bar stays visible, and no line overruns the width.
-/// The default buffer (the wider of the app's width and half the hint's
-/// length, plus margins) is narrower than 40 columns, so the flag changes
-/// the frame.
+/// word of the title line stays visible, and no line overruns the width.
+/// The default buffer (the app's width, plus margins) is narrower than 40
+/// columns, so the flag changes the frame.
 #[test]
 fn counter_dump_width() {
     let _guard = RUST_BUILD_LOCK
@@ -440,10 +429,10 @@ fn counter_dump_width() {
             words.push(w.to_string());
         }
     }
-    let want = ["waui", "(tui)"];
+    let want = ["waui", "tui", "rust"];
     assert!(
         want.iter().all(|w| words.iter().any(|s| s == *w)),
-        "the hint bar lost words at 40 columns: {words:?}"
+        "the title line lost words at 40 columns: {words:?}"
     );
     assert!(
         ls.iter().all(|l| l.plain.chars().count() <= 40),
