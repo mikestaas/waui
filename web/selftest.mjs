@@ -356,8 +356,9 @@ function mutation(m) {
   });
   const view = () => app.view().map(node);
 
-  // The menu bar (the shared title line): the name, the repo link, the host
-  // and producer names, a spacer, the window count, and the key hint.
+  // The menu bar (the shared title line): the name, the host and producer
+  // names, the picker, the help trigger, a spacer, the window count, the key
+  // hint, and the repo link last.
   assert.deepEqual(view(), desktop.initial(desktopProd));
 
   // The diff channel never carries the id-less nodes (the WIT's identity

@@ -29,17 +29,18 @@ function titleRow(rowId, { h, z, border } = {}) {
   return `container{${parts.join(',')}}`;
 }
 
-// The title line: the bar row, the "waui" wordmark, the GitHub link, the
-// host name, the producer name, then the demo's extras (the desktop's window
-// count and key legend). The producer and host are the only variable tokens.
+// The title line: the bar row, the "waui" wordmark, the host name, the
+// producer name, the demo's extras (the desktop's window count and key
+// legend), then the GitHub link last (the row's trailing edge). The producer
+// and host are the only variable tokens.
 function titleLine(producer, rowId, linkId, chrome = {}, extra = []) {
   return [
     titleRow(rowId, chrome),
     `text{id:null,parent:${rowId},content:"waui",style:accent:large}`,
-    `link{id:${linkId},parent:${rowId},label:"GitHub",href:"https://github.com/mikestaas/waui",style:accent:small}`,
     `text{id:null,parent:${rowId},content:"web",style:dim:small}`,
     `text{id:null,parent:${rowId},content:"${producer}",style:dim:small}`,
     ...extra,
+    `link{id:${linkId},parent:${rowId},label:"GitHub",href:"https://github.com/mikestaas/waui",style:accent:small}`,
   ];
 }
 

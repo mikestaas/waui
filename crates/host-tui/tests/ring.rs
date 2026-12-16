@@ -31,14 +31,14 @@ fn ring(store: &mut Store<Host>, app: &App) -> (Tree, Vec<(u32, u32)>) {
     (tree, ids)
 }
 
-/// The main app's stops: the menu bar's link, picker, and help trigger, then
+/// The main app's stops: the menu bar's picker, help trigger, and link, then
 /// the nine tiles. The help trigger is a container with a pointer cursor, so
 /// it is a stop (a text would not be).
 fn main_stops() -> Vec<(u32, u32)> {
     vec![
-        (5, 0),
         (8, 0),
         (9, 0),
+        (5, 0),
         (100, 0),
         (101, 0),
         (102, 0),
@@ -79,7 +79,8 @@ fn the_ring_spans_main_and_windows() {
     let app = App::instantiate(&mut store, &component, &linker)
         .expect("failed to instantiate the desktop");
 
-    // Fresh: the link, the picker, and the nine tiles, all the app's.
+    // Fresh: the picker, the help trigger, the link, and the nine tiles, all
+    // the app's.
     let (_tree, ids) = ring(&mut store, &app);
     assert_eq!(
         ids,

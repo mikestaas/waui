@@ -380,13 +380,14 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
     .background(BACKGROUND_NONE);
 }
 
-/// The menu bar: the shared title line (the name, the repo link, the host's
-/// name, the producer's name) plus the desktop's extras — the demo picker
-/// (id 8), the help trigger (id 9), a spacer, the window count, and the key
-/// legend — and its chrome (a fixed height, a high z, a border). The id-less
-/// nodes never diff, so only the picker (8), the trigger (9), the count (4),
-/// and the link (5) do. The link's id is the hosts' handle for it: a keyboard
-/// stop (the WIT's "may omit its id" is for a link the hosts do not reach).
+/// The menu bar: the shared title line (the name, the host's name, the
+/// producer's name, the desktop's extras — the demo picker (id 8), the help
+/// trigger (id 9), a spacer, the window count, and the key legend — and the
+/// repo link last) and its chrome (a fixed height, a high z, a border). The
+/// id-less nodes never diff, so only the picker (8), the trigger (9), the
+/// count (4), and the link (5) do. The link's id is the hosts' handle for it:
+/// a keyboard stop (the WIT's "may omit its id" is for a link the hosts do
+/// not reach).
 function menubar(entries: EntryMeta[], nOpen: i32): Widget {
   const plural = nOpen == 1 ? '' : 's';
   // The key legend: the hosts' hint lines carry only the host's name, so the

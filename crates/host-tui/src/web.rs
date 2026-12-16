@@ -31,10 +31,10 @@ use wasmtime::{Engine, Store};
 
 use crate::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, hit_test, input_content, is_double_click, link_href, mark_active_pending,
-    now_ms, open_url, owner_index, picker_state, pointer_pixels, report_input, report_input_submit,
-    report_select, reseat, reseat_active, step_focus, target_rect, viewport_size, Host, ImageMode,
-    Surface, Wake,
+    focus_newest_window, focused_context, hit_test, input_content, is_double_click, link_href,
+    mark_active_pending, now_ms, open_url, owner_index, picker_state, pointer_pixels, report_input,
+    report_input_submit, report_select, reseat, reseat_active, reseat_opener_if_stale, step_focus,
+    target_rect, viewport_size, Host, ImageMode, Surface, Wake,
 };
 
 // --------------------------------------------------------------------------
@@ -858,9 +858,67 @@ impl WebHost {
         }
     }
 
-    /// Apply the diffs, re-seat the active ring, re-sync the focused input,
-    /// fire the pending activation, and redraw.
+    /// Fire the pending activation, apply the diffs, re-seat the active ring
+    /// (returning to the opener if its window closed), re-sync the focused
+    /// input, and redraw.
     fn run_pipeline(&mut self) {
+        // Fire the pending activations (a key-driven click on a button, a
+        // key-driven double-click on a tile) before the refresh: the ring is
+        // on the target the key handler saw, and a close or open the
+        // activation drives is in the tree the re-seat below sees.
+        {
+            let (n, t_id, t_is_input, t_is_tile, t_is_link) = {
+                let surf = active_surface(&mut self.store, &mut self.app_surf, self.active);
+                (
+                    surf.targets.len(),
+                    surf.targets.get(surf.focus_idx).map(|t| t.id).unwrap_or(0),
+                    surf.targets
+                        .get(surf.focus_idx)
+                        .map(|t| t.is_input)
+                        .unwrap_or(false),
+                    surf.targets
+                        .get(surf.focus_idx)
+                        .map(|t| t.is_tile)
+                        .unwrap_or(false),
+                    surf.targets
+                        .get(surf.focus_idx)
+                        .map(|t| t.is_link)
+                        .unwrap_or(false),
+                )
+            };
+            if n == 0 {
+                self.click_pending = false;
+                self.double_click_pending = false;
+            } else {
+                if self.click_pending {
+                    self.click_pending = false;
+                    // An input has no activation (a link's is the host's
+                    // URL opening); only a button is clicked.
+                    if !t_is_input && !t_is_link {
+                        let (a, s) = active_app(&mut self.store, &self.app, self.active);
+                        a.call_on_click(s, t_id).expect("on-click() failed");
+                        mark_active_pending(&mut self.store, self.active, &mut self.pending);
+                    }
+                }
+                if self.double_click_pending {
+                    self.double_click_pending = false;
+                    if t_is_tile {
+                        let before = self.store.data().windows.len();
+                        self.app
+                            .call_on_double_click(&mut self.store, t_id)
+                            .expect("on-double-click() failed");
+                        self.pending = true;
+                        // The tile's entry opened a window: focus it (so it
+                        // is the active surface) on the next re-seat, once
+                        // its content is in the ring.
+                        if self.store.data().windows.len() > before {
+                            self.focus_newest_pending = true;
+                        }
+                    }
+                }
+            }
+        }
+
         // Refresh the retained trees when the components report a change
         // (an empty diff skips the rebuild). A content-only diff is applied
         // in place; a structural one re-queries `view` (the diff cannot
@@ -903,12 +961,22 @@ impl WebHost {
         // Re-seat the app's ring (a rebuilt tree moves its widgets, and a
         // window that just opened has its content inlined), and re-derive
         // `active` from the focused target's owner.
+        let pre_ctx = focused_context(&self.app_surf);
         reseat_active(
             &mut self.store,
             &self.tree,
             self.has_registry,
             &mut self.active,
             &mut self.app_surf,
+        );
+        // A window the ring was in closed this pass: the wrap above left the
+        // ring on an arbitrary stop; the opener (the stop focused when that
+        // window opened) takes it back if it is still a target.
+        reseat_opener_if_stale(
+            &mut self.store,
+            &mut self.active,
+            &mut self.app_surf,
+            pre_ctx,
         );
         // A tile opened a window this pass: now that its content is in the
         // ring, focus its first focusable (so it is the active surface).
@@ -922,62 +990,24 @@ impl WebHost {
                 derive_active(&self.store, &self.app_surf, &mut self.active);
             }
         }
+        // Re-sync the focused input from the refreshed tree: the component
+        // may have transformed the text the key handler reported.
         {
-            let (n, t_id, t_is_input, t_is_tile, t_is_link) = {
+            let (t_id, t_is_input) = {
                 let surf = active_surface(&mut self.store, &mut self.app_surf, self.active);
                 (
-                    surf.targets.len(),
                     surf.targets.get(surf.focus_idx).map(|t| t.id).unwrap_or(0),
                     surf.targets
                         .get(surf.focus_idx)
                         .map(|t| t.is_input)
                         .unwrap_or(false),
-                    surf.targets
-                        .get(surf.focus_idx)
-                        .map(|t| t.is_tile)
-                        .unwrap_or(false),
-                    surf.targets
-                        .get(surf.focus_idx)
-                        .map(|t| t.is_link)
-                        .unwrap_or(false),
                 )
             };
-            if n == 0 {
-                self.click_pending = false;
-                self.double_click_pending = false;
-            } else {
-                if t_is_input {
-                    if let Some(content) =
-                        input_content(active_tree(&self.store, &self.tree, self.active), t_id)
-                    {
-                        self.input_buf = content.to_string();
-                    }
-                }
-                if self.click_pending {
-                    self.click_pending = false;
-                    // An input has no activation (a link's is the host's
-                    // URL opening); only a button is clicked.
-                    if !t_is_input && !t_is_link {
-                        let (a, s) = active_app(&mut self.store, &self.app, self.active);
-                        a.call_on_click(s, t_id).expect("on-click() failed");
-                        mark_active_pending(&mut self.store, self.active, &mut self.pending);
-                    }
-                }
-                if self.double_click_pending {
-                    self.double_click_pending = false;
-                    if t_is_tile {
-                        let before = self.store.data().windows.len();
-                        self.app
-                            .call_on_double_click(&mut self.store, t_id)
-                            .expect("on-double-click() failed");
-                        self.pending = true;
-                        // The tile's entry opened a window: focus it (so it
-                        // is the active surface) on the next re-seat, once
-                        // its content is in the ring.
-                        if self.store.data().windows.len() > before {
-                            self.focus_newest_pending = true;
-                        }
-                    }
+            if t_is_input {
+                if let Some(content) =
+                    input_content(active_tree(&self.store, &self.tree, self.active), t_id)
+                {
+                    self.input_buf = content.to_string();
                 }
             }
         }

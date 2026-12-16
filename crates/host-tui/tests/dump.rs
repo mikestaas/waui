@@ -533,11 +533,11 @@ fn registry_args() -> Vec<String> {
 /// window's content is the entry's demo (the counter's readout and buttons;
 /// the stopwatch's, paused, a fixed 0 ms).
 fn assert_desktop_frame(path: &Path, producer: &str) {
-    // The menu bar (name, tagline, picker, trigger, spacer, count, hint,
-    // link) is wider than the grid, so the auto width (the grid's) clips its
-    // tail: the scenario sizes the buffer to a conventional terminal width
-    // instead. The picker's bordered box (three cells tall) and the trigger
-    // widen the bar past 80, so the buffer grows with them.
+    // The menu bar (name, host, producer, picker, trigger, spacer, count,
+    // hint, link) is wider than the grid, so the auto width (the grid's)
+    // clips its tail: the scenario sizes the buffer to a conventional
+    // terminal width instead. The picker's bordered box (three cells tall)
+    // and the trigger widen the bar past 80, so the buffer grows with them.
     let width = Some(100);
     // One window: the counter, opened by a double-click on its tile.
     let mut args = registry_args();

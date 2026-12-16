@@ -71,7 +71,9 @@ function defineDesktopTests(url) {
   // Enter on the focused link opens its URL: a new tab (the host owns the
   // opening), and the component is never told.
   test('enter on the menu bar link opens its URL', async ({ page }) => {
-    await page.keyboard.press('Tab'); // the first stop: the menu bar's link
+    await page.keyboard.press('Tab'); // the first stop: the menu bar's picker
+    await page.keyboard.press('Tab'); // the help trigger
+    await page.keyboard.press('Tab'); // the menu bar's link
     await expect(page.locator('#app a.waui-link')).toBeFocused();
     const [popup] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')]);
     expect(popup.url()).toContain('github.com/mikestaas/waui');
@@ -246,25 +248,28 @@ function defineDesktopTests(url) {
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
   });
 
-  // The keyboard tab stops: the menu bar's link, the demo picker (a native
-  // select), the help trigger, then the grid's tiles (the cursor-pointer
+  // The keyboard tab stops: the demo picker (a native select), the help
+  // trigger, the menu bar's link, then the grid's tiles (the cursor-pointer
   // nodes).
   test('tab focuses the tiles in order, and shift+tab goes back', async ({ page }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
     const picker = page.locator('#app select[data-id="8"]');
     const help = page.locator('#app [data-id="9"]');
-    await page.keyboard.press('Tab'); // the menu bar's link
-    await expect(page.locator('#app a.waui-link')).toBeFocused();
-    await page.keyboard.press('Tab'); // the demo picker
+    const link = page.locator('#app a.waui-link');
+    await page.keyboard.press('Tab'); // the menu bar's picker
     await expect(picker).toBeFocused();
     await page.keyboard.press('Tab'); // the help trigger
     await expect(help).toBeFocused();
+    await page.keyboard.press('Tab'); // the menu bar's link
+    await expect(link).toBeFocused();
     await page.keyboard.press('Tab'); // the first tile
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Tab'); // the second
     await expect(tiles.nth(1)).toBeFocused();
     await page.keyboard.press('Shift+Tab'); // back to the first tile
     await expect(tiles.nth(0)).toBeFocused();
+    await page.keyboard.press('Shift+Tab'); // back to the menu bar's link
+    await expect(link).toBeFocused();
     await page.keyboard.press('Shift+Tab'); // back to the help trigger
     await expect(help).toBeFocused();
     await page.keyboard.press('Shift+Tab'); // back to the picker
@@ -276,10 +281,10 @@ function defineDesktopTests(url) {
 
   test('enter on a focused tile opens its window', async ({ page }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
-    await page.keyboard.press('Tab'); // the menu bar's link
-    await page.keyboard.press('Tab'); // the demo picker
+    await page.keyboard.press('Tab'); // the menu bar's picker
     await expect(page.locator('#app select[data-id="8"]')).toBeFocused();
     await page.keyboard.press('Tab'); // the help trigger
+    await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the first tile (counter)
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Enter');
@@ -293,9 +298,9 @@ function defineDesktopTests(url) {
 
   test('space on a focused tile opens its window', async ({ page }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
-    await page.keyboard.press('Tab'); // the menu bar's link
-    await page.keyboard.press('Tab'); // the demo picker
+    await page.keyboard.press('Tab'); // the menu bar's picker
     await page.keyboard.press('Tab'); // the help trigger
+    await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the first tile (counter)
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Space');
@@ -310,9 +315,9 @@ function defineDesktopTests(url) {
     page,
   }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
-    await page.keyboard.press('Tab'); // the menu bar's link
-    await page.keyboard.press('Tab'); // the demo picker
+    await page.keyboard.press('Tab'); // the menu bar's picker
     await page.keyboard.press('Tab'); // the help trigger
+    await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the first tile (counter)
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Enter'); // open
@@ -348,11 +353,10 @@ function defineDesktopTests(url) {
   // focused when the window opened), not the start of the main ring.
   test('close re-seats the ring on the opener', async ({ page }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
-    const help = page.locator('#app [data-id="9"]');
-    await page.keyboard.press('Tab'); // the menu bar's link
-    await page.keyboard.press('Tab'); // the demo picker
+    await page.keyboard.press('Tab'); // the menu bar's picker
     await page.keyboard.press('Tab'); // the help trigger
-    await expect(help).toBeFocused();
+    await page.keyboard.press('Tab'); // the menu bar's link
+    await expect(page.locator('#app a.waui-link')).toBeFocused();
     await page.keyboard.press('Tab'); // the first tile (counter)
     await expect(tiles.nth(0)).toBeFocused();
     await page.keyboard.press('Enter'); // open
@@ -363,7 +367,7 @@ function defineDesktopTests(url) {
     // Close via the close marker (a click).
     await w.locator('[data-id="410000"]').click();
     await expect(w).toHaveCount(0);
-    // The ring re-seats on the opener (the tile), not the menu bar's link.
+    // The ring re-seats on the opener (the tile), not the menu bar.
     await expect(tiles.nth(0)).toBeFocused();
   });
 
@@ -373,9 +377,9 @@ function defineDesktopTests(url) {
   // close marker, the title line's link, the "+" button, the "-" button, the
   // grip.
   test('the tab ring is contained to a window', async ({ page }) => {
-    await page.keyboard.press('Tab'); // the menu bar's link
-    await page.keyboard.press('Tab'); // the demo picker
+    await page.keyboard.press('Tab'); // the menu bar's picker
     await page.keyboard.press('Tab'); // the help trigger
+    await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the first tile (counter)
     await page.keyboard.press('Enter'); // open; focus lands on the "+" button
     const w = win(page, 10000);
@@ -431,12 +435,12 @@ function defineDesktopTests(url) {
     // and the window is a separate context.
     await tiles.nth(8).click();
     await expect(tiles.nth(8)).toBeFocused();
-    // Tab wraps to the first main stop (the menu bar's link), not into the
+    // Tab wraps to the first main stop (the menu bar's picker), not into the
     // window's close marker. Scoped to the menu bar: the open window's title
-    // line carries its own link (the same id), and the strict mode would
-    // refuse to say which one is focused.
+    // line reuses the main app's node ids, and strict mode would refuse to
+    // say which is focused.
     await page.keyboard.press('Tab');
-    await expect(page.locator('#app [data-id="2"] a.waui-link')).toBeFocused();
+    await expect(page.locator('#app [data-id="2"] select[data-id="8"]')).toBeFocused();
     // Shift+tab from the first main stop wraps to the last tile.
     await page.keyboard.press('Shift+Tab');
     await expect(tiles.nth(8)).toBeFocused();

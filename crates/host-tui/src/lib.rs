@@ -2542,6 +2542,43 @@ pub fn reseat_active(
     derive_active(store, app, active);
 }
 
+/// The focused stop's context (the main app's if the ring has no stop).
+pub fn focused_context(app: &Surface) -> StopContext {
+    app.targets
+        .get(app.focus_idx)
+        .map(|t| t.context)
+        .unwrap_or(StopContext::Main)
+}
+
+/// Re-seat the ring on the opener when a window the ring was in closed this
+/// pass: the re-seat's wrap left the ring on an arbitrary stop, and the
+/// opener (the stop focused when that window opened) is where the ring
+/// returns. `pre_ctx` is the focused stop's context before the re-seat (the
+/// re-seat rebuilds the targets, so it must be captured first). A ring on
+/// the main app, or in a window that is still open, is left where the
+/// re-seat put it.
+pub fn reseat_opener_if_stale(
+    store: &mut Store<Host>,
+    active: &mut usize,
+    app: &mut Surface,
+    pre_ctx: StopContext,
+) {
+    let StopContext::Window(handle) = pre_ctx else {
+        return;
+    };
+    if store.data().windows.iter().any(|w| w.handle == handle) {
+        return;
+    }
+    let Some(opener_id) = app.opener.take() else {
+        return;
+    };
+    if let Some(idx) = app.targets.iter().position(|t| t.id == opener_id) {
+        app.focus_idx = idx;
+        app.focus = Some(opener_id);
+        derive_active(store, app, active);
+    }
+}
+
 /// The active surface's component and store: the app, or the window's.
 pub fn active_app<'a>(
     store: &'a mut Store<Host>,

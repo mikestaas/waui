@@ -347,7 +347,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] Remove the title / hint line from the tui host: the app now draws
   the common title line, and the host's "waui (tui)" duplicates it. The
   arrow-keys doc moves to the desktop's help dialog.
-- [ ] The GitHub link in the title line should be on the far right (it is
+- [x] The GitHub link in the title line should be on the far right (it is
   the second child).
 - [ ] The host and the producer in the title line should have an indicator
   of what they refer to (two bare dim words).
