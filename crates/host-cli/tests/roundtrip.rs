@@ -488,9 +488,9 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
     assert_eq!(style_of(&nodes, 111).unwrap().color, Color::Negative);
     assert_eq!(
         nodes.len(),
-        29,
+        28,
         "the seeded tree: the 22 id'd nodes plus the title line (row and link \
-         id'd, host and producer texts not) and its two id-less spacers"
+         id'd, the dim label not) and its two id-less spacers"
     );
 
     // Type: the component stores the buffer.
@@ -535,7 +535,6 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
         vec![
             Some(1),
             Some(12),
-            None,
             None,
             None,
             Some(11),

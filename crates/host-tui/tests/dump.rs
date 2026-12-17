@@ -412,7 +412,7 @@ fn counter_dump_wat() {
 
 /// `--width` sizes the dump buffer like a terminal of that width: every
 /// word of the title line stays visible, and no line overruns the width.
-/// The default buffer (the app's width, plus margins) is narrower than 40
+/// The default buffer (the app's width, plus margins) is narrower than 48
 /// columns, so the flag changes the frame.
 #[test]
 fn counter_dump_width() {
@@ -422,28 +422,28 @@ fn counter_dump_width() {
     build_component("demo-counter");
     let path = component_path("demo-counter");
 
-    let ls = lines(&dump(&path, &[], None, Some(40)));
+    let ls = lines(&dump(&path, &[], None, Some(48)));
     let mut words = Vec::new();
     for l in &ls {
         for w in l.plain.split_whitespace() {
             words.push(w.to_string());
         }
     }
-    let want = ["waui", "tui", "rust"];
+    let want = ["waui", "tui", "(rust)"];
     assert!(
         want.iter().all(|w| words.iter().any(|s| s == *w)),
-        "the title line lost words at 40 columns: {words:?}"
+        "the title line lost words at 48 columns: {words:?}"
     );
     assert!(
-        ls.iter().all(|l| l.plain.chars().count() <= 40),
-        "a line overruns the 40-column buffer: {:?}",
+        ls.iter().all(|l| l.plain.chars().count() <= 48),
+        "a line overruns the 48-column buffer: {:?}",
         ls.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
     );
 
     let default = lines(&dump(&path, &[], None, None));
     assert!(
-        default.iter().all(|l| l.plain.chars().count() < 40),
-        "the default buffer should be narrower than 40 columns: {:?}",
+        default.iter().all(|l| l.plain.chars().count() < 48),
+        "the default buffer should be narrower than 48 columns: {:?}",
         default.iter().map(|l| l.plain.as_str()).collect::<Vec<_>>()
     );
 }
@@ -538,7 +538,9 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     // clips its tail: the scenario sizes the buffer to a conventional
     // terminal width instead. The picker's bordered box (three cells tall)
     // and the trigger widen the bar past 80, so the buffer grows with them.
-    let width = Some(100);
+    // The combined title label is wider than the two old words, pushing the
+    // bar's tail (the link) past 100, so the scenario uses a wider buffer.
+    let width = Some(120);
     // One window: the counter, opened by a double-click on its tile.
     let mut args = registry_args();
     args.push("--double-click".to_string());

@@ -181,7 +181,7 @@ fn footer(left: usize, input: &str) -> Tree {
 fn tree(active: &[Todo], done: &[Todo], input: &str) -> Tree {
     ui! {
         column id = 1, stretch = Stretch::Both, gap = 8, {
-            title_line(12, host_name_cached(), "rust", 11, Vec::new()),
+            title_line(12, host_name_cached(), "todo", "rust", 11, Vec::new()),
             Tree::row(Vec::new()).stretch(Stretch::Cross),
             text content = "todos", id = 2, color = Color::Accent, size = Size::Large,
             column id = 3, align = Align::Start, gap = 8, {

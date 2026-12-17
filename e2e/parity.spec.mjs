@@ -85,15 +85,17 @@ async function assertParity(browser, testInfo, viewport, paths, drive, domOf) {
   }
 }
 
-// The title line renders each producer's own name, the one text that differs
-// across the three pages. Rewrite it to a common value before comparing: the
-// row is left-anchored with a stretching spacer, so the width change moves
-// only the spacer, and the right-anchored nodes (the desktop's count and
-// legend) stay put.
+// The title line's combined label (`host: web - counter (rust)`) is the one
+// text that differs across the three pages: the producer is its trailing
+// token. Rewrite that token to a common value before comparing: the row is
+// left-anchored with a stretching spacer, so the width change moves only the
+// spacer, and the right-anchored nodes (the desktop's count and legend) stay
+// put.
 async function normalizeProducerName(page) {
-  await page.evaluate((names) => {
+  await page.evaluate((ids) => {
+    const re = new RegExp(`\\((${ids.join('|')})\\)$`);
     for (const el of document.querySelectorAll('#app .waui-text')) {
-      if (names.includes(el.textContent)) el.textContent = names[0];
+      if (re.test(el.textContent)) el.textContent = el.textContent.replace(re, `(${ids[0]})`);
     }
   }, producerIds);
 }

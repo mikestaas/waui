@@ -412,7 +412,10 @@ function menubar(entries: EntryMeta[], nOpen: i32): Widget {
   extra.push(row([]).id(3).stretch(STRETCH_MAIN));
   extra.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
   extra.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
-  return title_line(2, hostName(), 'as', 5, extra).height(MENUBAR_H).z(1000).border(BORDER_LINE);
+  return title_line(2, hostName(), 'desktop', 'as', 5, extra)
+    .height(MENUBAR_H)
+    .z(1000)
+    .border(BORDER_LINE);
 }
 
 /// The grid's area: it fills the space below the menu bar and centers the grid.

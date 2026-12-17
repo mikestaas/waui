@@ -75,7 +75,7 @@ fn button(running: bool) -> Tree {
 fn tree(elapsed: u64, running: bool) -> Tree {
     ui! {
         column id = 1, stretch = Stretch::Both, gap = 8, {
-            title_line(6, host_name_cached(), "rust", 5, Vec::new()),
+            title_line(6, host_name_cached(), "stopwatch", "rust", 5, Vec::new()),
             Tree::row(Vec::new()).stretch(Stretch::Cross),
             readout(elapsed, running),
             button(running),

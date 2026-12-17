@@ -1594,7 +1594,9 @@ fn root_area(root: &Tree, area: Rect, has_registry: bool) -> Rect {
 /// host seats each in its content slot. `has_registry` marks a multi-window
 /// host (the tile chrome applies to its tiles whether or not a window is
 /// open). The ring's focus highlights its target wherever it sits (the app
-/// or a seated window).
+/// or a seated window). `dropdown` draws a focused picker's options below it,
+/// on top: a live, interaction-dependent overlay, off in a `--dump` snapshot
+/// (a resting layout, where the dropdown's geometry is not part of the frame).
 pub fn draw(
     frame: &mut Frame,
     app: &Tree,
@@ -1603,6 +1605,7 @@ pub fn draw(
     _active: usize,
     has_registry: bool,
     images: &mut ImageState,
+    dropdown: bool,
 ) {
     let area = frame.area();
     // The app: its root fills the space along a stretched axis (the app's
@@ -1643,9 +1646,12 @@ pub fn draw(
         );
     }
     // A focused picker's options: a dropdown below the picker, drawn after
-    // the tree (and any dialog) so it sits on top.
-    if let Some(pc) = pickers {
-        render_picker_dropdown(frame, &pc, area);
+    // the tree (and any dialog) so it sits on top. A live overlay: off in a
+    // `--dump` snapshot (a resting layout, not an interaction).
+    if dropdown {
+        if let Some(pc) = pickers {
+            render_picker_dropdown(frame, &pc, area);
+        }
     }
 }
 
@@ -2812,11 +2818,24 @@ pub fn dump_frame(
         .saturating_add(2);
     let mut terminal = Terminal::new(TestBackend::new(w, h)).expect("failed to create terminal");
     // The ring seats on the app's first target (a link, a button, or a
-    // tile); the first target is an app one, so the app is active.
+    // tile); the first target is an app one, so the app is active. The live
+    // picker dropdown is off: a snapshot is a resting layout, and the
+    // dropdown (a focused picker's options) is an interaction overlay.
     let mut app_surf = Surface::default();
     reseat(tree, has_registry, windows, &mut app_surf);
     let completed = terminal
-        .draw(|f| draw(f, tree, app_surf.focus, windows, 0, has_registry, images))
+        .draw(|f| {
+            draw(
+                f,
+                tree,
+                app_surf.focus,
+                windows,
+                0,
+                has_registry,
+                images,
+                false,
+            )
+        })
         .expect("draw failed");
     let buf = completed.buffer;
     let area = buf.area();

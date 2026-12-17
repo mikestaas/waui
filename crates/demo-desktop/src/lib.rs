@@ -408,7 +408,7 @@ fn menubar(entries: &[EntryMeta], n_open: usize) -> Tree {
             Style::new(Color::Dim, Size::Small),
         ),
     ];
-    title_line(2, host_name_cached(), "rust", 5, extra)
+    title_line(2, host_name_cached(), "desktop", "rust", 5, extra)
         .height(MENUBAR_H)
         .z(1000)
         .border(Border::Line)

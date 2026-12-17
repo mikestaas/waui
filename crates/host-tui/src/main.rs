@@ -1066,6 +1066,7 @@ fn main() {
                     active,
                     has_registry,
                     &mut data.image,
+                    true,
                 )
             })
             .expect("failed to draw");

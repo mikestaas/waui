@@ -183,7 +183,6 @@
   (data (i32.const 65579) "Tab")
   (data (i32.const 65582) "Shift+Tab")
   (data (i32.const 65591) "\E2\9C\95") ;; the close glyph (U+2715)
-  (data (i32.const 65594) "wat")
   (data (i32.const 65607) "tab: focus  enter: click  esc: close")
   (data (i32.const 65643) "GitHub")
   (data (i32.const 65649) "https://github.com/mikestaas/waui")
@@ -194,6 +193,8 @@
    (data (i32.const 65754) "double-click a tile to open")
    (data (i32.const 65781) "close")
     (data (i32.const 65786) "arrows: move or resize a window")
+  (data $host-prefix (i32.const 65817) "host: ")
+  (data $host-suffix (i32.const 65823) " - desktop (wat)")
   ;; ================================================================ the ABI
 
   ;; Bump-allocate n bytes, 8-aligned, from the result arena.
@@ -351,6 +352,46 @@
     (local.set $name (call $scratch-to-bytes (local.get $ptr) (local.get $len)))
     (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
     (local.get $name)
+  )
+
+  ;; The title line's dim label, assembled into a fresh GC byte array: the
+  ;; "host: " prefix, the host name (the only variable part), and the
+  ;; " - desktop (wat)" suffix.
+  (func $host-label (param $host (ref $bytes)) (result (ref $bytes))
+    (local $p i32)
+    (local $h i32)
+    (local $t i32)
+    (local $a (ref $bytes))
+    (local $i i32)
+    (local.set $p (i32.const 6))
+    (local.set $h (array.len (local.get $host)))
+    (local.set $t (i32.add (i32.add (local.get $p) (local.get $h)) (i32.const 16)))
+    (local.set $a (array.new_default $bytes (local.get $t)))
+    (block $done
+      (loop $lp
+        (br_if $done (i32.ge_u (local.get $i) (local.get $p)))
+        (array.set $bytes (local.get $a) (local.get $i)
+          (i32.load8_u (i32.add (i32.const 65817) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp)
+      ))
+    (block $done
+      (loop $lp
+        (br_if $done (i32.ge_u (local.get $i) (i32.add (local.get $p) (local.get $h))))
+        (array.set $bytes (local.get $a) (local.get $i)
+          (array.get $bytes (local.get $host) (i32.sub (local.get $i) (local.get $p))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp)
+      ))
+    (block $done
+      (loop $lp
+        (br_if $done (i32.ge_u (local.get $i) (local.get $t)))
+        (array.set $bytes (local.get $a) (local.get $i)
+          (i32.load8_u (i32.add (i32.const 65823) (i32.sub (i32.sub (local.get $i) (local.get $p)) (local.get $h)))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp)
+      ))
+    (local.get $a)
   )
 
   ;; Copy the node's label bytes into the arena; store the (ptr, len) at the
@@ -939,7 +980,7 @@
                 (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 117)) ;; 'u'
                 (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 105))))))))) ;; 'i'
 
-  ;; The desktop's export size: the root, the menu bar (ten), the grid
+  ;; The desktop's export size: the root, the menu bar (nine), the grid
   ;; area and the grid, one node per row, one node per tile plus its
   ;; children (an icon, a label, and a caption, each when the entry's blob
   ;; supplies it), one node per window plus its chrome (a title bar and
@@ -953,7 +994,7 @@
     (local $w (ref $win))
     (local $entries (ref $entries))
     (local $wins (ref $wins))
-    (local.set $total (i32.const 14)) ;; root, menu bar, its ten children, the area, the grid
+    (local.set $total (i32.const 13)) ;; root, menu bar, its nine children, the area, the grid
     (local.set $entries (ref.cast (ref $entries) (global.get $entries)))
     (local.set $total (i32.add (local.get $total)
       (i32.div_u (i32.add (array.len (local.get $entries)) (i32.const 2)) (i32.const 3))))
@@ -1043,9 +1084,9 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
-    ;; The menu bar (2): the "waui" word, the host's name, the producer's
-    ;; name, the picker (8), the help trigger (9), a spacer (3), the window
-    ;; count (4), a hint, and the repo link (5) last.
+    ;; The menu bar (2): the "waui" word, the combined host/producer label,
+    ;; the picker (8), the help trigger (9), a spacer (3), the window count
+    ;; (4), a hint, and the repo link (5) last.
     (array.set $flats (local.get $arr) (i32.const 1)
       (struct.new $flat
         (i32.const 2) (i32.const 2) (i32.const 1)
@@ -1075,17 +1116,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (global.get $host-name) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 4)
-      (struct.new $flat
-        (i32.const 0) (i32.const 0) (i32.const 2)
-        (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0)
-        (call $label (i32.const 65594) (i32.const 3)) (ref.null $bytes) (i32.const 2) (ref.null $opt-list) (i32.const 0)))
+        (call $host-label (ref.cast (ref $bytes) (global.get $host-name))) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
     ;; The picker's options: the registry's entry labels, in registry order,
     ;; as retained references (the labels are already GC byte arrays).
     (local.set $opts (array.new_default $opt-list (local.get $n)))
@@ -1098,7 +1129,7 @@
         (br $lp-opts)
       ))
     ;; The demo picker (8): selecting an option opens its entry.
-    (array.set $flats (local.get $arr) (i32.const 5)
+    (array.set $flats (local.get $arr) (i32.const 4)
       (struct.new $flat
         (i32.const 6) (i32.const 8) (i32.const 2)
         (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1107,12 +1138,12 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (ref.null $bytes) (ref.null $bytes) (i32.const 3) (local.get $opts) (global.get $last-opened)))
+        (ref.null $bytes) (ref.null $bytes) (i32.const 2) (local.get $opts) (global.get $last-opened)))
     ;; The help trigger (9): a container (the id, the hit area) around an
     ;; id-less text, with a pointer cursor — the close-marker pattern. A bare
     ;; text is display-only on the iced/tui hosts and not a tab stop on the
     ;; web host; the container is a click target and a tab stop on every host.
-    (array.set $flats (local.get $arr) (i32.const 6)
+    (array.set $flats (local.get $arr) (i32.const 5)
       (struct.new $flat
         (i32.const 2) (i32.const 9) (i32.const 2)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1121,9 +1152,9 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 1)
-        (ref.null $bytes) (ref.null $bytes) (i32.const 4) (ref.null $opt-list) (i32.const 0)))
+        (ref.null $bytes) (ref.null $bytes) (i32.const 3) (ref.null $opt-list) (i32.const 0)))
     ;; The help trigger's glyph: an id-less text, the container's only child.
-    (array.set $flats (local.get $arr) (i32.const 7)
+    (array.set $flats (local.get $arr) (i32.const 6)
       (struct.new $flat
         (i32.const 0) (i32.const 0) (i32.const 9)
         (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1133,7 +1164,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (call $label (i32.const 65718) (i32.const 1)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 8)
+    (array.set $flats (local.get $arr) (i32.const 7)
       (struct.new $flat
         (i32.const 2) (i32.const 3) (i32.const 2)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1142,8 +1173,8 @@
         (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (ref.null $bytes) (ref.null $bytes) (i32.const 5) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 9)
+        (ref.null $bytes) (ref.null $bytes) (i32.const 4) (ref.null $opt-list) (i32.const 0)))
+    (array.set $flats (local.get $arr) (i32.const 8)
       (struct.new $flat
         (i32.const 0) (i32.const 4) (i32.const 2)
         (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1152,8 +1183,8 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (call $count-label (global.get $win-len)) (ref.null $bytes) (i32.const 6) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 10)
+        (call $count-label (global.get $win-len)) (ref.null $bytes) (i32.const 5) (ref.null $opt-list) (i32.const 0)))
+    (array.set $flats (local.get $arr) (i32.const 9)
       (struct.new $flat
         (i32.const 0) (i32.const 0) (i32.const 2)
         (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1162,8 +1193,8 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (call $label (i32.const 65607) (i32.const 36)) (ref.null $bytes) (i32.const 7) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 11)
+        (call $label (i32.const 65607) (i32.const 36)) (ref.null $bytes) (i32.const 6) (ref.null $opt-list) (i32.const 0)))
+    (array.set $flats (local.get $arr) (i32.const 10)
       (struct.new $flat
         (i32.const 5) (i32.const 5) (i32.const 2)
         (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1172,9 +1203,9 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (call $label (i32.const 65643) (i32.const 6)) (call $label (i32.const 65649) (i32.const 33)) (i32.const 8) (ref.null $opt-list) (i32.const 0)))
+        (call $label (i32.const 65643) (i32.const 6)) (call $label (i32.const 65649) (i32.const 33)) (i32.const 7) (ref.null $opt-list) (i32.const 0)))
     ;; The grid area (6) and the grid (7): the rows (12+r) and the tiles.
-    (array.set $flats (local.get $arr) (i32.const 12)
+    (array.set $flats (local.get $arr) (i32.const 11)
       (struct.new $flat
         (i32.const 2) (i32.const 6) (i32.const 1)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1184,7 +1215,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 13)
+    (array.set $flats (local.get $arr) (i32.const 12)
       (struct.new $flat
         (i32.const 2) (i32.const 7) (i32.const 6)
         (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
@@ -1194,7 +1225,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
-    (local.set $pos (i32.const 14))
+    (local.set $pos (i32.const 13))
     (block $rows
       (loop $lp-rows
         (br_if $rows (i32.ge_u (local.get $r) (local.get $n-rows)))

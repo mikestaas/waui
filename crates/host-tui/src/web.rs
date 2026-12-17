@@ -1034,6 +1034,7 @@ impl WebHost {
                 active,
                 has_registry,
                 &mut data.image,
+                true,
             )
         });
     }

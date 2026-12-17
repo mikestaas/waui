@@ -205,7 +205,7 @@ function tree(): Widget {
   inputField.label(inputText);
   return (
     <column id={BOX} stretch={STRETCH_BOTH} gap={8}>
-      {title_line(TITLE, hostName(), 'as', LINK, [])}
+      {title_line(TITLE, hostName(), 'todo', 'as', LINK, [])}
       {spacer()}
       <text id={HEADER} label="todos" color={COLOR_ACCENT} size={SIZE_LARGE} />
       <column id={WRAPPER} align={ALIGN_START} gap={8}>

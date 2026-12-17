@@ -208,14 +208,14 @@ function mutation(m) {
 
   // view() is still the full truth, and the reading is frozen. The readout
   // is the seventh node (after the title line and its spacer).
-  const text = view()[7];
+  const text = view()[6];
   assert.match(text, /style:neutral:large/);
   const frozenMs = Number(text.match(/content:"(-?\d+) ms"/)[1]);
   await new Promise((r) => setTimeout(r, 300));
   app.tick();
   assert.deepEqual(app.changes(), []);
   assert.equal(
-    Number(view()[7].match(/content:"(-?\d+) ms"/)[1]),
+    Number(view()[6].match(/content:"(-?\d+) ms"/)[1]),
     frozenMs,
     'paused stopwatch kept advancing',
   );

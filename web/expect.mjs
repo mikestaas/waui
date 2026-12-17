@@ -14,9 +14,9 @@
 // against the same copy of it.
 //
 // Each view is a function of the producer (`rust`/`as`/`wat`): the title
-// line's producer token is the only producer-dependent part, and the three
-// producers emit identical node lists otherwise. The host name is always
-// "web" here (both suites run the web host).
+// line's host/demo/producer label is the only producer-dependent part, and
+// the three producers emit identical node lists otherwise. The host name is
+// always "web" here (both suites run the web host).
 
 // The shared title line's bar row. `chrome` adds the desktop menu bar's
 // height, z, and border (a plain demo's row has none).
@@ -29,16 +29,16 @@ function titleRow(rowId, { h, z, border } = {}) {
   return `container{${parts.join(',')}}`;
 }
 
-// The title line: the bar row, the "waui" wordmark, the host name, the
-// producer name, the demo's extras (the desktop's window count and key
-// legend), then the GitHub link last (the row's trailing edge). The producer
-// and host are the only variable tokens.
-function titleLine(producer, rowId, linkId, chrome = {}, extra = []) {
+// The title line: the bar row, the "waui" wordmark, one dim label naming
+// both the host and the demo (`host: web - {demo} ({producer})`), the demo's
+// extras (the desktop's window count and key legend), then the GitHub link
+// last (the row's trailing edge). The producer and host are the only
+// variable tokens.
+function titleLine(producer, demo, rowId, linkId, chrome = {}, extra = []) {
   return [
     titleRow(rowId, chrome),
     `text{id:null,parent:${rowId},content:"waui",style:accent:large}`,
-    `text{id:null,parent:${rowId},content:"web",style:dim:small}`,
-    `text{id:null,parent:${rowId},content:"${producer}",style:dim:small}`,
+    `text{id:null,parent:${rowId},content:"host: web - ${demo} (${producer})",style:dim:small}`,
     ...extra,
     `link{id:${linkId},parent:${rowId},label:"GitHub",href:"https://github.com/mikestaas/waui",style:accent:small}`,
   ];
@@ -54,7 +54,7 @@ export const counter = {
   // The initial view: the readout at zero.
   zero: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 6, 5),
+    ...titleLine(producer, 'counter', 6, 5),
     spacer,
     'button{id:2,parent:1,label:"+",style:positive:medium}',
     'text{id:3,parent:1,content:"0",style:neutral:large}',
@@ -64,7 +64,7 @@ export const counter = {
   // After two decrements: the readout's content and color both change.
   minusOne: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 6, 5),
+    ...titleLine(producer, 'counter', 6, 5),
     spacer,
     'button{id:2,parent:1,label:"+",style:positive:medium}',
     'text{id:3,parent:1,content:"-1",style:negative:large}',
@@ -78,7 +78,7 @@ export const stopwatch = {
   // The initial view: stopped at zero.
   idle: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 6, 5),
+    ...titleLine(producer, 'stopwatch', 6, 5),
     spacer,
     'text{id:2,parent:1,content:"0 ms",style:neutral:large}',
     'button{id:3,parent:1,label:"start",style:positive:medium}',
@@ -212,7 +212,7 @@ const todoContent = {
 // The todo's seeded view, the base the other states derive from.
 const todoSeeded = (producer) => [
   'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-  ...titleLine(producer, 12, 11),
+  ...titleLine(producer, 'todo', 12, 11),
   spacer,
   ...todoContent.seeded,
   spacer,
@@ -230,7 +230,7 @@ export const todo = {
   // the count, the cleared field.
   added: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 12, 11),
+    ...titleLine(producer, 'todo', 12, 11),
     spacer,
     ...todoContent.added,
     spacer,
@@ -239,7 +239,7 @@ export const todo = {
   // column, its children re-parented, the count, the old row removed.
   afterToggle: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 12, 11),
+    ...titleLine(producer, 'todo', 12, 11),
     spacer,
     ...todoContent.afterToggle,
     spacer,
@@ -247,7 +247,7 @@ export const todo = {
   // "buy milk" removed: the count, then the row and its children.
   afterRemove: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 12, 11),
+    ...titleLine(producer, 'todo', 12, 11),
     spacer,
     ...todoContent.afterRemove,
     spacer,
@@ -256,7 +256,7 @@ export const todo = {
   // unchanged, so it is not reported.
   afterClear: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 12, 11),
+    ...titleLine(producer, 'todo', 12, 11),
     spacer,
     ...todoContent.afterClear,
     spacer,
@@ -271,7 +271,7 @@ export const todo = {
 export const desktop = {
   initial: (producer) => [
     'container{id:1,parent:null,dir:column,align:start,gap:8,stretch:both}',
-    ...titleLine(producer, 2, 5, { h: 34, z: 1000, border: 'line' }, [
+    ...titleLine(producer, 'desktop', 2, 5, { h: 34, z: 1000, border: 'line' }, [
       'picker{id:8,parent:2,options:[],selected:0,style:dim:small}',
       'container{id:9,parent:2,dir:row,align:center,cursor:pointer}',
       'text{id:null,parent:9,content:"?",style:dim:small}',

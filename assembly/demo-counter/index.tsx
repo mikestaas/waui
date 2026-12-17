@@ -54,7 +54,7 @@ function tree(v: i32): Widget {
   applyReadout(v);
   return (
     <column id={BOX} stretch={STRETCH_BOTH} gap={8}>
-      {title_line(TITLE, hostName(), 'as', LINK, [])}
+      {title_line(TITLE, hostName(), 'counter', 'as', LINK, [])}
       {spacer()}
       <button id={INC} label="+" color={COLOR_POSITIVE} size={SIZE_MEDIUM} />
       {readout}

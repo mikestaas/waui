@@ -287,8 +287,8 @@ the site chrome, the demos, and the contract gaps.
   window, and arrows nudge it (or resize it on the grip).
 - [x] A host-name import on the app world. The title line needs it; a
   component cannot know its host.
-- [x] A shared title line on every demo: waui, the GitHub link, the host,
-  and the producer.
+- [x] A shared title line on every demo: waui, a combined label naming the
+  host, the demo, and the producer, and the GitHub link.
 - [x] A modal dialog widget in the contract, rendered by every host.
 - [x] A select / picker widget in the contract, rendered by every host.
 - [x] A demo switcher in the title line, on the picker widget.
@@ -349,7 +349,7 @@ the site chrome, the demos, and the contract gaps.
   arrow-keys doc moves to the desktop's help dialog.
 - [x] The GitHub link in the title line should be on the far right (it is
   the second child).
-- [ ] The host and the producer in the title line should have an indicator
+- [x] The host and the producer in the title line should have an indicator
   of what they refer to (two bare dim words).
 - [ ] The demo switcher should be a link to a dialog with pickers for
   host, source language, and demo (including desktop); applying one

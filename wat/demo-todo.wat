@@ -118,7 +118,8 @@
   (data $wordmark (i32.const 65635) "waui")
   (data $gh-label (i32.const 65639) "GitHub")
   (data $gh-href (i32.const 65645) "https://github.com/mikestaas/waui")
-  (data $producer (i32.const 65678) "wat")
+  (data $host-prefix (i32.const 65678) "host: ")
+  (data $host-suffix (i32.const 65684) " - todo (wat)")
 
   ;; ================================================================ the ABI
 
@@ -247,6 +248,46 @@
     (local.set $name (call $label (local.get $ptr) (local.get $len)))
     (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
     (local.get $name)
+  )
+
+  ;; The title line's dim label, assembled into a fresh GC byte array: the
+  ;; "host: " prefix, the host name (the only variable part), and the
+  ;; " - todo (wat)" suffix.
+  (func $host-label (param $host (ref $bytes)) (result (ref $bytes))
+    (local $p i32)
+    (local $h i32)
+    (local $t i32)
+    (local $a (ref $bytes))
+    (local $i i32)
+    (local.set $p (i32.const 6))
+    (local.set $h (array.len (local.get $host)))
+    (local.set $t (i32.add (i32.add (local.get $p) (local.get $h)) (i32.const 13)))
+    (local.set $a (array.new_default $bytes (local.get $t)))
+    (block $done
+      (loop $lp
+        (br_if $done (i32.ge_u (local.get $i) (local.get $p)))
+        (array.set $bytes (local.get $a) (local.get $i)
+          (i32.load8_u (i32.add (i32.const 65678) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp)
+      ))
+    (block $done
+      (loop $lp
+        (br_if $done (i32.ge_u (local.get $i) (i32.add (local.get $p) (local.get $h))))
+        (array.set $bytes (local.get $a) (local.get $i)
+          (array.get $bytes (local.get $host) (i32.sub (local.get $i) (local.get $p))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp)
+      ))
+    (block $done
+      (loop $lp
+        (br_if $done (i32.ge_u (local.get $i) (local.get $t)))
+        (array.set $bytes (local.get $a) (local.get $i)
+          (i32.load8_u (i32.add (i32.const 65684) (i32.sub (i32.sub (local.get $i) (local.get $p)) (local.get $h)))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp)
+      ))
+    (local.get $a)
   )
 
   ;; The preset with index i (0-5), as a fresh GC byte array.
@@ -929,9 +970,9 @@
     (local.set $active (ref.cast (ref $todos) (global.get $active)))
     (local.set $done (ref.cast (ref $todos) (global.get $done)))
     (local.set $input (global.get $input))
-    ;; 17 static nodes plus four per todo.
+    ;; 16 static nodes plus four per todo.
     (local.set $arr (array.new_default $flats
-      (i32.add (i32.const 17)
+      (i32.add (i32.const 16)
         (i32.mul (i32.const 4)
           (i32.add (array.len (local.get $active)) (array.len (local.get $done)))))))
     ;; The static structure, at the front of the list.
@@ -977,20 +1018,9 @@
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (global.get $host-name) (ref.null $bytes) (i32.const 1))
+              (call $host-label (ref.cast (ref $bytes) (global.get $host-name))) (ref.null $bytes) (i32.const 1))
   )
     (array.set $flats (local.get $arr) (i32.const 4)
-            (struct.new $flat
-              (i32.const 0) (i32.const 0) (i32.const 12)
-              (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0)
-              (call $label (i32.const 65678) (i32.const 3)) (ref.null $bytes) (i32.const 2))
-  )
-    (array.set $flats (local.get $arr) (i32.const 5)
             (struct.new $flat
               (i32.const 5) (i32.const 11) (i32.const 12)
               (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -999,9 +1029,9 @@
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (call $label (i32.const 65639) (i32.const 6)) (call $label (i32.const 65645) (i32.const 33)) (i32.const 3))
+              (call $label (i32.const 65639) (i32.const 6)) (call $label (i32.const 65645) (i32.const 33)) (i32.const 2))
   )
-    (array.set $flats (local.get $arr) (i32.const 6)
+    (array.set $flats (local.get $arr) (i32.const 5)
             (struct.new $flat
               (i32.const 2) (i32.const 0) (i32.const 1)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1012,7 +1042,7 @@
               (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (i32.const 1))
   )
-    (array.set $flats (local.get $arr) (i32.const 7)
+    (array.set $flats (local.get $arr) (i32.const 6)
             (struct.new $flat
               (i32.const 0) (i32.const 2) (i32.const 1)
               (i32.const 1) (i32.const 2) (i32.const 0) (i32.const 1)
@@ -1023,7 +1053,7 @@
               (i32.const 0)
               (call $label (i32.const 65536) (i32.const 5)) (ref.null $bytes) (i32.const 2))
   )
-    (array.set $flats (local.get $arr) (i32.const 8)
+    (array.set $flats (local.get $arr) (i32.const 7)
             (struct.new $flat
               (i32.const 2) (i32.const 3) (i32.const 1)
               (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
@@ -1034,7 +1064,7 @@
               (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (i32.const 3))
   )
-    (array.set $flats (local.get $arr) (i32.const 9)
+    (array.set $flats (local.get $arr) (i32.const 8)
             (struct.new $flat
               (i32.const 2) (i32.const 4) (i32.const 3)
               (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
@@ -1045,7 +1075,7 @@
               (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (i32.const 0))
   )
-    (local.set $c (i32.const 10))
+    (local.set $c (i32.const 9))
     ;; The active rows, newest first.
     (block $done
       (loop $lp

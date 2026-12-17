@@ -83,7 +83,7 @@ function tree(e: i64, r: i32): Widget {
   apply(e, r);
   return (
     <column id={BOX} stretch={STRETCH_BOTH} gap={8}>
-      {title_line(TITLE, hostName(), 'as', LINK, [])}
+      {title_line(TITLE, hostName(), 'stopwatch', 'as', LINK, [])}
       {spacer()}
       {readout}
       {control}
