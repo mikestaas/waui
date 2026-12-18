@@ -534,7 +534,7 @@ fn registry_args() -> Vec<String> {
 /// the stopwatch's, paused, a fixed 0 ms).
 fn assert_desktop_frame(path: &Path, producer: &str) {
     // The menu bar (name, host, producer, picker, trigger, spacer, count,
-    // hint, link) is wider than the grid, so the auto width (the grid's)
+    // link) is wider than the grid, so the auto width (the grid's)
     // clips its tail: the scenario sizes the buffer to a conventional
     // terminal width instead. The picker's bordered box (three cells tall)
     // and the trigger widen the bar past 80, so the buffer grows with them.
@@ -547,18 +547,6 @@ fn assert_desktop_frame(path: &Path, producer: &str) {
     args.push("100".to_string());
     let frame = run_dump(path, &args, None, width);
     let ls = lines(&frame);
-    // The key legend (the app's own, in the menu bar): every word stays
-    // visible.
-    let mut words = Vec::new();
-    for l in &ls {
-        for w in l.plain.split_whitespace() {
-            words.push(w.to_string());
-        }
-    }
-    assert!(
-        words.iter().any(|w| w == "esc:"),
-        "the key legend (esc: close) should be visible: {words:?}"
-    );
     assert!(
         ls.iter().any(|l| l.plain.contains("1 window")),
         "the menu bar should count one window: {:?}",

@@ -994,7 +994,7 @@
     (local $w (ref $win))
     (local $entries (ref $entries))
     (local $wins (ref $wins))
-    (local.set $total (i32.const 13)) ;; root, menu bar, its nine children, the area, the grid
+    (local.set $total (i32.const 12)) ;; root, menu bar, its eight children, the area, the grid
     (local.set $entries (ref.cast (ref $entries) (global.get $entries)))
     (local.set $total (i32.add (local.get $total)
       (i32.div_u (i32.add (array.len (local.get $entries)) (i32.const 2)) (i32.const 3))))
@@ -1086,7 +1086,7 @@
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
     ;; The menu bar (2): the "waui" word, the combined host/producer label,
     ;; the picker (8), the help trigger (9), a spacer (3), the window count
-    ;; (4), a hint, and the repo link (5) last.
+    ;; (4), and the repo link (5) last.
     (array.set $flats (local.get $arr) (i32.const 1)
       (struct.new $flat
         (i32.const 2) (i32.const 2) (i32.const 1)
@@ -1186,16 +1186,6 @@
         (call $count-label (global.get $win-len)) (ref.null $bytes) (i32.const 5) (ref.null $opt-list) (i32.const 0)))
     (array.set $flats (local.get $arr) (i32.const 9)
       (struct.new $flat
-        (i32.const 0) (i32.const 0) (i32.const 2)
-        (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0)
-        (call $label (i32.const 65607) (i32.const 36)) (ref.null $bytes) (i32.const 6) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 10)
-      (struct.new $flat
         (i32.const 5) (i32.const 5) (i32.const 2)
         (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0)
@@ -1205,7 +1195,7 @@
         (i32.const 0)
         (call $label (i32.const 65643) (i32.const 6)) (call $label (i32.const 65649) (i32.const 33)) (i32.const 7) (ref.null $opt-list) (i32.const 0)))
     ;; The grid area (6) and the grid (7): the rows (12+r) and the tiles.
-    (array.set $flats (local.get $arr) (i32.const 11)
+    (array.set $flats (local.get $arr) (i32.const 10)
       (struct.new $flat
         (i32.const 2) (i32.const 6) (i32.const 1)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1215,7 +1205,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 12)
+    (array.set $flats (local.get $arr) (i32.const 11)
       (struct.new $flat
         (i32.const 2) (i32.const 7) (i32.const 6)
         (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
@@ -1225,7 +1215,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
-    (local.set $pos (i32.const 13))
+    (local.set $pos (i32.const 12))
     (block $rows
       (loop $lp-rows
         (br_if $rows (i32.ge_u (local.get $r) (local.get $n-rows)))
@@ -1500,7 +1490,9 @@
             (i32.const 0)
             (call $label (i32.const 65719) (i32.const 35)) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-        ;; The key legend (dim, small).
+        ;; The key legend (dim, small): the hosts' hint lines carry only the
+        ;; host's name, so the keys are the app's to document. `q` is the tui
+        ;; host's, so it is out (on the web build it is a no-op).
         (array.set $flats (local.get $arr) (local.get $pos)
           (struct.new $flat
             (i32.const 0) (i32.const 0) (i32.const 10)

@@ -31,7 +31,7 @@ function titleRow(rowId, { h, z, border } = {}) {
 
 // The title line: the bar row, the "waui" wordmark, one dim label naming
 // both the host and the demo (`host: web - {demo} ({producer})`), the demo's
-// extras (the desktop's window count and key legend), then the GitHub link
+// extras (the desktop's window count), then the GitHub link
 // last (the row's trailing edge). The producer and host are the only
 // variable tokens.
 function titleLine(producer, demo, rowId, linkId, chrome = {}, extra = []) {
@@ -266,8 +266,8 @@ export const todo = {
 // The desktop (crates/demo-desktop, assembly/demo-desktop, wat/demo-desktop),
 // with an empty registry. The menu bar is the shared title line plus the demo
 // picker (id 8, no options with an empty registry), the help trigger (id 9:
-// a container around its id-less glyph), the window count, and the key
-// legend; the grid area is empty.
+// a container around its id-less glyph), and the window count; the grid area
+// is empty.
 export const desktop = {
   initial: (producer) => [
     'container{id:1,parent:null,dir:column,align:start,gap:8,stretch:both}',
@@ -277,7 +277,6 @@ export const desktop = {
       'text{id:null,parent:9,content:"?",style:dim:small}',
       'container{id:3,parent:2,dir:row,align:center,stretch:main}',
       'text{id:4,parent:2,content:"0 windows",style:dim:small}',
-      'text{id:null,parent:2,content:"tab: focus  enter: click  esc: close",style:dim:small}',
     ]),
     'container{id:6,parent:1,dir:row,align:center,stretch:both}',
     'container{id:7,parent:6,dir:column,align:center,gap:28,stretch:cross}',

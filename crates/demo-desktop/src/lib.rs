@@ -369,17 +369,14 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
 
 /// The menu bar: the shared title line (the name, the host's name, the
 /// producer's name, the desktop's extras — the demo picker (id 8), the help
-/// trigger (id 9), a spacer, the window count, and the key legend — and the
-/// repo link last) and its chrome (a fixed height, a high z, a border). The
+/// trigger (id 9), a spacer, and the window count — and the repo link last)
+/// and its chrome (a fixed height, a high z, a border). The
 /// id-less nodes never diff, so only the picker (8), the trigger (9), the
 /// count (4), and the link (5) do. The link's id is the hosts' handle for it:
 /// a keyboard stop (the WIT's "may omit its id" is for a link the hosts do
 /// not reach).
 fn menubar(entries: &[EntryMeta], n_open: usize) -> Tree {
     let (count, plural) = (n_open.to_string(), if n_open == 1 { "" } else { "s" });
-    // The key legend: the hosts' hint lines carry only the host's name, so the
-    // keys are the app's to document. `q` is the tui host's, so it is out (on
-    // the web build it is a no-op).
     let extra = vec![
         // The demo picker: the registry's entry labels, in registry order;
         // selecting one opens its entry.
@@ -403,10 +400,6 @@ fn menubar(entries: &[EntryMeta], n_open: usize) -> Tree {
             Style::new(Color::Dim, Size::Small),
         )
         .id(4),
-        Tree::text(
-            "tab: focus  enter: click  esc: close",
-            Style::new(Color::Dim, Size::Small),
-        ),
     ];
     title_line(2, host_name_cached(), "desktop", "rust", 5, extra)
         .height(MENUBAR_H)
@@ -570,6 +563,9 @@ fn help_dialog(host: &str) -> Tree {
             "a window manager for web components",
             Style::new(Color::Dim, Size::Small),
         ),
+        // The key legend: the hosts' hint lines carry only the host's name, so
+        // the keys are the app's to document. `q` is the tui host's, so it is
+        // out (on the web build it is a no-op).
         Tree::text(
             "tab: focus  enter: click  esc: close",
             Style::new(Color::Dim, Size::Small),

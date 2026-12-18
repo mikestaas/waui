@@ -355,7 +355,7 @@ the site chrome, the demos, and the contract gaps.
   host, source language, and demo (including desktop); applying one
   reloads the window. The switcher is web-host only — the demo reads its
   host via `host-name` — and is hidden on the native hosts.
-- [ ] There should be no UI hints in the desktop's title line — the key
+- [x] There should be no UI hints in the desktop's title line — the key
   legend belongs in the help dialog.
 - [ ] The stopwatch demo's poll interval should be ~16ms (it is 250ms in
   all three producers).

@@ -382,17 +382,14 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
 
 /// The menu bar: the shared title line (the name, the host's name, the
 /// producer's name, the desktop's extras — the demo picker (id 8), the help
-/// trigger (id 9), a spacer, the window count, and the key legend — and the
-/// repo link last) and its chrome (a fixed height, a high z, a border). The
+/// trigger (id 9), a spacer, and the window count — and the repo link last)
+/// and its chrome (a fixed height, a high z, a border). The
 /// id-less nodes never diff, so only the picker (8), the trigger (9), the
 /// count (4), and the link (5) do. The link's id is the hosts' handle for it:
 /// a keyboard stop (the WIT's "may omit its id" is for a link the hosts do
 /// not reach).
 function menubar(entries: EntryMeta[], nOpen: i32): Widget {
   const plural = nOpen == 1 ? '' : 's';
-  // The key legend: the hosts' hint lines carry only the host's name, so the
-  // keys are the app's to document. `q` is the tui host's, so it is out (on
-  // the web build it is a no-op).
   const extra: Widget[] = new Array<Widget>();
   // The demo picker: the registry's entry labels, in registry order; selecting
   // one opens its entry.
@@ -411,7 +408,6 @@ function menubar(entries: EntryMeta[], nOpen: i32): Widget {
   );
   extra.push(row([]).id(3).stretch(STRETCH_MAIN));
   extra.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
-  extra.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
   return title_line(2, hostName(), 'desktop', 'as', 5, extra)
     .height(MENUBAR_H)
     .z(1000)
@@ -537,6 +533,9 @@ function helpDialog(host: string): Widget {
   const kids: Widget[] = new Array<Widget>();
   kids.push(text('waui', COLOR_ACCENT, SIZE_LARGE));
   kids.push(text('a window manager for web components', COLOR_DIM, SIZE_SMALL));
+  // The key legend: the hosts' hint lines carry only the host's name, so the
+  // keys are the app's to document. `q` is the tui host's, so it is out (on
+  // the web build it is a no-op).
   kids.push(text('tab: focus  enter: click  esc: close', COLOR_DIM, SIZE_SMALL));
   if (host == 'tui') {
     kids.push(text('arrows: move or resize a window', COLOR_DIM, SIZE_SMALL));

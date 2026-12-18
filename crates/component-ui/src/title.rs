@@ -3,7 +3,7 @@ use crate::{Align, Background, Color, Size, Stretch, Style, Tree};
 /// The shared title line every demo's root carries: a bar row (full-width
 /// under a column root) with the project name (accent, large), one dim label
 /// naming both the host and the demo (`host: {host} - {demo} ({producer})`),
-/// the caller's `extra` children (the desktop's window count and key legend),
+/// the caller's `extra` children (the desktop's window count),
 /// and the repo link (accent, small, `link_id`) last — the row's trailing
 /// edge, where a stretch spacer in the extras pushes it to the far right. The
 /// row takes `row_id` because a container with children must have an id (see
