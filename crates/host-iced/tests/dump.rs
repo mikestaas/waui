@@ -44,7 +44,7 @@ use waui_test::{
 // The fake clock for the stopwatch's running state: the n-th `now` call
 // returns `base + n * step`. The host's `schedule` call and the readout's
 // `elapsed` sample both read it, so the readout is a fixed 2 * step.
-const FAKE_NOW: (u64, u64) = (1_000, 50);
+const FAKE_NOW: (u64, u64) = (1_000, 500);
 
 // The dump file: unique per call, so parallel tests do not collide.
 static DUMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -367,7 +367,7 @@ fn assert_counter_frame(path: &Path, producer: &str) {
 }
 
 /// The stopwatch's two states, each against its golden. The running state
-/// runs on a fake clock that advances, so the readout is a fixed 100 ms.
+/// runs on a fake clock that advances, so the readout is a fixed 1000 ms.
 fn assert_stopwatch_frame(path: &Path, producer: &str) {
     // Paused: the readout is neutral, the button reads start (positive). The
     // title line's wordmark and link are accent, so the frame carries a fixed
@@ -385,8 +385,8 @@ fn assert_stopwatch_frame(path: &Path, producer: &str) {
     assert_png_golden(&bytes, producer, "stopwatch-paused.png");
 
     // Started: the readout takes the accent color, the button reads pause
-    // (warning). The fake clock advances 50 ms per call, so the readout is
-    // the fixed 100 ms.
+    // (warning). The fake clock advances 500 ms per call, so the readout is
+    // the fixed 1000 ms.
     let (w, h, buf, bytes) = dump(path, &[3], Some(FAKE_NOW));
     assert_background(w, h, &buf);
     assert_centered(w, h, &buf);

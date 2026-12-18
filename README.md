@@ -359,7 +359,7 @@ the site chrome, the demos, and the contract gaps.
   legend belongs in the help dialog.
 - [x] The stopwatch demo's poll interval should be ~16ms (it is 16ms in
   all three producers).
-- [ ] The stopwatch goldens should all show the same time: standardize on
+- [x] The stopwatch goldens should all show the same time: standardize on
   1000 ms (the cargo goldens read 100 ms; the e2e screenshots already
   read 1000 ms).
 - [ ] **Embedded signal.** A component running in a window has no signal

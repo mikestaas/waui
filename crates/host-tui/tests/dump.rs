@@ -34,7 +34,7 @@ use waui_test::{
 /// The fake clock for the stopwatch's running state: the n-th `now` call
 /// returns `base + n * step`. The host's `schedule` call and the readout's
 /// `elapsed` sample both read it, so the readout is a fixed 2 * step.
-const FAKE_NOW: (u64, u64) = (1_000, 50);
+const FAKE_NOW: (u64, u64) = (1_000, 500);
 
 /// Run the host binary in `--dump` mode with the given argv elements
 /// (after `--dump`, before the component path), and return the printed
@@ -253,7 +253,7 @@ fn assert_counter_frame(path: &Path, producer: &str) {
 
 /// The stopwatch's frame: the readout's color and the button's label follow
 /// the running state. Paused, the frame never reads the clock; running, it
-/// runs on a fake one that advances, so the readout is a fixed 100 ms and
+/// runs on a fake one that advances, so the readout is a fixed 1000 ms and
 /// the whole frame is the golden.
 fn assert_stopwatch_frame(path: &Path, producer: &str) {
     // Paused: 0 ms, neutral. The title line's link is the first focusable,
@@ -280,8 +280,8 @@ fn assert_stopwatch_frame(path: &Path, producer: &str) {
     );
     assert_frame_golden(&frame, producer, "stopwatch-paused.txt");
 
-    // Started: the fake clock advances 50 ms per call, so the readout is
-    // the fixed 100 ms; the readout takes the running color (accent). A
+    // Started: the fake clock advances 500 ms per call, so the readout is
+    // the fixed 1000 ms; the readout takes the running color (accent). A
     // click does not move the ring, so the pause button stays unfocused
     // (warning).
     let frame = dump(path, &[3], Some(FAKE_NOW), None);
@@ -290,7 +290,7 @@ fn assert_stopwatch_frame(path: &Path, producer: &str) {
         .iter()
         .find(|l| l.plain.ends_with(" ms"))
         .unwrap_or_else(|| panic!("no readout line in the frame"));
-    assert_eq!(readout.plain, "100 ms");
+    assert_eq!(readout.plain, "1000 ms");
     assert!(
         readout.raw.contains(SGR_CYAN_BOLD),
         "a running readout should be accent (cyan bold)"
