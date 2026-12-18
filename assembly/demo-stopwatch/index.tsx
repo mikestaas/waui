@@ -4,7 +4,7 @@
 //
 // Exercises the world's import side: the component polls `now()` (a host
 // clock) and renders elapsed time; it requests its own refresh —
-// `schedule` at 250ms while running, 0 while paused — so the host wakes it
+// `schedule` at 16ms while running, 0 while paused — so the host wakes it
 // only while running.
 //
 // Its diff is state-dependent: while running, the readout changes with the
@@ -41,7 +41,7 @@ const TITLE = 6;
 const LINK = 5;
 
 /// The requested refresh period while running, in ms.
-const REFRESH_PERIOD: i64 = 250;
+const REFRESH_PERIOD: i64 = 16;
 
 // Host milliseconds of the start of the current run; 0 = not running (a
 // host clock starts far above 0, so it doubles as the sentinel).

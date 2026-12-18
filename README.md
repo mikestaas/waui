@@ -53,7 +53,7 @@ AssemblyScript uses [`assembly/ui/tree`](assembly/ui/tree.ts), documented in
 | `web/`                   | web host: one self-contained HTML page per component (`glue.js` + `app.js` + base64 wasm), or a page that fetches the `.wasm` file when `--url` is passed, or one selected by `?demo=`/`?producer=` when `--url-params` is passed (the site's index, `make site`); the `demo-desktop` pages (the same pair, with the entry registry) run the windowing side, one per producer; `expect.mjs` holds the expected views, shared with the selftest and the browser suite; the `tui/` and `iced/` subdirectories are the two wasmtime hosts in the browser (the host as wasm on the Pulley interpreter: `index.html` the page, `selftest.mjs` the byte-parity gate; the iced page's canvas and the tui page's terminal fill the viewport, the tui page focusing its terminal on load so keys reach the host without a click) |
 | `e2e/`                   | the Playwright browser suite: the site's index page — the nine demos, each walking its states, in a 360x340 viewport (the iced window size), and the desktop (the `demo-desktop` component in its three source languages, the index page's default demo) — and the two browser host pages (their nine demos, and the desktop, whose window opens from a double-clicked tile), in chromium; the screenshot goldens are CI-only, the pixel-level producer parity runs everywhere |
 | `crates/demo-counter`    | the counter: only the readout depends on state, so a click reports one mutation; it never requests a refresh (the host never wakes it) |
-| `crates/demo-stopwatch`  | the stopwatch: polls `now()` and requests a 250ms refresh while running; a running wake reports one mutation |
+| `crates/demo-stopwatch`  | the stopwatch: polls `now()` and requests a 16ms refresh while running; a running wake reports one mutation |
 | `crates/demo-todo`       | the todo list: the structural demo — the diff's add, remove, and re-parent through a real component; the footer's input takes typed text, and "add" uses it (a preset label when it is empty) |
 | `crates/demo-desktop`    | the desktop: the icon grid (built from the host's entry registry), the menu bar, and the set of open windows (the control+alt+tab chords cycle their z-order; shift reverses) — the multi-component host's component, on the windowing side of the `app` world |
 | `assembly/`              | the same four demos in AssemblyScript: hand-rolled ABI (`abi/`), object tree layer (`ui/`)         |
@@ -357,7 +357,7 @@ the site chrome, the demos, and the contract gaps.
   host via `host-name` — and is hidden on the native hosts.
 - [x] There should be no UI hints in the desktop's title line — the key
   legend belongs in the help dialog.
-- [ ] The stopwatch demo's poll interval should be ~16ms (it is 250ms in
+- [x] The stopwatch demo's poll interval should be ~16ms (it is 16ms in
   all three producers).
 - [ ] The stopwatch goldens should all show the same time: standardize on
   1000 ms (the cargo goldens read 100 ms; the e2e screenshots already

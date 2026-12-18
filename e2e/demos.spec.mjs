@@ -64,7 +64,7 @@ for (let i = 0; i < 3; i++) {
 
   test(`stopwatch (${producers[i]})`, async ({ page }) => {
     // The host clock is mocked: installed before the load, then paused, so
-    // the 250ms wake loop and the now() samples are exact (the selftest
+    // the 16ms wake loop and the now() samples are exact (the selftest
     // uses real time). The jump to a fixed time parks the start sample on
     // a known value; only the deltas matter.
     await page.clock.install({ time: new Date(1_700_000_000_000) });

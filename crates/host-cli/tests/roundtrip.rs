@@ -2,7 +2,7 @@
 //! through the same wasmtime host code the real hosts use, and assert on the
 //! flat node list `view()` returns, its style, the diff channel (the todo's
 //! is structural: add, remove, re-parent), the text event (the todo's
-//! input), and the refresh request (`schedule`: a 250ms period while the
+//! input), and the refresh request (`schedule`: a 16ms period while the
 //! stopwatch runs, 0 while it pauses; the counter and the todo never call
 //! it).
 //!
@@ -275,7 +275,7 @@ fn assert_changes_bootstrap(app: &mut App, store: &mut Store<Host>) {
     );
 }
 
-/// The stopwatch's contract: the refresh request — a 250ms period while
+/// The stopwatch's contract: the refresh request — a 16ms period while
 /// running, cancelled on pause — and the wake behavior it drives.
 fn assert_stopwatch_roundtrip(app: &mut App, store: &mut Store<Host>) {
     use std::thread::sleep;
@@ -291,13 +291,13 @@ fn assert_stopwatch_roundtrip(app: &mut App, store: &mut Store<Host>) {
         "a paused stopwatch requests no refresh"
     );
 
-    // Start: the component requests the 250ms refresh.
+    // Start: the component requests the 16ms refresh.
     app.call_on_click(&mut *store, 3).expect("on-click failed");
     app.call_changes(&mut *store).expect("changes failed");
     assert_eq!(
         store.data().last_period,
-        250,
-        "a running stopwatch requests a 250ms refresh"
+        16,
+        "a running stopwatch requests a 16ms refresh"
     );
 
     // The host-side consequence: time passing shows up, on a wake, as the

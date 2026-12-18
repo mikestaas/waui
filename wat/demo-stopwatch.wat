@@ -7,7 +7,7 @@
 ;;
 ;; Exercises the world's import side: the component polls `now()` (a host
 ;; clock) and renders elapsed time; it requests its own refresh —
-;; `schedule` at 250ms while running, 0 while paused — so the host wakes it
+;; `schedule` at 16ms while running, 0 while paused — so the host wakes it
 ;; only while running.
 ;;
 ;; Its diff is state-dependent: while running, the readout changes with the
@@ -914,7 +914,7 @@
           ))
         (call $schedule
           (if (result i64) (global.get $running)
-            (then (i64.const 250))
+            (then (i64.const 16))
             (else (i64.const 0))))
       ))
   )

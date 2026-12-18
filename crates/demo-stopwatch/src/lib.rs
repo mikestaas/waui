@@ -4,7 +4,7 @@
 //! Its diff is state-dependent: while running, the readout changes with the
 //! clock, so each `changes` reports it; while paused, it reports nothing.
 //! It requests the refresh that makes the running readout visible —
-//! `schedule` at 250ms while running, 0 while paused.
+//! `schedule` at 16ms while running, 0 while paused.
 //!
 //! The view is a nested `component-ui` tree (see that crate for the tree,
 //! the diff, and the flat-list projection).
@@ -24,7 +24,7 @@ use waui::ui::widget as wit;
 
 const NOT_RUNNING: u64 = 0;
 /// The requested refresh period while running, in ms.
-const REFRESH_PERIOD: u64 = 250;
+const REFRESH_PERIOD: u64 = 16;
 
 /// The host's name (the world's `host-name`), fetched once: it is constant
 /// for the session, so the title line re-derives it from the cache.
