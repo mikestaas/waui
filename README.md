@@ -351,7 +351,7 @@ the site chrome, the demos, and the contract gaps.
   the second child).
 - [x] The host and the producer in the title line should have an indicator
   of what they refer to (two bare dim words).
-- [ ] The demo switcher should be a link to a dialog with pickers for
+- [x] The demo switcher should be a link to a dialog with pickers for
   host, source language, and demo (including desktop); applying one
   reloads the window. The switcher is web-host only — the demo reads its
   host via `host-name` — and is hidden on the native hosts.
