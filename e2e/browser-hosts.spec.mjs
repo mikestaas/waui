@@ -296,8 +296,11 @@ for (const demo of demos) {
 test('tui host: desktop (rust) opens a window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  // The ring starts on the menu bar's picker (the first stop); Enter commits
-  // its current selection (the counter) and opens the window.
+  // The ring starts on the help trigger (the first stop; the switcher's
+  // trigger is web-host only); two tabs walk it past the link to the first
+  // tile, and Enter opens it.
+  await press(page, 'Tab');
+  await press(page, 'Tab');
   await press(page, 'Enter');
   // The menu bar counts the open window.
   await expect.poll(() => terminalText(page)).toContain('1 window');
@@ -309,7 +312,12 @@ test('tui host: desktop (rust) opens a window', async ({ page }) => {
 test('tui host: desktop (rust) enter on a window button updates the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await press(page, 'Enter'); // the picker commits (the counter) and opens it
+  // The ring starts on the help trigger (the switcher's trigger is web-host
+  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // the counter.
+  await press(page, 'Tab');
+  await press(page, 'Tab');
+  await press(page, 'Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   // The ring is on the window's first content stop (the counter's "+": the
   // shared title line is omitted in a window, so no link precedes it); enter
@@ -324,11 +332,10 @@ test('tui host: desktop (rust) enter on a window button updates the window', asy
 test('tui host: desktop (rust) typing in a window input shows the text', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  // The todo is the 7th tile; the ring starts on the menu bar's picker (the
-  // first stop), and the help trigger and the link sit between it and the
-  // grid. The picker traps the arrows (an arrow steps its selection, which
-  // opens a window), so tab walks the ring past it: nine tabs reach the todo.
-  for (let i = 0; i < 9; i++) await press(page, 'Tab');
+  // The todo is the 7th tile; the ring starts on the help trigger (the first
+  // stop; the switcher's trigger is web-host only), and the link sits between
+  // it and the grid: eight tabs reach the todo.
+  for (let i = 0; i < 8; i++) await press(page, 'Tab');
   await press(page, 'Enter'); // open
   await expect.poll(() => terminalText(page)).toContain('1 window');
   // The ring is on the window's first content stop (the first row's checkbox:
@@ -344,7 +351,12 @@ test('tui host: desktop (rust) typing in a window input shows the text', async (
 test('tui host: desktop (rust) enter on the close marker closes the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await press(page, 'Enter'); // the picker commits (the counter) and opens it
+  // The ring starts on the help trigger (the switcher's trigger is web-host
+  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // the counter.
+  await press(page, 'Tab');
+  await press(page, 'Tab');
+  await press(page, 'Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   // After the open, the ring is on the window's first content stop (the
   // counter's "+": the shared title line is omitted in a window); up moves it
@@ -353,9 +365,9 @@ test('tui host: desktop (rust) enter on the close marker closes the window', asy
   await press(page, 'ArrowUp');
   await press(page, 'Enter');
   await expect.poll(() => terminalText(page)).toContain('0 windows');
-  // The close re-seats the ring on the opener (the picker, the stop focused
-  // when the window opened), not the start of the main ring. Enter on the
-  // picker re-commits the counter: the re-seat landed on it.
+  // The close re-seats the ring on the opener (the counter tile, the stop
+  // focused when the window opened), not the start of the main ring. Enter
+  // on that tile re-opens the counter: the re-seat landed on it.
   await press(page, 'Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
 });
@@ -378,7 +390,12 @@ test('tui host: desktop (rust) esc with no windows is a no-op', async ({ page })
 test('tui host: desktop (rust) esc closes the frontmost window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await press(page, 'Enter'); // the picker commits (the counter) and opens it
+  // The ring starts on the help trigger (the switcher's trigger is web-host
+  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // the counter.
+  await press(page, 'Tab');
+  await press(page, 'Tab');
+  await press(page, 'Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   await press(page, 'Escape');
   await expect.poll(() => terminalText(page)).toContain('0 windows');
@@ -414,7 +431,7 @@ test('tui host: the fit addon resizes the terminal to the viewport', async ({ pa
 });
 
 // The page focuses the terminal on load: a key reaches the host without a
-// click. Drive the ring keyboard-only (Enter on the menu bar's picker opens
+// click. Drive the ring keyboard-only (tabs to the first tile, Enter opens
 // its entry) and expect the window.
 test('tui host: desktop (rust) keyboard works on load', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
@@ -423,23 +440,25 @@ test('tui host: desktop (rust) keyboard works on load', async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.className))
     .toContain('xterm-helper-textarea');
-  // No click anywhere: Enter on the picker (the initial focus) commits its
-  // selection (the counter) and opens the window.
+  // No click anywhere: the ring starts on the help trigger (the first stop;
+  // the switcher's trigger is web-host only). Two tabs walk it past the link
+  // to the first tile, and Enter opens the counter.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
 });
 
 // Tab and shift+tab move the focus ring (as on the iced host), not the
-// window stack. From the menu bar's picker, three tabs reach the first tile
-// and Enter opens it; with the ring on the window's first content stop,
+// window stack. From the help trigger, two tabs reach the first tile and
+// Enter opens it; with the ring on the window's first content stop,
 // shift+tab reaches the close marker and Enter closes it.
 test('tui host: desktop (rust) tab and shift+tab move the ring', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  // The ring starts on the menu bar's picker (the first stop); three tabs
-  // move it to the first tile, and Enter opens it (a synthesized
-  // double-click).
-  await page.keyboard.press('Tab');
+  // The ring starts on the help trigger (the first stop; the switcher's
+  // trigger is web-host only); two tabs walk it past the link to the first
+  // tile, and Enter opens it (a synthesized double-click).
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
@@ -502,11 +521,7 @@ async function windowCorner(page) {
 }
 
 // The page-pixel center of the first grid tile. A grid row carries three
-// tiles, so the first row with two wide top borders is the first tile row;
-// the picker's options dropdown (one box, in the space left of the centered
-// grid) never matches, open or closed. The tile's label renders in its bottom
-// border row and its interior is blank, so the first 'Counter' text in the
-// buffer (the picker's, on the menu bar row) is not the tile.
+// tiles, so the first row with two wide top borders is the first tile row.
 async function firstTileCenter(page) {
   const lines = await bufferLines(page);
   const row = lines.findIndex((l) => (l.match(/┌─{8,}┐/g) || []).length >= 2);
@@ -521,7 +536,12 @@ async function firstTileCenter(page) {
 test('tui host: desktop (rust) a title-bar drag moves the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await page.keyboard.press('Enter'); // the picker commits (the counter) and opens it
+  // The ring starts on the help trigger (the switcher's trigger is web-host
+  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // the counter.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   const t0 = await titleBar(page);
   expect(t0).not.toBeNull();
@@ -548,7 +568,12 @@ test('tui host: desktop (rust) a title-bar drag moves the window', async ({ page
 test('tui host: desktop (rust) an arrow nudges the window from its title bar', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await page.keyboard.press('Enter'); // the picker commits (the counter) and opens it
+  // The ring starts on the help trigger (the switcher's trigger is web-host
+  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // the counter.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   // The ring seats on the window's first content stop (the counter's "+": the
   // shared title line is omitted in a window); two ups reach the title bar
@@ -577,7 +602,12 @@ test.skip('tui host: desktop (rust) an arrow resizes the window from its grip', 
 }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await page.keyboard.press('Enter'); // the picker commits (the counter) and opens it
+  // The ring starts on the help trigger (the switcher's trigger is web-host
+  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // the counter.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   // From the counter's "+" (the ring's seat): down to the "-", down to the
   // grip.
@@ -609,7 +639,12 @@ test.skip('tui host: desktop (rust) an arrow resizes the window from its grip', 
 test.skip('tui host: desktop (rust) a corner drag resizes the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await page.keyboard.press('Enter'); // the picker commits (the counter) and opens it
+  // The ring starts on the help trigger (the switcher's trigger is web-host
+  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // the counter.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   const c0 = await windowCorner(page);
   expect(c0).not.toBeNull();
@@ -636,7 +671,12 @@ test.skip('tui host: desktop (rust) a corner drag resizes the window', async ({ 
 test('tui host: desktop (rust) a click on the close marker closes the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await page.keyboard.press('Enter'); // the picker commits (the counter) and opens it
+  // The ring starts on the help trigger (the switcher's trigger is web-host
+  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // the counter.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   const lines = await bufferLines(page);
   const row = lines.findIndex((l) => l.includes('Counter') && l.includes('✕'));
@@ -674,9 +714,7 @@ test('tui host: desktop (rust) a double-click on a tile opens its entry', async 
 
 // A single click on a tile seats the ring on it (the press's existing
 // behavior) but opens no window: only a double-click opens a tile's entry.
-// Skipped until #3 (switcher to a dialog): the focused picker's dropdown
-// overlaps the tiles, so the top-border tile heuristic seats on the wrong cell.
-test.skip('tui host: desktop (rust) a single click on a tile seats the ring without opening', async ({
+test('tui host: desktop (rust) a single click on a tile seats the ring without opening', async ({
   page,
 }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
@@ -710,7 +748,11 @@ test("tui host: desktop (rust) a press in a window's content raises it", async (
   await expect
     .poll(() => page.evaluate(() => document.querySelector('.xterm-rows')?.innerText ?? ''))
     .toContain('waui');
-  // Open the counter (Enter on the picker commits it).
+  // Open the counter: the ring starts on the help trigger (the switcher's
+  // trigger is web-host only); two tabs walk it past the link to the first
+  // tile, and Enter opens it.
+  await press(page, 'Tab');
+  await press(page, 'Tab');
   await press(page, 'Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   // Open the stopwatch (a click seats the ring on its tile, Enter synthesizes
@@ -742,33 +784,6 @@ test("tui host: desktop (rust) a press in a window's content raises it", async (
   // nothing. The stopwatch's button is gone because the counter now covers it.
   await expect.poll(() => terminalText(page)).toContain('2 windows');
   await expect.poll(hasStart).toBe(false);
-});
-
-// A focused picker shows its options in a dropdown (the web host's native
-// select, the iced host's overlay). The tui host draws them in a bordered box
-// below the picker, the selected one in the accent. The picker is the menu
-// bar's first stop (the initial focus), so its dropdown shows on load; the
-// test closes it (a tab to the help trigger) to measure the baseline, then
-// reopens it and expects the dropdown's nine options (three of each label) to
-// raise the counts.
-test('tui host: desktop (rust) a focused picker shows its options', async ({ page }) => {
-  await page.goto('/tui/index.html?demo=desktop&producer=rust');
-  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  await expect.poll(() => terminalText(page)).toContain('waui');
-  // A label's occurrences in the terminal (innerText drops empty rows, but a
-  // substring count is unaffected by that).
-  const count = async (label) => (await terminalText(page)).split(label).length - 1;
-  // The picker is the initial focus, so its dropdown already shows on load.
-  // Record the count with it open, move the ring off the picker (one tab, to
-  // the help trigger) and wait for the dropdown to close, then measure the
-  // baseline; tab back to the picker and expect the dropdown's options to
-  // raise the counts.
-  const shown = await count('Stopwatch');
-  await press(page, 'Tab'); // picker -> help: the dropdown closes
-  await expect.poll(() => count('Stopwatch'), { timeout: 5_000 }).toBeLessThan(shown);
-  const base = await count('Stopwatch');
-  await press(page, 'Shift+Tab'); // help -> picker: the dropdown opens
-  await expect.poll(() => count('Stopwatch'), { timeout: 5_000 }).toBeGreaterThan(base);
 });
 
 test('iced host: desktop (rust) opens a window', async ({ page }) => {
@@ -880,11 +895,10 @@ test('iced host: desktop (rust) keyboard opens and closes a window', async ({ pa
       return n;
     });
   expect(await countContent(), 'the probe box should be background before the open').toBe(0);
-  // Tab starts the ring on the menu bar's picker (the first stop); the help
-  // trigger is the second, the link the third, so a fourth tab reaches the
-  // first tile, and Enter opens it (a synthesized double-activation, as on
-  // the web host).
-  await page.keyboard.press('Tab');
+  // Tab starts the ring on the help trigger (the first stop; the switcher's
+  // trigger is web-host only); the link is the second, so a third tab
+  // reaches the first tile, and Enter opens it (a synthesized
+  // double-activation, as on the web host).
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
@@ -930,7 +944,6 @@ test('iced host: desktop (rust) enter on the close marker closes the window', as
       }
       return n;
     });
-  await page.keyboard.press('Tab'); // the menu bar's picker
   await page.keyboard.press('Tab'); // the help trigger
   await page.keyboard.press('Tab'); // the link
   await page.keyboard.press('Tab'); // the first tile
@@ -968,7 +981,6 @@ test('iced host: desktop (rust) the control+alt+tab chords cycle the windows', a
   // counter window, so the keyboard cannot reach the stopwatch tile; the
   // mouse double-click opens the stopwatch (tile 103) instead. The last
   // opened sits on top.
-  await page.keyboard.press('Tab'); // the menu bar's picker
   await page.keyboard.press('Tab'); // the help trigger
   await page.keyboard.press('Tab'); // the link
   await page.keyboard.press('Tab'); // tile 1

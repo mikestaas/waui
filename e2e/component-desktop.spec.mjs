@@ -28,6 +28,10 @@ const PAGES = [
 
 // The window management and grid contract, for one producer's page.
 function defineDesktopTests(url) {
+  // This page's producer, as the switcher's producer-picker index.
+  const producerIdx = ['rust', 'as', 'wat'].indexOf(
+    new URL(url, 'http://localhost').searchParams.get('producer'),
+  );
   test.beforeEach(async ({ page }) => {
     await page.goto(url);
     // The boot is async (the demos are pre-compiled, then the component
@@ -71,7 +75,7 @@ function defineDesktopTests(url) {
   // Enter on the focused link opens its URL: a new tab (the host owns the
   // opening), and the component is never told.
   test('enter on the menu bar link opens its URL', async ({ page }) => {
-    await page.keyboard.press('Tab'); // the first stop: the menu bar's picker
+    await page.keyboard.press('Tab'); // the first stop: the menu bar's switcher trigger
     await page.keyboard.press('Tab'); // the help trigger
     await page.keyboard.press('Tab'); // the menu bar's link
     await expect(page.locator('#app a.waui-link')).toBeFocused();
@@ -79,21 +83,33 @@ function defineDesktopTests(url) {
     expect(popup.url()).toContain('github.com/mikestaas/waui');
   });
 
-  // The demo picker (id 8): the registry's entries, in registry order.
-  // Selecting one opens its entry, and the picker keeps the choice.
-  test('the picker lists the registry and opens its entry', async ({ page }) => {
-    const picker = page.locator('#app select[data-id="8"]');
-    await expect(picker).toHaveCount(1);
-    await expect(picker.locator('option')).toHaveCount(9);
-    await expect(picker.locator('option').nth(0)).toHaveText('Counter');
-    await expect(picker.locator('option').nth(3)).toHaveText('Stopwatch');
-    await expect(picker.locator('option').nth(6)).toHaveText('Todo');
-    await picker.selectOption({ index: 3 }); // Stopwatch, Rust
-    const w = win(page, 10000);
-    await expect(w).toHaveCount(1);
-    await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('1 window');
-    // The picker keeps the opened entry as its selection.
-    await expect(picker).toHaveValue('3');
+  // The switcher trigger (id 8): a clickable container in the menu bar.
+  // Clicking it opens the switcher dialog (id 30): three pickers — the
+  // host, the producer, and the demo — and a close button (34).
+  test('the switcher trigger opens the dialog; its close button closes it', async ({ page }) => {
+    await page.locator('#app [data-id="8"]').click();
+    const dialog = page.locator('#app .waui-dialog');
+    await expect(dialog).toHaveCount(1);
+    // The pickers' initial values: the current host (web, 0), this producer,
+    // and the current demo (desktop, 3).
+    await expect(dialog.locator('select[data-id="31"]')).toHaveValue('0');
+    await expect(dialog.locator('select[data-id="32"]')).toHaveValue(String(producerIdx));
+    await expect(dialog.locator('select[data-id="33"]')).toHaveValue('3');
+    await expect(dialog.locator('button[data-id="34"]')).toHaveText('close');
+    await dialog.locator('button[data-id="34"]').click();
+    await expect(page.locator('#app .waui-dialog')).toHaveCount(0);
+  });
+
+  // Selecting any picker calls navigate with the three current values (the
+  // WIT's host, demo, producer order); the web host reloads the page to the
+  // chosen demo and producer.
+  test('a switcher picker selection navigates the page', async ({ page }) => {
+    await page.locator('#app [data-id="8"]').click();
+    const demo = page.locator('#app .waui-dialog select[data-id="33"]');
+    await demo.selectOption({ index: 0 }); // counter
+    await page.waitForURL(/demo=counter&producer=/);
+    // The reloaded page is the counter demo (its readout, at zero).
+    await expect(page.locator('[data-id="3"]')).toHaveText('0');
   });
 
   test('double-click opens a window with the embedded demo', async ({ page }) => {
@@ -248,16 +264,15 @@ function defineDesktopTests(url) {
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
   });
 
-  // The keyboard tab stops: the demo picker (a native select), the help
-  // trigger, the menu bar's link, then the grid's tiles (the cursor-pointer
-  // nodes).
+  // The keyboard tab stops: the switcher trigger, the help trigger, the menu
+  // bar's link, then the grid's tiles (the cursor-pointer nodes).
   test('tab focuses the tiles in order, and shift+tab goes back', async ({ page }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
-    const picker = page.locator('#app select[data-id="8"]');
+    const trigger = page.locator('#app [data-id="8"]');
     const help = page.locator('#app [data-id="9"]');
     const link = page.locator('#app a.waui-link');
-    await page.keyboard.press('Tab'); // the menu bar's picker
-    await expect(picker).toBeFocused();
+    await page.keyboard.press('Tab'); // the menu bar's switcher trigger
+    await expect(trigger).toBeFocused();
     await page.keyboard.press('Tab'); // the help trigger
     await expect(help).toBeFocused();
     await page.keyboard.press('Tab'); // the menu bar's link
@@ -272,8 +287,8 @@ function defineDesktopTests(url) {
     await expect(link).toBeFocused();
     await page.keyboard.press('Shift+Tab'); // back to the help trigger
     await expect(help).toBeFocused();
-    await page.keyboard.press('Shift+Tab'); // back to the picker
-    await expect(picker).toBeFocused();
+    await page.keyboard.press('Shift+Tab'); // back to the switcher trigger
+    await expect(trigger).toBeFocused();
     // A tab is focus movement, not a window raise.
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
@@ -281,8 +296,8 @@ function defineDesktopTests(url) {
 
   test('enter on a focused tile opens its window', async ({ page }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
-    await page.keyboard.press('Tab'); // the menu bar's picker
-    await expect(page.locator('#app select[data-id="8"]')).toBeFocused();
+    await page.keyboard.press('Tab'); // the menu bar's switcher trigger
+    await expect(page.locator('#app [data-id="8"]')).toBeFocused();
     await page.keyboard.press('Tab'); // the help trigger
     await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the first tile (counter)
@@ -298,7 +313,7 @@ function defineDesktopTests(url) {
 
   test('space on a focused tile opens its window', async ({ page }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
-    await page.keyboard.press('Tab'); // the menu bar's picker
+    await page.keyboard.press('Tab'); // the menu bar's switcher trigger
     await page.keyboard.press('Tab'); // the help trigger
     await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the first tile (counter)
@@ -315,7 +330,7 @@ function defineDesktopTests(url) {
     page,
   }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
-    await page.keyboard.press('Tab'); // the menu bar's picker
+    await page.keyboard.press('Tab'); // the menu bar's switcher trigger
     await page.keyboard.press('Tab'); // the help trigger
     await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the first tile (counter)
@@ -346,7 +361,7 @@ function defineDesktopTests(url) {
   // focused when the window opened), not the start of the main ring.
   test('close re-seats the ring on the opener', async ({ page }) => {
     const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
-    await page.keyboard.press('Tab'); // the menu bar's picker
+    await page.keyboard.press('Tab'); // the menu bar's switcher trigger
     await page.keyboard.press('Tab'); // the help trigger
     await page.keyboard.press('Tab'); // the menu bar's link
     await expect(page.locator('#app a.waui-link')).toBeFocused();
@@ -370,7 +385,7 @@ function defineDesktopTests(url) {
   // close marker, the "+" button, the "-" button, the grip (the shared
   // title line is omitted in a window, so there is no link stop).
   test('the tab ring is contained to a window', async ({ page }) => {
-    await page.keyboard.press('Tab'); // the menu bar's picker
+    await page.keyboard.press('Tab'); // the menu bar's switcher trigger
     await page.keyboard.press('Tab'); // the help trigger
     await page.keyboard.press('Tab'); // the menu bar's link
     await page.keyboard.press('Tab'); // the first tile (counter)
@@ -428,12 +443,12 @@ function defineDesktopTests(url) {
     // and the window is a separate context.
     await tiles.nth(8).click();
     await expect(tiles.nth(8)).toBeFocused();
-    // Tab wraps to the first main stop (the menu bar's picker), not into the
-    // window's close marker. Scoped to the menu bar: the open window's title
-    // line reuses the main app's node ids, and strict mode would refuse to
-    // say which is focused.
+    // Tab wraps to the first main stop (the menu bar's switcher trigger), not
+    // into the window's close marker. Scoped to the menu bar: the open
+    // window's title line reuses the main app's node ids, and strict mode
+    // would refuse to say which is focused.
     await page.keyboard.press('Tab');
-    await expect(page.locator('#app [data-id="2"] select[data-id="8"]')).toBeFocused();
+    await expect(page.locator('#app [data-id="2"] [data-id="8"]')).toBeFocused();
     // Shift+tab from the first main stop wraps to the last tile.
     await page.keyboard.press('Shift+Tab');
     await expect(tiles.nth(8)).toBeFocused();

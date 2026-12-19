@@ -9,7 +9,8 @@
 // through the pointer and key channels: a title-bar drag moves a window, a grip
 // drag resizes it, a press raises it, the close marker (and Escape) closes it,
 // control+alt+tab cycles it (shift reverses), and a double-clicked tile opens
-// its entry.
+// its entry. The menu bar's switcher (web-host only) opens a dialog to
+// navigate the host to a different host, demo, or producer.
 //
 // The *content* of an opened window is not this component's: it is a separate
 // component the host runs in its own sandbox. On a double-click this component
@@ -65,7 +66,7 @@ import {
   STRETCH_CROSS,
   STRETCH_MAIN,
 } from '../abi/node';
-import { hostName } from '../abi/root';
+import { hostName, navigate } from '../abi/root';
 import { readUtf8, writeUtf8 } from '../abi/utf8';
 import { closeEntry, listEntries, openEntry, viewport } from '../abi/windowing';
 import { title_line } from '../ui/title';
@@ -99,6 +100,15 @@ const Z_BASE = 10; // the first z to assign; a raised window takes the next
 const TILE_BASE = 100; // the first tile's id; tile i is TILE_BASE + i
 const COLS = 3; // tiles per row of the grid
 const TILE_PX = 112; // the tile's icon size
+
+// This build's producer (the title line's token and the switcher's producer
+// pre-selection).
+const PRODUCER = 'as';
+
+// The switcher's option lists, in the order the pickers offer them.
+const HOSTS = ['web', 'tui', 'iced'];
+const PRODUCERS = ['rust', 'as', 'wat'];
+const DEMOS = ['counter', 'stopwatch', 'todo', 'desktop'];
 
 // The window node ids, derived from the host handle (see the header).
 const OFF_WINDOW = 100000;
@@ -164,11 +174,29 @@ var windows: Win[] = new Array<Win>();
 var nextZ: i32 = Z_BASE;
 var cascade: i32 = 0; // the new-window placement counter (wraps after 9)
 var selected: i32 = -1; // the selected tile's index; -1 = none
-var lastOpened: i32 = 0; // the last opened entry's index (the picker's selection)
 var helpOpen: i32 = 0; // the help dialog's open state
+var switcherOpen: i32 = 0; // the switcher dialog's open state
+// The switcher's host, producer, and demo selections (0-based). The host and
+// producer are initialized once to the current host and producer; the demo
+// starts on the current demo (desktop, the last of the four).
+var switcherHost: i32 = 0;
+var switcherProducer: i32 = 0;
+var switcherDemo: i32 = 3;
+var switcherInited: i32 = 0; // whether the selections are initialized
 var drag: Drag | null = null;
 var vpW: i32 = 0; // the host viewport, from the last `viewport` query
 var vpH: i32 = 0;
+
+/// Initialize the switcher's host and producer selections once, to the current
+/// host and producer (the demo selection is the static `switcherDemo`). The
+/// host is constant for the session, so the first call wins.
+function switcherInitedOnce(): void {
+  if (switcherInited == 1) return;
+  switcherInited = 1;
+  const host = hostName();
+  switcherHost = host == 'web' ? 0 : host == 'tui' ? 1 : host == 'iced' ? 2 : 0;
+  switcherProducer = PRODUCER == 'rust' ? 0 : PRODUCER == 'as' ? 1 : 2;
+}
 
 // ---------------------------------------------------------------- the registry
 
@@ -358,7 +386,7 @@ function currentTree(): Widget {
 /// help dialog (present only while open).
 function tree(entries: EntryMeta[], windows: Win[]): Widget {
   const kids: Widget[] = new Array<Widget>();
-  kids.push(menubar(entries, windows.length));
+  kids.push(menubar(windows.length));
   kids.push(gridArea(entries));
   // The frontmost window (the highest z; z values are unique) is the focused
   // one, and its title bar is accented.
@@ -372,6 +400,7 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
   }
   for (let i = 0; i < windows.length; i++) kids.push(window(windows[i], frontIdx == i));
   if (helpOpen == 1) kids.push(helpDialog(hostName()));
+  if (switcherOpen == 1) kids.push(switcherDialog());
   return column(kids)
     .id(1)
     .align(ALIGN_START)
@@ -381,21 +410,30 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
 }
 
 /// The menu bar: the shared title line (the name, the host's name, the
-/// producer's name, the desktop's extras — the demo picker (id 8), the help
-/// trigger (id 9), a spacer, and the window count — and the repo link last)
-/// and its chrome (a fixed height, a high z, a border). The
-/// id-less nodes never diff, so only the picker (8), the trigger (9), the
-/// count (4), and the link (5) do. The link's id is the hosts' handle for it:
-/// a keyboard stop (the WIT's "may omit its id" is for a link the hosts do
-/// not reach).
-function menubar(entries: EntryMeta[], nOpen: i32): Widget {
+/// producer's name, the desktop's extras — the switcher trigger (id 8,
+/// web-host only), the help trigger (id 9), a spacer, and the window count —
+/// and the repo link last) and its chrome (a fixed height, a high z, a
+/// border). The id-less nodes never diff, so only the trigger (8), the help
+/// trigger (9), the count (4), and the link (5) do. The link's id is the
+/// hosts' handle for it: a keyboard stop (the WIT's "may omit its id" is for a
+/// link the hosts do not reach).
+function menubar(nOpen: i32): Widget {
+  const host = hostName();
   const plural = nOpen == 1 ? '' : 's';
   const extra: Widget[] = new Array<Widget>();
-  // The demo picker: the registry's entry labels, in registry order; selecting
-  // one opens its entry.
-  const options: string[] = new Array<string>();
-  for (let i = 0; i < entries.length; i++) options.push(entries[i].label);
-  extra.push(picker(options, lastOpened, COLOR_DIM, SIZE_SMALL).id(8));
+  // The switcher's trigger as a container (the id, the hit area) around an
+  // id-less "desktop" label, with a pointer cursor — the help-trigger pattern.
+  // Web-host only: the other hosts have no page to navigate to. A container,
+  // not a link: a link's activation is the host's, never reported, so it
+  // could not open the dialog.
+  if (host == 'web') {
+    extra.push(
+      row([text('desktop', COLOR_DIM, SIZE_SMALL)])
+        .id(8)
+        .align(ALIGN_CENTER)
+        .cursor(CURSOR_POINTER),
+    );
+  }
   // The help trigger as a container (the id, the hit area) around an id-less
   // text, with a pointer cursor: a bare text is display-only on the iced/tui
   // hosts and not a tab stop on the web host, but the container is a click
@@ -408,7 +446,7 @@ function menubar(entries: EntryMeta[], nOpen: i32): Widget {
   );
   extra.push(row([]).id(3).stretch(STRETCH_MAIN));
   extra.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
-  return title_line(2, hostName(), 'desktop', 'as', 5, extra)
+  return title_line(2, host, 'desktop', PRODUCER, 5, extra)
     .height(MENUBAR_H)
     .z(1000)
     .border(BORDER_LINE);
@@ -545,6 +583,21 @@ function helpDialog(host: string): Widget {
   return dialog(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(10);
 }
 
+/// The switcher dialog (id 13): a centered column over a backdrop (the host's
+/// rendering), present only while open. Its three pickers — host (id 14),
+/// producer (id 15), demo (id 16) — and its close button (id 17); the backdrop
+/// itself (id 13) closes it too. Selecting a picker navigates to the chosen
+/// (host, demo, producer).
+function switcherDialog(): Widget {
+  switcherInitedOnce();
+  const kids: Widget[] = new Array<Widget>();
+  kids.push(picker(HOSTS, switcherHost, COLOR_NEUTRAL, SIZE_MEDIUM).id(31));
+  kids.push(picker(PRODUCERS, switcherProducer, COLOR_NEUTRAL, SIZE_MEDIUM).id(32));
+  kids.push(picker(DEMOS, switcherDemo, COLOR_NEUTRAL, SIZE_MEDIUM).id(33));
+  kids.push(button('close', COLOR_NEUTRAL, SIZE_MEDIUM).id(34));
+  return dialog(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(30);
+}
+
 // --------------------------------------------------------- window management
 
 /// `a - b`, saturating at 0 (the host's units never go negative).
@@ -625,7 +678,6 @@ function openEntryAt(index: i32): void {
   const retPtr = arenaAlloc(8);
   openEntry(nameBuf, len, x, y, w, h, retPtr);
   if (load<i8>(retPtr + 0) != 0) return; // an error: the window was not opened
-  lastOpened = index;
   const win = new Win();
   win.handle = load<i32>(retPtr + 4); // the host's window handle
   win.label = entry.label;
@@ -678,16 +730,25 @@ export function changes(): i32 {
   return diffOf(currentTree());
 }
 
-/// A single click: the help trigger opens the dialog, the dialog (its
-/// backdrop or its close button) closes it, the close marker closes its
-/// window; a tile selects it (its ring).
+/// A single click: the switcher trigger (8) opens its dialog, the help
+/// trigger (9) opens the help dialog, a dialog (its backdrop or its close
+/// button) closes itself, the close marker closes its window; a tile selects
+/// it (its ring).
 export function onclick(id: i32): void {
+  if (id == 8) {
+    switcherOpen = 1;
+    return;
+  }
   if (id == 9) {
     helpOpen = 1;
     return;
   }
   if (id == 10 || id == 11) {
     helpOpen = 0;
+    return;
+  }
+  if (id == 30 || id == 34) {
+    switcherOpen = 0;
     return;
   }
   const wi = findWindowNode(id);
@@ -806,9 +867,12 @@ export function onpointerup(_x: i32, _y: i32): void {
 export function onkey(ptr: i32, len: i32): void {
   const key = readUtf8(ptr, len);
   cabi_realloc(ptr, len, 1, 0);
-  // Escape closes the help dialog first: the dialog is frontmost (its
-  // backdrop covers the windows), so it wins the key. With the dialog
-  // closed, Escape keeps its windowing meaning.
+  // Escape closes the switcher dialog first (it is the newer dialog), then
+  // the help dialog. With both closed, Escape keeps its windowing meaning.
+  if (key == 'Escape' && switcherOpen == 1) {
+    switcherOpen = 0;
+    return;
+  }
   if (key == 'Escape' && helpOpen == 1) {
     helpOpen = 0;
     return;
@@ -852,13 +916,20 @@ export function ontext(_id: i32, ptr: i32, len: i32): void {
 // → `on-input-submit` after the export rename. No input, so ignored.
 export function oninputsubmit(_id: i32): void {}
 
-// → `on-select` after the export rename. The menu bar's picker (id 8): the
-// selection is the entry to open.
+// → `on-select` after the export rename. The switcher's pickers (host 14,
+// producer 15, demo 16): update the selection, then navigate to the chosen
+// (host, demo, producer).
 export function onselect(id: i32, index: i32): void {
-  if (id == 8) {
-    lastOpened = index;
-    openEntryAt(index);
+  if (id == 31) {
+    switcherHost = index;
+  } else if (id == 32) {
+    switcherProducer = index;
+  } else if (id == 33) {
+    switcherDemo = index;
+  } else {
+    return;
   }
+  navigate(HOSTS[switcherHost], DEMOS[switcherDemo], PRODUCERS[switcherProducer]);
 }
 
 export function ontick(): void {}

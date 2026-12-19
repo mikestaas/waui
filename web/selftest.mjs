@@ -374,18 +374,20 @@ function mutation(m) {
 // ------------------------------------------------------------------ desktop
 
 {
+  const navigated = [];
   const app = await createApp(readFileSync(rel(desktopPath)), {
     // An empty registry: the grid stays empty, so the view is the menu bar
     // and the empty grid area. The windowing hooks are wired as the browser
     // page wires them; the empty registry never opens a window.
     registry: [],
     onOpenWindow: () => 10000,
+    onNavigate: (h, d, p) => navigated.push([h, d, p]),
   });
   const view = () => app.view().map(node);
 
   // The menu bar (the shared title line): the name, the host and producer
-  // names, the picker, the help trigger, a spacer, the window count, and the
-  // repo link last.
+  // names, the switcher trigger, the help trigger, a spacer, the window
+  // count, and the repo link last.
   assert.deepEqual(view(), desktop.initial(desktopProd));
 
   // The diff channel never carries the id-less nodes (the WIT's identity
@@ -413,7 +415,36 @@ function mutation(m) {
     app.memoryPages() - before < 4,
     `view()/changes() leaked memory: ${before} -> ${app.memoryPages()} pages`,
   );
-  console.log('desktop: ok (menu bar + link node + empty grid)');
+
+  // The switcher: the trigger (8) opens the dialog (30 and its pickers and
+  // close button). A picker selection updates that picker and navigates to
+  // the three current values (the WIT's host, demo, producer order). The
+  // close button (34) closes it.
+  app.click(8);
+  assert.deepEqual(view(), desktop.switcherOpen(desktopProd));
+
+  app.select(32, 1); // producer: as
+  assert.deepEqual(navigated, [['web', 'desktop', 'as']]);
+  assert.deepEqual(view(), desktop.switcherOpen(desktopProd, { producer: 1 }));
+
+  app.select(33, 0); // demo: counter
+  assert.deepEqual(navigated, [
+    ['web', 'desktop', 'as'],
+    ['web', 'counter', 'as'],
+  ]);
+  assert.deepEqual(view(), desktop.switcherOpen(desktopProd, { producer: 1, demo: 0 }));
+
+  app.select(31, 1); // host: tui
+  assert.deepEqual(navigated, [
+    ['web', 'desktop', 'as'],
+    ['web', 'counter', 'as'],
+    ['tui', 'counter', 'as'],
+  ]);
+  assert.deepEqual(view(), desktop.switcherOpen(desktopProd, { host: 1, producer: 1, demo: 0 }));
+
+  app.click(34);
+  assert.deepEqual(view(), desktop.initial(desktopProd));
+  console.log('desktop: ok (menu bar + switcher + link node + empty grid)');
 }
 
 // A non-empty registry: the grid has tiles, and a double-clicked tile opens a
@@ -454,8 +485,8 @@ function mutation(m) {
 }
 
 // The navigate import: the glue decodes three strings from guest memory and
-// fires the hook. No demo calls navigate yet (the switcher dialog is a later
-// task), so this exercises the glue directly.
+// fires the hook. The desktop block covers the demo-side path (the switcher's
+// pickers); this exercises the glue directly with a fake instance.
 {
   const navigated = [];
   const hooks = { onNavigate: (h, d, p) => navigated.push([h, d, p]) };

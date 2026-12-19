@@ -6,7 +6,9 @@
 //! contract's geometry tokens, and drives them through the pointer and key
 //! channels: a title-bar drag moves a window, a grip drag resizes it, a press
 //! raises it, the close marker (and Escape) closes it, control+alt+tab cycles
-//! it (shift reverses), and a double-clicked tile opens its entry.
+//! it (shift reverses), and a double-clicked tile opens its entry. The menu
+//! bar's switcher (web-host only) opens a dialog to navigate the host to a
+//! different host, demo, or producer.
 //!
 //! The *content* of an opened window is not this component's: it is a separate
 //! component the host runs in its own sandbox. On a double-click this
@@ -31,17 +33,54 @@ use component_ui::{
     Size, Stretch, Style, Tree,
 };
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, Once, OnceLock};
 use waui::ui::widget as wit;
 
 // Project the ergonomic tree onto this crate's generated types.
 component_ui::to_node!(wit);
+
+// The switcher's option lists, in the order the pickers offer them, and this
+// build's producer (the title line's `host: ... ({producer})`).
+const HOSTS: [&str; 3] = ["web", "tui", "iced"];
+const PRODUCERS: [&str; 3] = ["rust", "as", "wat"];
+const DEMOS: [&str; 4] = ["counter", "stopwatch", "todo", "desktop"];
+const PRODUCER: &str = "rust";
 
 /// The host's name (the world's `host-name`), fetched once: it is constant
 /// for the session, so the title line re-derives it from the cache.
 fn host_name_cached() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(host_name).as_str()
+}
+
+/// The switcher's three current selections (host, producer, demo), as 0-based
+/// indices. The host and producer are initialized once to the current host and
+/// producer; the demo is `SWITCHER_DEMO`.
+fn switcher_selections() -> (u32, u32, u32) {
+    SWITCHER_INIT.call_once(|| {
+        let h = host_name_cached();
+        let host = if h == "web" {
+            0
+        } else if h == "tui" {
+            1
+        } else if h == "iced" {
+            2
+        } else {
+            0
+        };
+        SWITCHER_HOST.store(host, Ordering::SeqCst);
+        let producer = match PRODUCER {
+            "rust" => 0,
+            "as" => 1,
+            _ => 2,
+        };
+        SWITCHER_PRODUCER.store(producer, Ordering::SeqCst);
+    });
+    (
+        SWITCHER_HOST.load(Ordering::SeqCst),
+        SWITCHER_PRODUCER.load(Ordering::SeqCst),
+        SWITCHER_DEMO.load(Ordering::SeqCst),
+    )
 }
 
 // --------------------------------------------------------------------------
@@ -121,10 +160,17 @@ static NEXT_Z: AtomicU32 = AtomicU32::new(Z_BASE);
 static CASCADE: AtomicU32 = AtomicU32::new(0);
 /// The selected tile's index (its ring); `None` if none.
 static SELECTED: Mutex<Option<usize>> = Mutex::new(None);
-/// The last opened entry's index (the menu bar's picker selection).
-static LAST_OPENED: AtomicU32 = AtomicU32::new(0);
 /// The help dialog's open state.
 static HELP_OPEN: AtomicBool = AtomicBool::new(false);
+/// The switcher dialog's open state.
+static SWITCHER_OPEN: AtomicBool = AtomicBool::new(false);
+/// The switcher's host, producer, and demo selections (0-based). The host and
+/// producer are initialized once to the current host and producer; the demo
+/// starts on the current demo (desktop, the last of the four).
+static SWITCHER_HOST: AtomicU32 = AtomicU32::new(0);
+static SWITCHER_PRODUCER: AtomicU32 = AtomicU32::new(0);
+static SWITCHER_DEMO: AtomicU32 = AtomicU32::new(3);
+static SWITCHER_INIT: Once = Once::new();
 
 /// The window being dragged or resized, and the grab offset.
 #[derive(Clone, Copy)]
@@ -347,9 +393,9 @@ impl<'a> Parser<'a> {
 // The tree.
 
 /// The whole UI, nested: the menu bar, the grid, the open windows, and the
-/// help dialog (present only while open).
+/// help and switcher dialogs (each present only while open).
 fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
-    let mut children = vec![menubar(entries, windows.len()), grid_area(entries)];
+    let mut children = vec![menubar(windows.len()), grid_area(entries)];
     // The frontmost window (the max z; z values are unique) is the focused
     // one, and its title bar is accented.
     let front = windows.iter().map(|w| w.z).max();
@@ -358,6 +404,9 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
     }
     if HELP_OPEN.load(Ordering::SeqCst) {
         children.push(help_dialog(host_name_cached()));
+    }
+    if SWITCHER_OPEN.load(Ordering::SeqCst) {
+        children.push(switcher_dialog());
     }
     Tree::column(children)
         .id(1)
@@ -368,40 +417,51 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
 }
 
 /// The menu bar: the shared title line (the name, the host's name, the
-/// producer's name, the desktop's extras — the demo picker (id 8), the help
-/// trigger (id 9), a spacer, and the window count — and the repo link last)
-/// and its chrome (a fixed height, a high z, a border). The
-/// id-less nodes never diff, so only the picker (8), the trigger (9), the
-/// count (4), and the link (5) do. The link's id is the hosts' handle for it:
-/// a keyboard stop (the WIT's "may omit its id" is for a link the hosts do
-/// not reach).
-fn menubar(entries: &[EntryMeta], n_open: usize) -> Tree {
+/// producer's name, the desktop's extras — the switcher trigger (id 8,
+/// web-host only), the help trigger (id 9), a spacer, and the window count —
+/// and the repo link last) and its chrome (a fixed height, a high z, a
+/// border). The id-less nodes never diff, so only the trigger (8), the help
+/// trigger (9), the count (4), and the link (5) do. The link's id is the
+/// hosts' handle for it: a keyboard stop (the WIT's "may omit its id" is for a
+/// link the hosts do not reach).
+fn menubar(n_open: usize) -> Tree {
     let (count, plural) = (n_open.to_string(), if n_open == 1 { "" } else { "s" });
-    let extra = vec![
-        // The demo picker: the registry's entry labels, in registry order;
-        // selecting one opens its entry.
-        Tree::picker(
-            entries.iter().map(|e| e.label.clone()).collect(),
-            LAST_OPENED.load(Ordering::SeqCst),
-            Style::new(Color::Dim, Size::Small),
-        )
-        .id(8),
-        // The help trigger as a container (the id, the hit area) around an
-        // id-less text, with a pointer cursor: a bare text is display-only on
-        // the iced/tui hosts and not a tab stop on the web host, but the
-        // container is a click target and a tab stop on every host.
+    let mut extra: Vec<Tree> = Vec::new();
+    // The switcher's trigger as a container (the id, the hit area) around an
+    // id-less "desktop" label, with a pointer cursor — the help-trigger
+    // pattern. Web-host only: the other hosts have no page to navigate to. A
+    // container, not a link: a link's activation is the host's, never
+    // reported, so it could not open the dialog.
+    if host_name_cached() == "web" {
+        extra.push(
+            Tree::row(vec![Tree::text(
+                "desktop",
+                Style::new(Color::Dim, Size::Small),
+            )])
+            .id(8)
+            .align(Align::Center)
+            .cursor(Cursor::Pointer),
+        );
+    }
+    // The help trigger as a container (the id, the hit area) around an
+    // id-less text, with a pointer cursor: a bare text is display-only on
+    // the iced/tui hosts and not a tab stop on the web host, but the
+    // container is a click target and a tab stop on every host.
+    extra.push(
         Tree::row(vec![Tree::text("?", Style::new(Color::Dim, Size::Small))])
             .id(9)
             .align(Align::Center)
             .cursor(Cursor::Pointer),
-        Tree::row(Vec::new()).id(3).stretch(Stretch::Main),
+    );
+    extra.push(Tree::row(Vec::new()).id(3).stretch(Stretch::Main));
+    extra.push(
         Tree::text(
             format!("{count} window{plural}"),
             Style::new(Color::Dim, Size::Small),
         )
         .id(4),
-    ];
-    title_line(2, host_name_cached(), "desktop", "rust", 5, extra)
+    );
+    title_line(2, host_name_cached(), "desktop", PRODUCER, 5, extra)
         .height(MENUBAR_H)
         .z(1000)
         .border(Border::Line)
@@ -585,6 +645,37 @@ fn help_dialog(host: &str) -> Tree {
     Tree::dialog(Direction::Column, Align::Center, children).id(10)
 }
 
+/// The switcher dialog (id 30): a centered column over a backdrop (the host's
+/// rendering), present only while open. Its three pickers — host (id 31),
+/// producer (id 32), demo (id 33) — and its close button (id 34); the backdrop
+/// itself (id 30) closes it too. Selecting a picker navigates to the chosen
+/// (host, demo, producer).
+fn switcher_dialog() -> Tree {
+    let (h, p, d) = switcher_selections();
+    let children = vec![
+        Tree::picker(
+            HOSTS.iter().map(|s| s.to_string()).collect(),
+            h,
+            Style::new(Color::Neutral, Size::Medium),
+        )
+        .id(31),
+        Tree::picker(
+            PRODUCERS.iter().map(|s| s.to_string()).collect(),
+            p,
+            Style::new(Color::Neutral, Size::Medium),
+        )
+        .id(32),
+        Tree::picker(
+            DEMOS.iter().map(|s| s.to_string()).collect(),
+            d,
+            Style::new(Color::Neutral, Size::Medium),
+        )
+        .id(33),
+        Tree::button("close", Style::new(Color::Neutral, Size::Medium)).id(34),
+    ];
+    Tree::dialog(Direction::Column, Align::Center, children).id(30)
+}
+
 // --------------------------------------------------------------------------
 // Window management.
 
@@ -645,7 +736,6 @@ fn open_entry_at(index: usize) {
     let (x, y) = cascade_placement(w, h);
     match open_entry(&entry.name, x, y, w, h) {
         Ok(handle) => {
-            LAST_OPENED.store(index as u32, Ordering::SeqCst);
             let z = NEXT_Z.fetch_add(1, Ordering::SeqCst);
             WINDOWS.lock().unwrap().push(Window {
                 handle,
@@ -728,17 +818,26 @@ impl Guest for Desktop {
         })
     }
 
-    // A single click: the help trigger opens the dialog, the dialog (its
-    // backdrop or its close button) closes it, the close marker closes its
-    // window; a tile selects it (its ring).
+    // A single click: the switcher trigger (8) opens its dialog, the help
+    // trigger (9) opens the help dialog, a dialog (its backdrop or its close
+    // button) closes itself, the close marker closes its window; a tile selects
+    // it (its ring).
     fn on_click(id: u32) {
         match id {
+            8 => {
+                SWITCHER_OPEN.store(true, Ordering::SeqCst);
+                return;
+            }
             9 => {
                 HELP_OPEN.store(true, Ordering::SeqCst);
                 return;
             }
             10 | 11 => {
                 HELP_OPEN.store(false, Ordering::SeqCst);
+                return;
+            }
+            30 | 34 => {
+                SWITCHER_OPEN.store(false, Ordering::SeqCst);
                 return;
             }
             _ => {}
@@ -873,9 +972,14 @@ impl Guest for Desktop {
     // own) finds tab a re-raise of the frontmost (a no-op) and shift+tab a
     // drop below the rest.
     fn on_key(key: String) {
-        // Escape closes the help dialog first: the dialog is frontmost (its
-        // backdrop covers the windows), so it wins the key. With the dialog
-        // closed, Escape keeps its windowing meaning.
+        // Escape closes the switcher dialog first (it is the newer dialog),
+        // then the help dialog. With both closed, Escape keeps its windowing
+        // meaning.
+        if key == "Escape" && SWITCHER_OPEN.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        // Escape closes the help dialog: the dialog is frontmost (its
+        // backdrop covers the windows), so it wins the key.
         if key == "Escape" && HELP_OPEN.swap(false, Ordering::SeqCst) {
             return;
         }
@@ -913,12 +1017,17 @@ impl Guest for Desktop {
     fn on_text(_id: u32, _text: String) {}
     // No input, so a submit is ignored.
     fn on_input_submit(_id: u32) {}
-    // The menu bar's picker (id 8): the selection is the entry to open.
+    // The switcher's pickers (host 14, producer 15, demo 16): update the
+    // selection, then navigate to the chosen (host, demo, producer).
     fn on_select(id: u32, index: u32) {
-        if id == 8 {
-            LAST_OPENED.store(index, Ordering::SeqCst);
-            open_entry_at(index as usize);
+        match id {
+            31 => SWITCHER_HOST.store(index, Ordering::SeqCst),
+            32 => SWITCHER_PRODUCER.store(index, Ordering::SeqCst),
+            33 => SWITCHER_DEMO.store(index, Ordering::SeqCst),
+            _ => return,
         }
+        let (h, p, d) = switcher_selections();
+        navigate(HOSTS[h as usize], DEMOS[d as usize], PRODUCERS[p as usize]);
     }
     fn on_tick() {}
 

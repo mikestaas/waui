@@ -20,7 +20,7 @@
 // generated import.)
 
 import { arenaAlloc, cabi_realloc } from './arena';
-import { readUtf8 } from './utf8';
+import { readUtf8, writeUtf8 } from './utf8';
 
 
 @external('$root', 'now')
@@ -59,6 +59,35 @@ declare function embedded_raw(): i32;
 /// title bar, so an embedded component omits its own shared title line.
 export function embedded(): bool {
   return embedded_raw() != 0;
+}
+
+// The raw import: three strings, (ptr, len) each, in declaration order
+// (host, demo, producer). The guest allocates each in its own memory (the
+// host reads them during the call).
+@external('$root', 'navigate')
+declare function navigate_raw(
+  hostPtr: i32,
+  hostLen: i32,
+  demoPtr: i32,
+  demoLen: i32,
+  producerPtr: i32,
+  producerLen: i32,
+): void;
+
+/// Direct the host to navigate to a different (host, demo, producer). The
+/// web host reloads the page; the native hosts ignore it. The buffers are
+/// arena-allocated and die with the next post.
+export function navigate(host: string, demo: string, producer: string): void {
+  const hCap = host.length * 4; // a UTF-16 char is at most 4 UTF-8 bytes
+  const dCap = demo.length * 4;
+  const pCap = producer.length * 4;
+  const hBuf = arenaAlloc(hCap);
+  const dBuf = arenaAlloc(dCap);
+  const pBuf = arenaAlloc(pCap);
+  const hLen = writeUtf8(hBuf, host, hBuf + hCap) - hBuf;
+  const dLen = writeUtf8(dBuf, demo, dBuf + dCap) - dBuf;
+  const pLen = writeUtf8(pBuf, producer, pBuf + pCap) - pBuf;
+  navigate_raw(hBuf, hLen, dBuf, dLen, pBuf, pLen);
 }
 
 export { now, schedule };

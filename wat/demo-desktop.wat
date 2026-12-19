@@ -57,6 +57,12 @@
   ;; host allocates the name in the guest's memory (through `cabi_realloc`),
   ;; writes the bytes, and stores the descriptor there.
   (import "$root" "host-name" (func $host-name (param $ret-ptr i32)))
+  ;; `navigate(host, demo, producer)`: three (ptr, len) strings in the guest's
+  ;; memory; the host navigates (the web host reloads the page, the native
+  ;; hosts ignore it).
+  (import "$root" "navigate"
+    (func $navigate (param i32) (param i32) (param i32)
+      (param i32) (param i32) (param i32)))
 
   (memory (export "memory") 2)
 
@@ -147,8 +153,15 @@
   (global $next-z (mut i32) (i32.const 10))
   (global $cascade (mut i32) (i32.const 0))
   (global $selected (mut i32) (i32.const -1))
-  (global $last-opened (mut i32) (i32.const 0)) ;; the last opened entry's index (the picker's selection)
   (global $help-open (mut i32) (i32.const 0))   ;; the help dialog's open state
+  ;; The switcher dialog's open state and its three selections (0-based). The
+  ;; host and producer are initialized once to the current host and producer;
+  ;; the demo starts on desktop (the last of the four).
+  (global $switcher-open (mut i32) (i32.const 0))
+  (global $switcher-host (mut i32) (i32.const 0))
+  (global $switcher-producer (mut i32) (i32.const 2)) ;; wat
+  (global $switcher-demo (mut i32) (i32.const 3))
+  (global $switcher-inited (mut i32) (i32.const 0))
   (global $drag-active (mut i32) (i32.const 0))
   (global $drag-kind (mut i32) (i32.const 0)) ;; 0 move, 1 resize
   (global $drag-handle (mut i32) (i32.const 0))
@@ -195,6 +208,17 @@
     (data (i32.const 65786) "arrows: move or resize a window")
   (data $host-prefix (i32.const 65817) "host: ")
   (data $host-suffix (i32.const 65823) " - desktop (wat)")
+  ;; The switcher's option strings (the trigger's label too), from page 1.
+  (data $sw-desktop (i32.const 65839) "desktop")
+  (data $sw-web (i32.const 65846) "web")
+  (data $sw-tui (i32.const 65849) "tui")
+  (data $sw-iced (i32.const 65852) "iced")
+  (data $sw-rust (i32.const 65856) "rust")
+  (data $sw-as (i32.const 65860) "as")
+  (data $sw-wat (i32.const 65862) "wat")
+  (data $sw-counter (i32.const 65865) "counter")
+  (data $sw-stopwatch (i32.const 65872) "stopwatch")
+  (data $sw-todo (i32.const 65881) "todo")
   ;; ================================================================ the ABI
 
   ;; Bump-allocate n bytes, 8-aligned, from the result arena.
@@ -980,6 +1004,114 @@
                 (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 117)) ;; 'u'
                 (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 105))))))))) ;; 'i'
 
+  ;; Whether the host is the web: the switcher's trigger (id 8) renders only
+  ;; there (the picker it replaces was web-host only). A length-guarded byte
+  ;; compare of the cached host name.
+  (func $is-web-host (result i32)
+    (local $name (ref $bytes))
+    (if (result i32) (ref.is_null (global.get $host-name))
+      (then (i32.const 0))
+      (else
+        (local.set $name (ref.cast (ref $bytes) (global.get $host-name)))
+        (if (result i32) (i32.ne (array.len (local.get $name)) (i32.const 3))
+          (then (i32.const 0))
+          (else
+            (i32.and
+              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 119)) ;; 'w'
+              (i32.and
+                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 101)) ;; 'e'
+                (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 98))))))))) ;; 'b'
+
+  ;; The switcher's host selection, from the cached host name: web 0, tui 1,
+  ;; iced 2, else 0. The host is constant for the session.
+  (func $host-index (result i32)
+    (local $name (ref $bytes))
+    (local $h i32)
+    (if (ref.is_null (global.get $host-name))
+      (then (return (i32.const 0))))
+    (local.set $name (ref.cast (ref $bytes) (global.get $host-name)))
+    (local.set $h (array.len (local.get $name)))
+    (if (i32.eq (local.get $h) (i32.const 3))
+      (then
+        (if (i32.and
+              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 119)) ;; 'w'
+              (i32.and
+                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 101)) ;; 'e'
+                (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 98)))) ;; 'b'
+          (then (return (i32.const 0))))
+        (if (i32.and
+              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 116)) ;; 't'
+              (i32.and
+                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 117)) ;; 'u'
+                (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 105)))) ;; 'i'
+          (then (return (i32.const 1))))))
+    (if (i32.eq (local.get $h) (i32.const 4))
+      (then
+        (if (i32.and
+              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 105)) ;; 'i'
+              (i32.and
+                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 99)) ;; 'c'
+                (i32.and
+                  (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 101)) ;; 'e'
+                  (i32.eq (array.get $bytes (local.get $name) (i32.const 3)) (i32.const 100))))) ;; 'd'
+          (then (return (i32.const 2))))))
+    (i32.const 0)
+  )
+
+  ;; A static literal, copied from the data segment into the result arena:
+  ;; returns the arena (ptr, len). The arena dies with the next post, so the
+  ;; copy is the whole free.
+  (func $sw-copy (param $d i32) (param $len i32) (result i32 i32)
+    (local $p i32)
+    (local $i i32)
+    (local.set $p (call $arena-alloc (local.get $len)))
+    (block $done
+      (loop $lp
+        (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
+        (i32.store8 (i32.add (local.get $p) (local.get $i))
+          (i32.load8_u (i32.add (local.get $d) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp)
+      ))
+    (local.get $p)
+    (local.get $len)
+  )
+
+  ;; One of the switcher's chosen option strings, in the arena: the arena
+  ;; (ptr, len). picker: 0 host, 1 producer, 2 demo; idx: the 0-based option.
+  (func $sw-arena-string (param $picker i32) (param $idx i32) (result i32 i32)
+    (if (i32.eq (local.get $picker) (i32.const 0))
+      (then
+        (if (i32.eq (local.get $idx) (i32.const 0))
+          (then (return (call $sw-copy (i32.const 65846) (i32.const 3))))) ;; web
+        (if (i32.eq (local.get $idx) (i32.const 1))
+          (then (return (call $sw-copy (i32.const 65849) (i32.const 3))))) ;; tui
+        (return (call $sw-copy (i32.const 65852) (i32.const 4))))) ;; iced
+    (if (i32.eq (local.get $picker) (i32.const 1))
+      (then
+        (if (i32.eq (local.get $idx) (i32.const 0))
+          (then (return (call $sw-copy (i32.const 65856) (i32.const 4))))) ;; rust
+        (if (i32.eq (local.get $idx) (i32.const 1))
+          (then (return (call $sw-copy (i32.const 65860) (i32.const 2))))) ;; as
+        (return (call $sw-copy (i32.const 65862) (i32.const 3))))) ;; wat
+    (if (i32.eq (local.get $idx) (i32.const 0))
+      (then (return (call $sw-copy (i32.const 65865) (i32.const 7))))) ;; counter
+    (if (i32.eq (local.get $idx) (i32.const 1))
+      (then (return (call $sw-copy (i32.const 65872) (i32.const 9))))) ;; stopwatch
+    (if (i32.eq (local.get $idx) (i32.const 2))
+      (then (return (call $sw-copy (i32.const 65881) (i32.const 4))))) ;; todo
+    (return (call $sw-copy (i32.const 65839) (i32.const 7))) ;; desktop
+  )
+
+  ;; The switcher's navigate: the three chosen strings into the arena, then the
+  ;; world's `navigate(host, demo, producer)` (the WIT's order).
+  (func $navigate-switcher
+    (call $navigate
+      (call $sw-arena-string (i32.const 0) (global.get $switcher-host))
+      (call $sw-arena-string (i32.const 2) (global.get $switcher-demo))
+      (call $sw-arena-string (i32.const 1) (global.get $switcher-producer)))
+  )
+
   ;; The desktop's export size: the root, the menu bar (nine), the grid
   ;; area and the grid, one node per row, one node per tile plus its
   ;; children (an icon, a label, and a caption, each when the entry's blob
@@ -994,7 +1126,12 @@
     (local $w (ref $win))
     (local $entries (ref $entries))
     (local $wins (ref $wins))
-    (local.set $total (i32.const 12)) ;; root, menu bar, its eight children, the area, the grid
+    ;; The root, the menu bar, its children (the word, the host label, the
+    ;; help trigger and its glyph, the spacer, the count, and the link: seven),
+    ;; the area, and the grid: eleven. The web host adds the switcher's
+    ;; trigger and its label (two), so the base is eleven plus two on the web.
+    (local.set $total
+      (i32.add (i32.const 11) (i32.mul (i32.const 2) (call $is-web-host))))
     (local.set $entries (ref.cast (ref $entries) (global.get $entries)))
     (local.set $total (i32.add (local.get $total)
       (i32.div_u (i32.add (array.len (local.get $entries)) (i32.const 2)) (i32.const 3))))
@@ -1033,6 +1170,10 @@
     (if (global.get $help-open)
       (then (local.set $total
         (i32.add (local.get $total) (i32.add (i32.const 6) (call $is-tui-host))))))
+    ;; The switcher dialog, when open: itself, its three pickers, and its
+    ;; close button (five).
+    (if (global.get $switcher-open)
+      (then (local.set $total (i32.add (local.get $total) (i32.const 5)))))
     (local.get $total)
   )
 
@@ -1068,6 +1209,13 @@
     ;; The host name, fetched once and cached (constant for the session).
     (if (ref.is_null (global.get $host-name))
       (then (global.set $host-name (call $fetch-host-name))))
+    ;; The switcher's host selection, initialized once to the current host.
+    ;; (The producer and demo are static: the WAT build is always "wat", and
+    ;; the demo starts on "desktop".)
+    (if (i32.eqz (global.get $switcher-inited))
+      (then
+        (global.set $switcher-host (call $host-index))
+        (global.set $switcher-inited (i32.const 1))))
     ;; Past the fetch, the registry is non-null; the type system needs the cast.
     (local.set $en (ref.cast (ref $entries) (local.get $entries)))
     (local.set $n (array.len (local.get $en)))
@@ -1085,8 +1233,8 @@
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
     ;; The menu bar (2): the "waui" word, the combined host/producer label,
-    ;; the picker (8), the help trigger (9), a spacer (3), the window count
-    ;; (4), and the repo link (5) last.
+    ;; the switcher's trigger (8, the web host only), the help trigger (9), a
+    ;; spacer (3), the window count (4), and the repo link (5) last.
     (array.set $flats (local.get $arr) (i32.const 1)
       (struct.new $flat
         (i32.const 2) (i32.const 2) (i32.const 1)
@@ -1117,33 +1265,43 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (call $host-label (ref.cast (ref $bytes) (global.get $host-name))) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
-    ;; The picker's options: the registry's entry labels, in registry order,
-    ;; as retained references (the labels are already GC byte arrays).
-    (local.set $opts (array.new_default $opt-list (local.get $n)))
-    (block $done-opts
-      (loop $lp-opts
-        (br_if $done-opts (i32.ge_u (local.get $i) (local.get $n)))
-        (local.set $e (ref.cast (ref $entry) (array.get $entries (local.get $en) (local.get $i))))
-        (array.set $opt-list (local.get $opts) (local.get $i) (struct.get $entry $label (local.get $e)))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp-opts)
-      ))
-    ;; The demo picker (8): selecting an option opens its entry.
-    (array.set $flats (local.get $arr) (i32.const 4)
-      (struct.new $flat
-        (i32.const 6) (i32.const 8) (i32.const 2)
-        (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-        (i32.const 0)
-        (ref.null $bytes) (ref.null $bytes) (i32.const 2) (local.get $opts) (global.get $last-opened)))
+    ;; Past the host label, the menu bar's remaining children use a running
+    ;; cursor: the switcher's trigger (id 8) and its label render only on the
+    ;; web host, so they shift the positions of what follows.
+    (local.set $pos (i32.const 4))
+    (if (call $is-web-host)
+      (then
+        ;; The switcher's trigger (8): a container (the id, the hit area)
+        ;; around an id-less label, with a pointer cursor — the help trigger's
+        ;; pattern. A click on it opens the switcher dialog.
+        (array.set $flats (local.get $arr) (local.get $pos)
+          (struct.new $flat
+            (i32.const 2) (i32.const 8) (i32.const 2)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
+            (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 1)
+            (ref.null $bytes) (ref.null $bytes) (i32.const 2) (ref.null $opt-list) (i32.const 0)))
+        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+        ;; The trigger's label: an id-less text, the container's only child.
+        (array.set $flats (local.get $arr) (local.get $pos)
+          (struct.new $flat
+            (i32.const 0) (i32.const 0) (i32.const 8)
+            (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
+            (call $label (i32.const 65839) (i32.const 7)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
+        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
     ;; The help trigger (9): a container (the id, the hit area) around an
     ;; id-less text, with a pointer cursor — the close-marker pattern. A bare
     ;; text is display-only on the iced/tui hosts and not a tab stop on the
     ;; web host; the container is a click target and a tab stop on every host.
-    (array.set $flats (local.get $arr) (i32.const 5)
+    (array.set $flats (local.get $arr) (local.get $pos)
       (struct.new $flat
         (i32.const 2) (i32.const 9) (i32.const 2)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1153,8 +1311,9 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 1)
         (ref.null $bytes) (ref.null $bytes) (i32.const 3) (ref.null $opt-list) (i32.const 0)))
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
     ;; The help trigger's glyph: an id-less text, the container's only child.
-    (array.set $flats (local.get $arr) (i32.const 6)
+    (array.set $flats (local.get $arr) (local.get $pos)
       (struct.new $flat
         (i32.const 0) (i32.const 0) (i32.const 9)
         (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1164,7 +1323,8 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (call $label (i32.const 65718) (i32.const 1)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 7)
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $pos)
       (struct.new $flat
         (i32.const 2) (i32.const 3) (i32.const 2)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1174,7 +1334,8 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 4) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 8)
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $pos)
       (struct.new $flat
         (i32.const 0) (i32.const 4) (i32.const 2)
         (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1184,7 +1345,8 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (call $count-label (global.get $win-len)) (ref.null $bytes) (i32.const 5) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 9)
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $pos)
       (struct.new $flat
         (i32.const 5) (i32.const 5) (i32.const 2)
         (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -1193,9 +1355,10 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (call $label (i32.const 65643) (i32.const 6)) (call $label (i32.const 65649) (i32.const 33)) (i32.const 7) (ref.null $opt-list) (i32.const 0)))
+        (call $label (i32.const 65643) (i32.const 6)) (call $label (i32.const 65649) (i32.const 33)) (i32.const 6) (ref.null $opt-list) (i32.const 0)))
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
     ;; The grid area (6) and the grid (7): the rows (12+r) and the tiles.
-    (array.set $flats (local.get $arr) (i32.const 10)
+    (array.set $flats (local.get $arr) (local.get $pos)
       (struct.new $flat
         (i32.const 2) (i32.const 6) (i32.const 1)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1205,7 +1368,8 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
-    (array.set $flats (local.get $arr) (i32.const 11)
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $pos)
       (struct.new $flat
         (i32.const 2) (i32.const 7) (i32.const 6)
         (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
@@ -1215,7 +1379,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
-    (local.set $pos (i32.const 12))
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
     (block $rows
       (loop $lp-rows
         (br_if $rows (i32.ge_u (local.get $r) (local.get $n-rows)))
@@ -1543,6 +1707,83 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65781) (i32.const 5)) (ref.null $bytes) (i32.add (i32.const 4) (call $is-tui-host)) (ref.null $opt-list) (i32.const 0)))
+        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
+    ;; The switcher dialog (30), when open: a centered column over a backdrop,
+    ;; with its three pickers and a close button. Its id is the backdrop's (a
+    ;; click on it closes); the close button is 17.
+    (if (global.get $switcher-open)
+      (then
+        (array.set $flats (local.get $arr) (local.get $pos)
+          (struct.new $flat
+            (i32.const 7) (i32.const 30) (i32.const 1)
+            (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
+            (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
+            (ref.null $bytes) (ref.null $bytes) (i32.add (i32.add (i32.const 2) (global.get $win-len)) (global.get $help-open)) (ref.null $opt-list) (i32.const 0)))
+        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+        ;; The host picker (31): web, tui, iced.
+        (local.set $opts (array.new_default $opt-list (i32.const 3)))
+        (array.set $opt-list (local.get $opts) (i32.const 0) (call $label (i32.const 65846) (i32.const 3))) ;; web
+        (array.set $opt-list (local.get $opts) (i32.const 1) (call $label (i32.const 65849) (i32.const 3))) ;; tui
+        (array.set $opt-list (local.get $opts) (i32.const 2) (call $label (i32.const 65852) (i32.const 4))) ;; iced
+        (array.set $flats (local.get $arr) (local.get $pos)
+          (struct.new $flat
+            (i32.const 6) (i32.const 31) (i32.const 30)
+            (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
+            (ref.null $bytes) (ref.null $bytes) (i32.const 0) (local.get $opts) (global.get $switcher-host)))
+        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+        ;; The producer picker (32): rust, as, wat.
+        (local.set $opts (array.new_default $opt-list (i32.const 3)))
+        (array.set $opt-list (local.get $opts) (i32.const 0) (call $label (i32.const 65856) (i32.const 4))) ;; rust
+        (array.set $opt-list (local.get $opts) (i32.const 1) (call $label (i32.const 65860) (i32.const 2))) ;; as
+        (array.set $opt-list (local.get $opts) (i32.const 2) (call $label (i32.const 65862) (i32.const 3))) ;; wat
+        (array.set $flats (local.get $arr) (local.get $pos)
+          (struct.new $flat
+            (i32.const 6) (i32.const 32) (i32.const 30)
+            (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
+            (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-producer)))
+        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+        ;; The demo picker (33): counter, stopwatch, todo, desktop.
+        (local.set $opts (array.new_default $opt-list (i32.const 4)))
+        (array.set $opt-list (local.get $opts) (i32.const 0) (call $label (i32.const 65865) (i32.const 7))) ;; counter
+        (array.set $opt-list (local.get $opts) (i32.const 1) (call $label (i32.const 65872) (i32.const 9))) ;; stopwatch
+        (array.set $opt-list (local.get $opts) (i32.const 2) (call $label (i32.const 65881) (i32.const 4))) ;; todo
+        (array.set $opt-list (local.get $opts) (i32.const 3) (call $label (i32.const 65839) (i32.const 7))) ;; desktop
+        (array.set $flats (local.get $arr) (local.get $pos)
+          (struct.new $flat
+            (i32.const 6) (i32.const 33) (i32.const 30)
+            (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
+            (ref.null $bytes) (ref.null $bytes) (i32.const 2) (local.get $opts) (global.get $switcher-demo)))
+        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+        ;; The close button (34): neutral, medium.
+        (array.set $flats (local.get $arr) (local.get $pos)
+          (struct.new $flat
+            (i32.const 1) (i32.const 34) (i32.const 30)
+            (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
+            (call $label (i32.const 65781) (i32.const 5)) (ref.null $bytes) (i32.const 3) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
     (local.get $arr)
   )
@@ -2283,7 +2524,6 @@
     (local.set $case (i32.load8_u (local.get $ret)))
     (if (i32.eqz (local.get $case))
       (then
-        (global.set $last-opened (local.get $i))
         (local.set $win (struct.new $win
           (i32.load (i32.add (local.get $ret) (i32.const 4)))
           (struct.get $entry $label (local.get $e))
@@ -2415,6 +2655,18 @@
     (local $handle i32)
     (local $i i32)
     (local $entries (ref null $entries))
+    ;; The switcher's trigger (8) opens the dialog; its backdrop (13) and its
+    ;; close button (17) close it.
+    (if (i32.eq (local.get $id) (i32.const 8))
+      (then
+        (global.set $switcher-open (i32.const 1))
+        (return)))
+    (if (i32.or
+          (i32.eq (local.get $id) (i32.const 30))
+          (i32.eq (local.get $id) (i32.const 34)))
+      (then
+        (global.set $switcher-open (i32.const 0))
+        (return)))
     ;; The help trigger (9) opens the dialog; the dialog's close button (11)
     ;; and its backdrop (10) close it.
     (if (i32.eq (local.get $id) (i32.const 9))
@@ -2456,11 +2708,25 @@
   ;; No input, so a submit is ignored.
   (func (export "on-input-submit") (param $id i32))
 
-  ;; No picker, so a selection is ignored.
-  ;; A picker selection: the demo picker (8) opens its entry.
+  ;; A picker selection: the switcher's three pickers (31 host, 32 producer,
+  ;; 33 demo) each update their selection, then the world's `navigate` (with all
+  ;; three current values, the WIT's host/demo/producer order).
   (func (export "on-select") (param $id i32) (param $index i32)
-    (if (i32.eq (local.get $id) (i32.const 8))
-      (then (call $open-entry-at (local.get $index))))
+    (if (i32.eq (local.get $id) (i32.const 31))
+      (then
+        (global.set $switcher-host (local.get $index))
+        (call $navigate-switcher)
+        (return)))
+    (if (i32.eq (local.get $id) (i32.const 32))
+      (then
+        (global.set $switcher-producer (local.get $index))
+        (call $navigate-switcher)
+        (return)))
+    (if (i32.eq (local.get $id) (i32.const 33))
+      (then
+        (global.set $switcher-demo (local.get $index))
+        (call $navigate-switcher)
+        (return)))
   )
 
   (func (export "on-tick"))
@@ -2636,6 +2902,12 @@
     (local $arr (ref $wins))
     (local $what i32)
     (local.set $what (i32.const 0))
+    ;; While the switcher dialog is open, Escape closes it.
+    (if (global.get $switcher-open)
+      (then
+        (if (call $key-eq (local.get $ptr) (local.get $len) (i32.const 65572) (i32.const 6))
+          (then (global.set $switcher-open (i32.const 0))))
+        (return)))
     ;; While the help dialog is open, Escape closes it and nothing else
     ;; acts: the window keys wait for the dialog to be dismissed.
     (if (global.get $help-open)

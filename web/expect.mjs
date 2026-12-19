@@ -292,20 +292,55 @@ export const todo = {
 
 // The desktop (crates/demo-desktop, assembly/demo-desktop, wat/demo-desktop),
 // with an empty registry. The menu bar is the shared title line plus the demo
-// picker (id 8, no options with an empty registry), the help trigger (id 9:
-// a container around its id-less glyph), and the window count; the grid area
-// is empty.
+// switcher (id 8: a container around its id-less label, web-host only), the
+// help trigger (id 9: a container around its id-less glyph), and the window
+// count; the grid area is empty.
+//
+// The switcher's trigger is a container, not a link: a link's activation is
+// the host's (the WIT), never reported, so it could not open the dialog. A
+// container is a click target on every host, like the help trigger.
+const menuExtras = [
+  'container{id:8,parent:2,dir:row,align:center,cursor:pointer}',
+  'text{id:null,parent:8,content:"desktop",style:dim:small}',
+  'container{id:9,parent:2,dir:row,align:center,cursor:pointer}',
+  'text{id:null,parent:9,content:"?",style:dim:small}',
+  'container{id:3,parent:2,dir:row,align:center,stretch:main}',
+  'text{id:4,parent:2,content:"0 windows",style:dim:small}',
+];
+
+// Each producer pre-selects itself in the producer picker; the host (always
+// "web" here) and the demo (always "desktop") selections are constant across
+// producers. `sel` overrides the three selections (a picker's on-select
+// updates its own).
+const producerIdx = { rust: 0, as: 1, wat: 2 };
+const switcherDialog = (producer, sel = {}) => {
+  const host = sel.host ?? 0;
+  const producerSel = sel.producer ?? producerIdx[producer];
+  const demo = sel.demo ?? 3;
+  return [
+    'dialog{id:30,parent:1,dir:column,align:center}',
+    `picker{id:31,parent:30,options:["web","tui","iced"],selected:${host},style:neutral:medium}`,
+    `picker{id:32,parent:30,options:["rust","as","wat"],selected:${producerSel},style:neutral:medium}`,
+    `picker{id:33,parent:30,options:["counter","stopwatch","todo","desktop"],selected:${demo},style:neutral:medium}`,
+    'button{id:34,parent:30,label:"close",style:neutral:medium}',
+  ];
+};
+
 export const desktop = {
   initial: (producer) => [
     'container{id:1,parent:null,dir:column,align:start,gap:8,stretch:both}',
-    ...titleLine(producer, 'desktop', 2, 5, { h: 34, z: 1000, border: 'line' }, [
-      'picker{id:8,parent:2,options:[],selected:0,style:dim:small}',
-      'container{id:9,parent:2,dir:row,align:center,cursor:pointer}',
-      'text{id:null,parent:9,content:"?",style:dim:small}',
-      'container{id:3,parent:2,dir:row,align:center,stretch:main}',
-      'text{id:4,parent:2,content:"0 windows",style:dim:small}',
-    ]),
+    ...titleLine(producer, 'desktop', 2, 5, { h: 34, z: 1000, border: 'line' }, menuExtras),
     'container{id:6,parent:1,dir:row,align:center,stretch:both}',
     'container{id:7,parent:6,dir:column,align:center,gap:28,stretch:cross}',
+  ],
+  // The switcher dialog open (a click on the trigger, id 8): the menu bar and
+  // grid unchanged, the dialog (id 30) and its three pickers and close button
+  // appended to the root.
+  switcherOpen: (producer, sel) => [
+    'container{id:1,parent:null,dir:column,align:start,gap:8,stretch:both}',
+    ...titleLine(producer, 'desktop', 2, 5, { h: 34, z: 1000, border: 'line' }, menuExtras),
+    'container{id:6,parent:1,dir:row,align:center,stretch:both}',
+    'container{id:7,parent:6,dir:column,align:center,gap:28,stretch:cross}',
+    ...switcherDialog(producer, sel),
   ],
 };
