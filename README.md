@@ -366,7 +366,7 @@ the site chrome, the demos, and the contract gaps.
   that it is embedded, so sub-apps draw the common title bar under the
   window's own. A new app-world import; ripples to every host and all
   three demo languages.
-- [ ] **Host navigate.** The switcher dialog's host and source-language
+- [x] **Host navigate.** The switcher dialog's host and source-language
   pickers need a navigate capability on the app world: the web host
   reloads the page with new `?demo=` / `?producer=` params; the native
   hosts have no page, and the switcher is hidden there.
