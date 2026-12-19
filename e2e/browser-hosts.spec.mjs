@@ -569,8 +569,9 @@ test('tui host: desktop (rust) an arrow nudges the window from its title bar', a
 // The grip is a resize cursor: with the ring on it, ArrowRight synthesizes a
 // pointer drag from the grip, and the window grows by the delta. The ring
 // reaches it forward from the counter's last content stop (the "-").
-// Skipped until #7 (embedded signal): the wider title line overflows the
-// window box, so the grip's edge is mislocated and the resize never lands.
+// Skipped: the window's title bar (the entry label plus the close marker) is
+// wider than the counter's content, so it overflows the border and the grip's
+// edge is mislocated; the resize never lands.
 test.skip('tui host: desktop (rust) an arrow resizes the window from its grip', async ({
   page,
 }) => {
@@ -578,9 +579,8 @@ test.skip('tui host: desktop (rust) an arrow resizes the window from its grip', 
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   await page.keyboard.press('Enter'); // the picker commits (the counter) and opens it
   await expect.poll(() => terminalText(page)).toContain('1 window');
-  // From the counter's link (the ring's seat): down to the "+", down to the
-  // "-", down to the grip.
-  await page.keyboard.press('ArrowDown');
+  // From the counter's "+" (the ring's seat): down to the "-", down to the
+  // grip.
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   // The title bar row carries the window's right edge (the close marker sits
@@ -603,8 +603,9 @@ test.skip('tui host: desktop (rust) an arrow resizes the window from its grip', 
 // starts a resize, and the drag grows the window by the pointer's delta. The
 // top-left stays put, so the corner cell — the window's bottom-right — moves
 // by the same delta.
-// Skipped until #7 (embedded signal): the wider title line overflows the
-// window box, so its bottom-right is not a clean corner cell.
+// Skipped: the window's title bar (the entry label plus the close marker) is
+// wider than the counter's content, so it overflows the border and the corner
+// cell is mislocated; the resize never lands.
 test.skip('tui host: desktop (rust) a corner drag resizes the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
