@@ -176,7 +176,7 @@
 // `getInstance` yields the instance once it exists: the import functions
 // run only after instantiation, but the import object is built before it,
 // so the instance is fetched lazily, not captured at construction.
-function appImports(hooks = {}, getInstance) {
+export function appImports(hooks = {}, getInstance) {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   const registry = hooks.registry ?? [];
@@ -280,6 +280,17 @@ function appImports(hooks = {}, getInstance) {
       // closed a window it opened. Idempotent, per the WIT.
       'close-entry': (handle) => {
         if (hooks.onCloseWindow) hooks.onCloseWindow(handle);
+      },
+      // The world's `navigate: func(host, demo, producer)` import: three
+      // strings in the guest's memory, (ptr, len) each, in declaration
+      // order. The host reloads the page (web) or ignores (native).
+      navigate: (hostPtr, hostLen, demoPtr, demoLen, prodPtr, prodLen) => {
+        if (!hooks.onNavigate) return;
+        const u8 = new Uint8Array(getInstance().exports.memory.buffer);
+        const host = dec.decode(u8.subarray(hostPtr, hostPtr + hostLen));
+        const demo = dec.decode(u8.subarray(demoPtr, demoPtr + demoLen));
+        const producer = dec.decode(u8.subarray(prodPtr, prodPtr + prodLen));
+        hooks.onNavigate(host, demo, producer);
       },
     },
   };

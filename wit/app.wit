@@ -194,4 +194,10 @@ world app {
   /// host drops the component it is running. Idempotent — an unknown or
   /// already-closed handle is a no-op.
   import close-entry: func(handle: u32);
+
+  /// Navigate the host to a different (host, demo, producer) combination.
+  /// The web host reloads the page with new `?demo=` / `?producer=` params
+  /// (and a new path for a different host); a native host has no page and
+  /// ignores the call.
+  import navigate: func(host: string, demo: string, producer: string);
 }

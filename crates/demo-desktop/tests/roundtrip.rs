@@ -82,6 +82,7 @@ impl AppImports for Host {
     fn viewport(&mut self) -> ViewportSize {
         ViewportSize { w: 0, h: 0 }
     }
+    fn navigate(&mut self, _host: String, _demo: String, _producer: String) {}
 }
 
 // The `widget` interface is pulled into the world, so the generated

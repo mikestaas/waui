@@ -616,6 +616,17 @@ const app = await createApp(WAUI_WASM_BYTES, {
   registry,
   onOpenWindow: (name, x, y, w, h) => openWindow(name, x, y, w, h),
   onCloseWindow: (handle) => closeWindow(handle),
+  onNavigate: (host, demo, producer) => {
+    // The host's page path: web is the root, tui/iced are subdirectories.
+    const paths = { web: 'index.html', tui: 'tui/index.html', iced: 'iced/index.html' };
+    const path = paths[host] ?? 'index.html';
+    // The current page's directory: if we are under tui/ or iced/, the path
+    // is relative to that subdirectory, so prefix with ../.
+    const here = location.pathname;
+    const prefix = /\/(tui|iced)\//.test(here) ? '../' : '';
+    const params = new URLSearchParams({ demo, producer });
+    location.href = prefix + path + '?' + params;
+  },
 });
 
 const main = makeTreeRenderer(app, () => rootEl);

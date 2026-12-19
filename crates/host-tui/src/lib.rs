@@ -345,6 +345,7 @@ impl AppImports for Host {
     fn close_entry(&mut self, handle: u32) {
         self.windows.retain(|w| w.handle != handle);
     }
+    fn navigate(&mut self, _host: String, _demo: String, _producer: String) {}
 }
 
 /// Load the entry's component: from the host's component map when it has

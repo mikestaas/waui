@@ -18,7 +18,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { createApp } from './glue.js';
+import { createApp, appImports } from './glue.js';
 import { counter, stopwatch, todo, desktop } from './expect.mjs';
 
 // Resolve paths relative to the repository root (this file lives in web/);
@@ -451,6 +451,31 @@ function mutation(m) {
   assert.ok(zOf(stop) > zOf(counter), 'reverse: the first frontmost is back');
 
   console.log('desktop: ok (windowing + the control+alt+tab switch chords)');
+}
+
+// The navigate import: the glue decodes three strings from guest memory and
+// fires the hook. No demo calls navigate yet (the switcher dialog is a later
+// task), so this exercises the glue directly.
+{
+  const navigated = [];
+  const hooks = { onNavigate: (h, d, p) => navigated.push([h, d, p]) };
+  // A minimal fake instance: the glue reads strings from its memory.
+  const mem = new WebAssembly.Memory({ initial: 1 });
+  const u8 = new Uint8Array(mem.buffer);
+  const enc = new TextEncoder();
+  const writeStr = (s, off) => {
+    const b = enc.encode(s);
+    u8.set(b, off);
+    return [off, b.length];
+  };
+  const [hp, hl] = writeStr('tui', 0);
+  const [dp, dl] = writeStr('counter', 16);
+  const [pp, pl] = writeStr('rust', 32);
+  const fakeInstance = { exports: { memory: mem } };
+  const { $root } = appImports(hooks, () => fakeInstance);
+  $root.navigate(hp, hl, dp, dl, pp, pl);
+  assert.deepEqual(navigated, [['tui', 'counter', 'rust']]);
+  console.log('navigate: ok (glue decodes three strings, fires the hook)');
 }
 
 console.log('web selftest: all checks passed');
