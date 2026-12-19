@@ -9,6 +9,10 @@
 //   on-text:  nothing (a counter has no input)
 //   changes:  the changed readout (the whole tree on first contact)
 //   on-tick:  nothing (a counter has no clock)
+//
+// The shared title line omits itself when the component runs inside a
+// window (the world's `embedded`): the host's window title bar takes its
+// place.
 
 import { cabi_post_changes, cabi_post_view, cabi_realloc } from '../abi/arena';
 import {
@@ -19,7 +23,7 @@ import {
   SIZE_MEDIUM,
   STRETCH_BOTH,
 } from '../abi/node';
-import { hostName } from '../abi/root';
+import { embedded, hostName } from '../abi/root';
 import { title_line } from '../ui/title';
 import { Widget, diffOf, h, spacer, text, viewOf } from '../ui/tree';
 
@@ -47,14 +51,25 @@ function applyReadout(v: i32): void {
   readout.label(`${v}`).style(v < 0 ? COLOR_NEGATIVE : COLOR_NEUTRAL, SIZE_LARGE);
 }
 
-/// The counter's whole UI, nested: the shared title line, a spacer, the
-/// counter, and a spacer (the spacers center the content under the bar). The
-/// structure is rebuilt, the readout is the persistent leaf.
+/// The shared title line, the column's first child: omitted when the host
+/// reports `embedded` (the window's title bar takes its place).
+function titleKids(): Widget[] {
+  const kids: Widget[] = [];
+  if (!embedded()) {
+    kids.push(title_line(TITLE, hostName(), 'counter', 'as', LINK, []));
+  }
+  return kids;
+}
+
+/// The counter's whole UI, nested: the shared title line (omitted when
+/// embedded), a spacer, the counter, and a spacer (the spacers center the
+/// content under the bar). The structure is rebuilt, the readout is the
+/// persistent leaf.
 function tree(v: i32): Widget {
   applyReadout(v);
   return (
     <column id={BOX} stretch={STRETCH_BOTH} gap={8}>
-      {title_line(TITLE, hostName(), 'counter', 'as', LINK, [])}
+      {titleKids()}
       {spacer()}
       <button id={INC} label="+" color={COLOR_POSITIVE} size={SIZE_MEDIUM} />
       {readout}

@@ -44,6 +44,10 @@
 // 10 bytes, within the row's partition, so the demos stay byte-parity.
 //
 // It never calls `schedule` (it changes only on a click or a text edit).
+//
+// The shared title line omits itself when the component runs inside a
+// window (the world's `embedded`): the host's window title bar takes its
+// place.
 
 import { cabi_post_changes, cabi_post_view, cabi_realloc } from '../abi/arena';
 import {
@@ -58,7 +62,7 @@ import {
   SIZE_SMALL,
   STRETCH_BOTH,
 } from '../abi/node';
-import { hostName } from '../abi/root';
+import { embedded, hostName } from '../abi/root';
 import { readUtf8 } from '../abi/utf8';
 import { title_line } from '../ui/title';
 import { button, diffOf, h, input, spacer, text, viewOf, Widget } from '../ui/tree';
@@ -196,16 +200,26 @@ function withFront(list: Todo[], t: Todo): Todo[] {
   return out;
 }
 
-/// The todo list's whole UI, nested: the shared title line, a spacer, the
-/// lists, the footer, and a spacer (the spacers center the content under the
-/// bar). The structure is rebuilt, the count, the input, and the footer's
-/// buttons are the persistent leaves.
+/// The shared title line, the column's first child: omitted when the host
+/// reports `embedded` (the window's title bar takes its place).
+function titleKids(): Widget[] {
+  const kids: Widget[] = [];
+  if (!embedded()) {
+    kids.push(title_line(TITLE, hostName(), 'todo', 'as', LINK, []));
+  }
+  return kids;
+}
+
+/// The todo list's whole UI, nested: the shared title line (omitted when
+/// embedded), a spacer, the lists, the footer, and a spacer (the spacers
+/// center the content under the bar). The structure is rebuilt, the count,
+/// the input, and the footer's buttons are the persistent leaves.
 function tree(): Widget {
   applyCount(active.length);
   inputField.label(inputText);
   return (
     <column id={BOX} stretch={STRETCH_BOTH} gap={8}>
-      {title_line(TITLE, hostName(), 'todo', 'as', LINK, [])}
+      {titleKids()}
       {spacer()}
       <text id={HEADER} label="todos" color={COLOR_ACCENT} size={SIZE_LARGE} />
       <column id={WRAPPER} align={ALIGN_START} gap={8}>

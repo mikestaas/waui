@@ -311,9 +311,9 @@ test('tui host: desktop (rust) enter on a window button updates the window', asy
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   await press(page, 'Enter'); // the picker commits (the counter) and opens it
   await expect.poll(() => terminalText(page)).toContain('1 window');
-  // The ring is on the window's first stop (the title line's link); a down
-  // moves it to the counter's "+", which enter then clicks.
-  await press(page, 'ArrowDown');
+  // The ring is on the window's first content stop (the counter's "+": the
+  // shared title line is omitted in a window, so no link precedes it); enter
+  // clicks it.
   await press(page, 'Enter');
   // The readout sits on its own row inside the window's border.
   await expect.poll(async () => hasLine(await terminalText(page), /│\s+1\s+│/)).toBe(true);
@@ -331,10 +331,10 @@ test('tui host: desktop (rust) typing in a window input shows the text', async (
   for (let i = 0; i < 9; i++) await press(page, 'Tab');
   await press(page, 'Enter'); // open
   await expect.poll(() => terminalText(page)).toContain('1 window');
-  // The ring is on the window's first stop (the title line's link); the
-  // input is the 8th stop (the link and the six rows' checkbox/delete pairs
-  // precede it).
-  for (let i = 0; i < 7; i++) await press(page, 'ArrowDown');
+  // The ring is on the window's first content stop (the first row's checkbox:
+  // the shared title line is omitted in a window, so no link precedes it); the
+  // input is the 7th stop (the six rows' checkbox/delete pairs precede it).
+  for (let i = 0; i < 6; i++) await press(page, 'ArrowDown');
   await focusTerminal(page);
   await page.keyboard.type('abc');
   // The input field is a bordered box; its content is left-aligned in it.
@@ -347,8 +347,9 @@ test('tui host: desktop (rust) enter on the close marker closes the window', asy
   await press(page, 'Enter'); // the picker commits (the counter) and opens it
   await expect.poll(() => terminalText(page)).toContain('1 window');
   // After the open, the ring is on the window's first content stop (the
-  // title line's link); up moves it to the close marker (window chrome), and
-  // Enter closes (a single click — the marker is not a tile).
+  // counter's "+": the shared title line is omitted in a window); up moves it
+  // to the close marker (window chrome), and Enter closes (a single click —
+  // the marker is not a tile).
   await press(page, 'ArrowUp');
   await press(page, 'Enter');
   await expect.poll(() => terminalText(page)).toContain('0 windows');
@@ -444,8 +445,9 @@ test('tui host: desktop (rust) tab and shift+tab move the ring', async ({ page }
   await page.keyboard.press('Enter');
   await expect.poll(() => terminalText(page)).toContain('1 window');
   // After the open, the ring is on the window's first content stop (the
-  // title line's link); shift+tab moves it to the close marker (window
-  // chrome), and Enter closes (a single click — the marker is not a tile).
+  // counter's "+": the shared title line is omitted in a window); shift+tab
+  // moves it to the close marker (window chrome), and Enter closes (a single
+  // click — the marker is not a tile).
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect.poll(() => terminalText(page)).toContain('0 windows');
@@ -548,8 +550,9 @@ test('tui host: desktop (rust) an arrow nudges the window from its title bar', a
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
   await page.keyboard.press('Enter'); // the picker commits (the counter) and opens it
   await expect.poll(() => terminalText(page)).toContain('1 window');
-  // The ring seats on the window's first content stop (the title line's
-  // link); two ups reach the title bar (the close marker is between them).
+  // The ring seats on the window's first content stop (the counter's "+": the
+  // shared title line is omitted in a window); two ups reach the title bar
+  // (the close marker is between them).
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   const t0 = await titleBar(page);

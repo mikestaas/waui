@@ -323,23 +323,16 @@ function defineDesktopTests(url) {
     await page.keyboard.press('Enter'); // open
     const w = win(page, 10000);
     await expect(w).toHaveCount(1);
-    // Focus jumped into the window's first content stop (the counter's "+"):
-    // the title line's link precedes it, but the host's post-open focus
-    // matches buttons and inputs, not the anchor.
+    // Focus jumped into the window's first content stop (the counter's "+":
+    // the shared title line is omitted in a window, so no link precedes it).
     await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
-    // Shift+tab moves it to the title line's link (a native tab stop in the
-    // content); again to the close marker (window chrome); tab moves it back
-    // into the content.
-    await page.keyboard.press('Shift+Tab');
-    await expect(w.locator('[data-id="10000"] a[data-id="5"]')).toBeFocused();
+    // Shift+tab moves it to the close marker (window chrome); tab moves it
+    // back into the content.
     await page.keyboard.press('Shift+Tab');
     await expect(w.locator('[data-id="410000"]')).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(w.locator('[data-id="10000"] a[data-id="5"]')).toBeFocused();
-    await page.keyboard.press('Tab');
     await expect(w.locator('[data-id="10000"] button[data-id="2"]')).toBeFocused();
     // Enter on the close marker closes the window.
-    await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Enter');
     await expect(w).toHaveCount(0);
@@ -374,8 +367,8 @@ function defineDesktopTests(url) {
   // The tab ring is contained to a window: tabbing from its last stop wraps
   // to its first (and shift+tab the reverse), never falling through to the
   // main app. The counter's window stops, in DOM order: the title bar, the
-  // close marker, the title line's link, the "+" button, the "-" button, the
-  // grip.
+  // close marker, the "+" button, the "-" button, the grip (the shared
+  // title line is omitted in a window, so there is no link stop).
   test('the tab ring is contained to a window', async ({ page }) => {
     await page.keyboard.press('Tab'); // the menu bar's picker
     await page.keyboard.press('Tab'); // the help trigger

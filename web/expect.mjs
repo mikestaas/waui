@@ -71,6 +71,16 @@ export const counter = {
     'button{id:4,parent:1,label:"-",style:negative:medium}',
     spacer,
   ],
+  // The same view the host draws inside a window (the world's `embedded`):
+  // the shared title line is omitted, the host's title bar taking its place.
+  embeddedZero: (producer) => [
+    'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
+    spacer,
+    'button{id:2,parent:1,label:"+",style:positive:medium}',
+    'text{id:3,parent:1,content:"0",style:neutral:large}',
+    'button{id:4,parent:1,label:"-",style:negative:medium}',
+    spacer,
+  ],
 };
 
 // The stopwatch (crates/demo-stopwatch, assembly/demo-stopwatch).
@@ -79,6 +89,15 @@ export const stopwatch = {
   idle: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
     ...titleLine(producer, 'stopwatch', 6, 5),
+    spacer,
+    'text{id:2,parent:1,content:"0 ms",style:neutral:large}',
+    'button{id:3,parent:1,label:"start",style:positive:medium}',
+    spacer,
+  ],
+  // The same view the host draws inside a window (the world's `embedded`):
+  // the shared title line is omitted, the host's title bar taking its place.
+  embeddedIdle: (producer) => [
+    'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
     spacer,
     'text{id:2,parent:1,content:"0 ms",style:neutral:large}',
     'button{id:3,parent:1,label:"start",style:positive:medium}',
@@ -221,6 +240,14 @@ const todoSeeded = (producer) => [
 export const todo = {
   // Seeded: two active (newest first), one done, "2 left".
   seeded: todoSeeded,
+  // The seeded view the host draws inside a window (the world's `embedded`):
+  // the shared title line is omitted, the host's title bar taking its place.
+  embeddedSeeded: (producer) => [
+    'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
+    spacer,
+    ...todoContent.seeded,
+    spacer,
+  ],
   // The typed buffer, echoed into the field.
   typed: (producer) =>
     todoSeeded(producer).map((s) =>

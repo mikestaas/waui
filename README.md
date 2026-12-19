@@ -362,7 +362,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] The stopwatch goldens should all show the same time: standardize on
   1000 ms (the cargo goldens read 100 ms; the e2e screenshots already
   read 1000 ms).
-- [ ] **Embedded signal.** A component running in a window has no signal
+- [x] **Embedded signal.** A component running in a window has no signal
   that it is embedded, so sub-apps draw the common title bar under the
   window's own. A new app-world import; ripples to every host and all
   three demo languages.

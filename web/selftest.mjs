@@ -150,6 +150,15 @@ function mutation(m) {
   const app2 = await createApp(readFileSync(rel(counterPath)));
   assert.equal(app2.changes().length, 6, 'first-ever changes() should export the whole tree');
 
+  // The embedded path (the world's `embedded`): the host draws the window's
+  // title bar, so the component omits its own shared title line.
+  const appEmb = await createApp(readFileSync(rel(counterPath)), { embedded: true });
+  assert.deepEqual(
+    appEmb.view().map(node),
+    counter.embeddedZero(counterProd),
+    'embedded counter should omit the shared title line',
+  );
+
   // No unbounded growth: 60 more view() and 60 changes() calls must not
   // grow memory (both return guest-allocated buffers the host posts back).
   const before = app.memoryPages();
@@ -161,7 +170,7 @@ function mutation(m) {
     app.memoryPages() - before < 4,
     `view()/changes() leaked memory: ${before} -> ${app.memoryPages()} pages`,
   );
-  console.log('counter: ok (round-trip + diff + leak check)');
+  console.log('counter: ok (round-trip + diff + embedded + leak check)');
 }
 
 // -------------------------------------------------------------- stopwatch
@@ -220,7 +229,16 @@ function mutation(m) {
     'paused stopwatch kept advancing',
   );
 
-  console.log(`stopwatch: ok (ran ${ms} ms of real time, ${frozenMs} ms frozen)`);
+  // The embedded path (the world's `embedded`): the host draws the window's
+  // title bar, so the component omits its own shared title line.
+  const appEmb = await createApp(readFileSync(rel(stopwatchPath)), { embedded: true });
+  assert.deepEqual(
+    appEmb.view().map(node),
+    stopwatch.embeddedIdle(stopwatchProd),
+    'embedded stopwatch should omit the shared title line',
+  );
+
+  console.log(`stopwatch: ok (ran ${ms} ms of real time, ${frozenMs} ms frozen, embedded)`);
 }
 
 // -------------------------------------------------------------------- todo
@@ -330,6 +348,15 @@ function mutation(m) {
   const app2 = await createApp(readFileSync(rel(todoPath)));
   assert.equal(app2.changes().length, 24, 'first-ever changes() should export the whole tree');
 
+  // The embedded path (the world's `embedded`): the host draws the window's
+  // title bar, so the component omits its own shared title line.
+  const appEmb = await createApp(readFileSync(rel(todoPath)), { embedded: true });
+  assert.deepEqual(
+    appEmb.view().map(node),
+    todo.embeddedSeeded(todoProd),
+    'embedded todo should omit the shared title line',
+  );
+
   // No unbounded growth: 60 more view() and 60 changes() calls must not
   // grow memory (both return guest-allocated buffers the host posts back).
   const before = app.memoryPages();
@@ -341,7 +368,7 @@ function mutation(m) {
     app.memoryPages() - before < 4,
     `view()/changes() leaked memory: ${before} -> ${app.memoryPages()} pages`,
   );
-  console.log('todo: ok (text input + structural add/remove/re-parent + leak check)');
+  console.log('todo: ok (text input + structural add/remove/re-parent + embedded + leak check)');
 }
 
 // ------------------------------------------------------------------ desktop

@@ -152,6 +152,9 @@ pub struct Host {
     /// space (a component's fixed ids stay low; its content slot takes the
     /// handle as its id, so the two spaces never collide).
     pub next_handle: u32,
+    /// The world's `embedded` import: whether this host runs the component
+    /// inside a window it opened.
+    pub embedded: bool,
 }
 
 /// The host's engine: the platform default natively (Cranelift for the
@@ -189,6 +192,7 @@ impl Default for Host {
             assets: BTreeMap::new(),
             panels: Vec::new(),
             next_handle: HANDLE_BASE,
+            embedded: false,
         }
     }
 }
@@ -226,6 +230,7 @@ impl Host {
             assets: self.assets.clone(),
             panels: Vec::new(),
             next_handle: HANDLE_BASE,
+            embedded: true,
         }
     }
 }
@@ -236,6 +241,9 @@ impl AppImports for Host {
     }
     fn host_name(&mut self) -> String {
         "iced".to_string()
+    }
+    fn embedded(&mut self) -> bool {
+        self.embedded
     }
     fn schedule(&mut self, period: u64) {
         *self.wake.lock().unwrap() = Wake {
@@ -1020,6 +1028,7 @@ pub fn new_state(
             assets,
             panels: Vec::new(),
             next_handle: HANDLE_BASE,
+            embedded: false,
         },
     );
     let app =

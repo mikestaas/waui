@@ -162,6 +162,9 @@ pub struct Host {
     /// dump (the unknown size: a component skips viewport-dependent math on
     /// it) and until a driver sets it.
     pub viewport: (u32, u32),
+    /// The world's `embedded` import: whether this host runs the component
+    /// inside a window it opened.
+    pub embedded: bool,
 }
 
 /// The first window handle. The app uses a window's handle as the id of the
@@ -185,6 +188,7 @@ impl Default for Host {
             windows: Vec::new(),
             next_handle: HANDLE_BASE,
             viewport: (0, 0),
+            embedded: false,
         }
     }
 }
@@ -241,6 +245,7 @@ impl Host {
             next_handle: HANDLE_BASE,
             // The same size: a window's clamps are against the same terminal.
             viewport: self.viewport,
+            embedded: true,
         }
     }
 }
@@ -251,6 +256,9 @@ impl AppImports for Host {
     }
     fn host_name(&mut self) -> String {
         "tui".to_string()
+    }
+    fn embedded(&mut self) -> bool {
+        self.embedded
     }
     fn schedule(&mut self, period: u64) {
         *self.wake.lock().unwrap() = Wake {

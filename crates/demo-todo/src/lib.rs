@@ -29,6 +29,10 @@
 //! retained list agree.
 //!
 //! It never calls `schedule` (it changes only on a click or a text edit).
+//!
+//! The shared title line omits itself when the component runs inside a
+//! window (the world's `embedded`): the host's window title bar takes its
+//! place.
 
 wit_bindgen::generate!({
     world: "app",
@@ -48,6 +52,13 @@ use waui::ui::widget as wit;
 fn host_name_cached() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(host_name).as_str()
+}
+
+/// Whether this component runs inside a window the host opened (the world's
+/// `embedded`), fetched once: it is constant for the session.
+fn embedded_cached() -> bool {
+    static EMBEDDED: OnceLock<bool> = OnceLock::new();
+    *EMBEDDED.get_or_init(embedded)
 }
 
 /// One todo. `idx` is its creation index, the source of its node ids (never
@@ -179,9 +190,21 @@ fn footer(left: usize, input: &str) -> Tree {
 /// rows are spliced into the columns' children (a list child, not one child
 /// per row).
 fn tree(active: &[Todo], done: &[Todo], input: &str) -> Tree {
+    let title: Vec<Tree> = if embedded_cached() {
+        Vec::new()
+    } else {
+        vec![title_line(
+            12,
+            host_name_cached(),
+            "todo",
+            "rust",
+            11,
+            Vec::new(),
+        )]
+    };
     ui! {
         column id = 1, stretch = Stretch::Both, gap = 8, {
-            title_line(12, host_name_cached(), "todo", "rust", 11, Vec::new()),
+            title,
             Tree::row(Vec::new()).stretch(Stretch::Cross),
             text content = "todos", id = 2, color = Color::Accent, size = Size::Large,
             column id = 3, align = Align::Start, gap = 8, {

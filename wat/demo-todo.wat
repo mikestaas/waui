@@ -28,12 +28,19 @@
 ;;   on-text:  8 stores the input's text
 ;;   on-input-submit: 8 (the input's enter) adds, as the button does
 ;;   on-tick:  nothing (it changes only on a click or a text edit)
+;;
+;; The shared title line omits itself when the component runs inside a
+;; window (the world's `embedded`): the host's window title bar takes its
+;; place.
 (module
   ;; The world's `host-name`, in raw canonical-ABI form: the guest passes a
   ;; return pointer (an 8-byte {ptr, len} region in the guest's memory); the
   ;; host allocates the name in the guest's memory (through `cabi_realloc`),
   ;; writes the bytes, and stores the descriptor there.
   (import "$root" "host-name" (func $host-name (param $ret-ptr i32)))
+  ;; The world's `embedded`, in raw canonical-ABI form: a single i32 (the
+  ;; canonical-ABI bool), no memory involved.
+  (import "$root" "embedded" (func $embedded (result i32)))
   (memory (export "memory") 2)
 
   ;; A label, as UTF-8 bytes on the GC heap. Each byte is held as an i32
@@ -94,6 +101,9 @@
   (global $inited (mut i32) (i32.const 0))
   (global $last (mut (ref null $flats)) (ref.null $flats))
   (global $host-name (mut (ref null $bytes)) (ref.null $bytes))
+  ;; The world's `embedded`, fetched once, constant for the session; -1 = not
+  ;; yet fetched, the sentinel a real answer 0/1 never takes.
+  (global $embedded (mut i32) (i32.const -1))
 
   ;; The result arena's cursor (8-aligned by construction).
   (global $arena (mut i32) (i32.const 0))
@@ -248,6 +258,15 @@
     (local.set $name (call $label (local.get $ptr) (local.get $len)))
     (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
     (local.get $name)
+  )
+
+  ;; The world's `embedded`, fetched once and retained: a single i32, so no
+  ;; memory is involved. The -1 sentinel stands for "not yet fetched"; the
+  ;; host's answer (0 or 1) is constant for the session.
+  (func $fetch-embedded (result i32)
+    (if (i32.eq (global.get $embedded) (i32.const -1))
+      (then (global.set $embedded (call $embedded))))
+    (global.get $embedded)
   )
 
   ;; The title line's dim label, assembled into a fresh GC byte array: the
@@ -952,30 +971,34 @@
   ;; ================================================================ the tree
 
   ;; The todo list's whole export, as a flat, pre-ordered list: the column
-  ;; (1), the title line (12) and its link (11), a spacer, the header (2),
-  ;; the wrapper (3) with the active column (4) and its rows and the done
-  ;; column (5) and its rows, the footer (6) with the count, the input, the
-  ;; add button, and the clear button, and a trailing spacer.
+  ;; (1), the shared title line (omitted when the host reports `embedded` —
+  ;; the window's title bar takes its place), a spacer, the header (2), the
+  ;; wrapper (3) with the active column (4) and its rows and the done column
+  ;; (5) and its rows, the footer (6) with the count, the input, the add
+  ;; button, and the clear button, and a trailing spacer.
   (func $build (result (ref $flats))
     (local $arr (ref $flats))
     (local $active (ref $todos))
     (local $done (ref $todos))
     (local $input (ref null $bytes))
-    (local $c i32)
+    (local $ht i32)
+    (local $s i32)
     (local $i i32)
     (call $seed)
-    ;; The host name, fetched once and cached (constant for the session).
-    (if (ref.is_null (global.get $host-name))
-      (then (global.set $host-name (call $fetch-host-name))))
     (local.set $active (ref.cast (ref $todos) (global.get $active)))
     (local.set $done (ref.cast (ref $todos) (global.get $done)))
     (local.set $input (global.get $input))
-    ;; 16 static nodes plus four per todo.
+    ;; has-title: the title line is present unless the host runs this
+    ;; component inside a window (the world's `embedded`).
+    (local.set $ht (i32.eq (call $fetch-embedded) (i32.const 0)))
+    ;; The twelve static nodes, plus the title line's four when present, plus
+    ;; four per todo.
     (local.set $arr (array.new_default $flats
-      (i32.add (i32.const 16)
+      (i32.add
+        (i32.add (i32.const 12) (i32.mul (local.get $ht) (i32.const 4)))
         (i32.mul (i32.const 4)
           (i32.add (array.len (local.get $active)) (array.len (local.get $done)))))))
-    ;; The static structure, at the front of the list.
+    ;; The column, always at slot 0.
     (array.set $flats (local.get $arr) (i32.const 0)
             (struct.new $flat
               (i32.const 2) (i32.const 1) (i32.const 0)
@@ -987,51 +1010,61 @@
               (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (i32.const 0))
   )
-    (array.set $flats (local.get $arr) (i32.const 1)
-            (struct.new $flat
-              (i32.const 2) (i32.const 12) (i32.const 1)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
-              (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 12) (i32.const 16) (i32.const 1) (i32.const 0)
-              (i32.const 2) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0)
-              (ref.null $bytes) (ref.null $bytes) (i32.const 0))
-  )
-    (array.set $flats (local.get $arr) (i32.const 2)
-            (struct.new $flat
-              (i32.const 0) (i32.const 0) (i32.const 12)
-              (i32.const 1) (i32.const 2) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0)
-              (call $label (i32.const 65635) (i32.const 4)) (ref.null $bytes) (i32.const 0))
-  )
-    (array.set $flats (local.get $arr) (i32.const 3)
-            (struct.new $flat
-              (i32.const 0) (i32.const 0) (i32.const 12)
-              (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0)
-              (call $host-label (ref.cast (ref $bytes) (global.get $host-name))) (ref.null $bytes) (i32.const 1))
-  )
-    (array.set $flats (local.get $arr) (i32.const 4)
-            (struct.new $flat
-              (i32.const 5) (i32.const 11) (i32.const 12)
-              (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-              (i32.const 0)
-              (call $label (i32.const 65639) (i32.const 6)) (call $label (i32.const 65645) (i32.const 33)) (i32.const 2))
-  )
-    (array.set $flats (local.get $arr) (i32.const 5)
+    ;; The title line, at slots 1-4, only when present. The host name is
+    ;; fetched inside the branch: the title line is its only use.
+    (if (local.get $ht)
+      (then
+        (if (ref.is_null (global.get $host-name))
+          (then (global.set $host-name (call $fetch-host-name))))
+        (array.set $flats (local.get $arr) (i32.const 1)
+                (struct.new $flat
+                  (i32.const 2) (i32.const 12) (i32.const 1)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 12) (i32.const 16) (i32.const 1) (i32.const 0)
+                  (i32.const 2) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (ref.null $bytes) (ref.null $bytes) (i32.const 0))
+        )
+        (array.set $flats (local.get $arr) (i32.const 2)
+                (struct.new $flat
+                  (i32.const 0) (i32.const 0) (i32.const 12)
+                  (i32.const 1) (i32.const 2) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (call $label (i32.const 65635) (i32.const 4)) (ref.null $bytes) (i32.const 0))
+        )
+        (array.set $flats (local.get $arr) (i32.const 3)
+                (struct.new $flat
+                  (i32.const 0) (i32.const 0) (i32.const 12)
+                  (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (call $host-label (ref.cast (ref $bytes) (global.get $host-name))) (ref.null $bytes) (i32.const 1))
+        )
+        (array.set $flats (local.get $arr) (i32.const 4)
+                (struct.new $flat
+                  (i32.const 5) (i32.const 11) (i32.const 12)
+                  (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (call $label (i32.const 65639) (i32.const 6)) (call $label (i32.const 65645) (i32.const 33)) (i32.const 2))
+        )
+      ))
+    ;; The static structure after the title line: each node's slot and index
+    ;; are offset by the title line's presence.
+    (local.set $s (i32.add (i32.const 1) (i32.mul (local.get $ht) (i32.const 4))))
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 2) (i32.const 0) (i32.const 1)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1040,9 +1073,10 @@
               (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (ref.null $bytes) (ref.null $bytes) (i32.const 1))
+              (ref.null $bytes) (ref.null $bytes) (local.get $ht))
   )
-    (array.set $flats (local.get $arr) (i32.const 6)
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 0) (i32.const 2) (i32.const 1)
               (i32.const 1) (i32.const 2) (i32.const 0) (i32.const 1)
@@ -1051,9 +1085,10 @@
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (call $label (i32.const 65536) (i32.const 5)) (ref.null $bytes) (i32.const 2))
+              (call $label (i32.const 65536) (i32.const 5)) (ref.null $bytes) (i32.add (local.get $ht) (i32.const 1)))
   )
-    (array.set $flats (local.get $arr) (i32.const 7)
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 2) (i32.const 3) (i32.const 1)
               (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
@@ -1062,9 +1097,10 @@
               (i32.const 8) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (ref.null $bytes) (ref.null $bytes) (i32.const 3))
+              (ref.null $bytes) (ref.null $bytes) (i32.add (local.get $ht) (i32.const 2)))
   )
-    (array.set $flats (local.get $arr) (i32.const 8)
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 2) (i32.const 4) (i32.const 3)
               (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
@@ -1075,19 +1111,19 @@
               (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (i32.const 0))
   )
-    (local.set $c (i32.const 9))
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
     ;; The active rows, newest first.
     (block $done
       (loop $lp
         (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $active))))
-        (call $emit-row (local.get $arr) (local.get $c) (local.get $i)
+        (call $emit-row (local.get $arr) (local.get $s) (local.get $i)
           (ref.cast (ref $todo) (array.get $todos (local.get $active) (local.get $i)))
           (i32.const 4) (i32.const 100))
-        (local.set $c (i32.add (local.get $c) (i32.const 4)))
+        (local.set $s (i32.add (local.get $s) (i32.const 4)))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $lp)
       ))
-    (array.set $flats (local.get $arr) (local.get $c)
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 2) (i32.const 5) (i32.const 3)
               (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
@@ -1098,21 +1134,21 @@
               (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (i32.const 1))
   )
-    (local.set $c (i32.add (local.get $c) (i32.const 1)))
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
     ;; The done rows, newest first.
     (local.set $i (i32.const 0))
     (block $done
       (loop $lp
         (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $done))))
-        (call $emit-row (local.get $arr) (local.get $c) (local.get $i)
+        (call $emit-row (local.get $arr) (local.get $s) (local.get $i)
           (ref.cast (ref $todo) (array.get $todos (local.get $done) (local.get $i)))
           (i32.const 5) (i32.const 500))
-        (local.set $c (i32.add (local.get $c) (i32.const 4)))
+        (local.set $s (i32.add (local.get $s) (i32.const 4)))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $lp)
       ))
     ;; The footer and its four children, then the trailing spacer.
-    (array.set $flats (local.get $arr) (local.get $c)
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 2) (i32.const 6) (i32.const 1)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1121,10 +1157,10 @@
               (i32.const 8) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (ref.null $bytes) (ref.null $bytes) (i32.const 4))
+              (ref.null $bytes) (ref.null $bytes) (i32.add (local.get $ht) (i32.const 3)))
   )
-    (local.set $c (i32.add (local.get $c) (i32.const 1)))
-    (array.set $flats (local.get $arr) (local.get $c)
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 0) (i32.const 7) (i32.const 6)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1135,8 +1171,8 @@
               (i32.const 0)
               (call $count-label (array.len (local.get $active))) (ref.null $bytes) (i32.const 0))
   )
-    (local.set $c (i32.add (local.get $c) (i32.const 1)))
-    (array.set $flats (local.get $arr) (local.get $c)
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 3) (i32.const 8) (i32.const 6)
               (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 1)
@@ -1147,8 +1183,8 @@
               (i32.const 0)
               (local.get $input) (ref.null $bytes) (i32.const 1))
   )
-    (local.set $c (i32.add (local.get $c) (i32.const 1)))
-    (array.set $flats (local.get $arr) (local.get $c)
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 1) (i32.const 9) (i32.const 6)
               (i32.const 2) (i32.const 1) (i32.const 0) (i32.const 1)
@@ -1159,8 +1195,8 @@
               (i32.const 0)
               (call $label (i32.const 65555) (i32.const 3)) (ref.null $bytes) (i32.const 2))
   )
-    (local.set $c (i32.add (local.get $c) (i32.const 1)))
-    (array.set $flats (local.get $arr) (local.get $c)
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 1) (i32.const 10) (i32.const 6)
               (i32.const 3) (i32.const 1) (i32.const 0) (i32.const 1)
@@ -1171,8 +1207,8 @@
               (i32.const 0)
               (call $label (i32.const 65558) (i32.const 10)) (ref.null $bytes) (i32.const 3))
   )
-    (local.set $c (i32.add (local.get $c) (i32.const 1)))
-    (array.set $flats (local.get $arr) (local.get $c)
+    (local.set $s (i32.add (local.get $s) (i32.const 1)))
+    (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 2) (i32.const 0) (i32.const 1)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
@@ -1181,7 +1217,7 @@
               (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (ref.null $bytes) (ref.null $bytes) (i32.const 5))
+              (ref.null $bytes) (ref.null $bytes) (i32.add (local.get $ht) (i32.const 4)))
   )
     (local.get $arr)
   )

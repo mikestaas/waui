@@ -41,6 +41,12 @@
 //   now() -> u64             : imported as `$root"."now"`, `() -> i64`
 //                              (JS BigInt). Provided unconditionally; the
 //                              counter never calls it.
+//   embedded() -> bool       : `$root"."embedded"`, `() -> i32` — 1 when
+//                              this app runs inside a window the host
+//                              opened (the host draws the title bar, so the
+//                              app omits its own shared title line); 0 for
+//                              a top-level app. From the `embedded` hook;
+//                              0 without it.
 //   viewport() -> viewport-size
 //                              : `$root"."viewport"`, `(i32 retPtr)` — the
 //                              guest passes a return pointer; the host
@@ -163,6 +169,9 @@
 // `hooks.onOpenWindow(name, x, y, w, h)` opens a window and returns its
 // handle; `null` (or its absence) reports `not-found`.
 // `hooks.onCloseWindow(handle)` closes one; a no-op without it.
+// `hooks.embedded` is `true` when this app runs inside a window the host
+// opened (the host draws the title bar; the app omits its own shared title
+// line); `false` (or its absence) for a top-level app.
 //
 // `getInstance` yields the instance once it exists: the import functions
 // run only after instantiation, but the import object is built before it,
@@ -193,6 +202,11 @@ function appImports(hooks = {}, getInstance) {
         i32[retPtr >> 2] = ptr;
         i32[(retPtr + 4) >> 2] = b.length;
       },
+      // The world's `embedded: func() -> bool` import: 1 when this app runs
+      // inside a window the host opened (the host draws the window's title
+      // bar, so the app omits its own shared title line); 0 for a
+      // top-level app. From the `embedded` hook; 0 without it.
+      embedded: () => (hooks.embedded ? 1 : 0),
       // The world's `list-entries: func() -> list<entry>` import. The
       // guest passes a return pointer; the host writes the 8-byte {ptr,
       // len} descriptor to it, with the entry records in the guest's

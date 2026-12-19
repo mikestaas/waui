@@ -8,6 +8,10 @@
 //!
 //! The view is a nested `component-ui` tree (see that crate for the tree,
 //! the diff, and the flat-list projection).
+//!
+//! The shared title line omits itself when the component runs inside a
+//! window (the world's `embedded`): the host's window title bar takes its
+//! place.
 
 wit_bindgen::generate!({
     world: "app",
@@ -31,6 +35,13 @@ const REFRESH_PERIOD: u64 = 16;
 fn host_name_cached() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(host_name).as_str()
+}
+
+/// Whether this component runs inside a window the host opened (the world's
+/// `embedded`), fetched once: it is constant for the session.
+fn embedded_cached() -> bool {
+    static EMBEDDED: OnceLock<bool> = OnceLock::new();
+    *EMBEDDED.get_or_init(embedded)
 }
 
 static START: AtomicU64 = AtomicU64::new(NOT_RUNNING);
@@ -70,12 +81,25 @@ fn button(running: bool) -> Tree {
     }
 }
 
-/// The stopwatch's whole UI, nested: the shared title line, a spacer, the
-/// stopwatch, and a spacer (the spacers center the content under the bar).
+/// The stopwatch's whole UI, nested: the shared title line (omitted when
+/// embedded), a spacer, the stopwatch, and a spacer (the spacers center the
+/// content under the bar).
 fn tree(elapsed: u64, running: bool) -> Tree {
+    let title: Vec<Tree> = if embedded_cached() {
+        Vec::new()
+    } else {
+        vec![title_line(
+            6,
+            host_name_cached(),
+            "stopwatch",
+            "rust",
+            5,
+            Vec::new(),
+        )]
+    };
     ui! {
         column id = 1, stretch = Stretch::Both, gap = 8, {
-            title_line(6, host_name_cached(), "stopwatch", "rust", 5, Vec::new()),
+            title,
             Tree::row(Vec::new()).stretch(Stretch::Cross),
             readout(elapsed, running),
             button(running),

@@ -137,6 +137,12 @@ world app {
   /// component cannot tell which host runs it by any other means.
   import host-name: func() -> string;
 
+  /// Whether the component runs inside a window the host opened. A window
+  /// host reports `true`; a top-level host, `false`. The host draws a window's
+  /// title bar, so an embedded component omits its own shared title line to
+  /// avoid a second one.
+  import embedded: func() -> bool;
+
   /// The host's viewport size, in the host's units (pixels on the web
   /// host). A host with no notion of a viewport reports `(0, 0)`, which a
   /// component treats as unknown and skips viewport-dependent math (a

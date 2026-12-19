@@ -44,6 +44,10 @@ impl AppImports for Host {
     fn host_name(&mut self) -> String {
         "test".to_string()
     }
+    // This host runs no entries (see the header): it is always top-level.
+    fn embedded(&mut self) -> bool {
+        false
+    }
     fn schedule(&mut self, period: u64) {
         self.last_period = period;
         self.calls += 1;

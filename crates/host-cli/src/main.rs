@@ -40,6 +40,10 @@ impl AppImports for Host {
     fn host_name(&mut self) -> String {
         "cli".to_string()
     }
+    // This host runs no entries (see the header): it is always top-level.
+    fn embedded(&mut self) -> bool {
+        false
+    }
     // This host has no timer: the request is ignored (see the header).
     fn schedule(&mut self, _period: u64) {}
     // This host runs no entries (see the header).

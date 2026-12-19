@@ -95,12 +95,11 @@ fn the_ring_spans_main_and_windows() {
         .expect("double-click() failed");
     let (tree, ids) = ring(&mut store, &app);
     let mut want = main_stops();
-    // The window's chrome, its content's stops (the title line's link first,
-    // then the buttons), and the grip.
+    // The window's chrome, its content's stops (the buttons: the shared title
+    // line is omitted in a window), and the grip.
     want.extend_from_slice(&[
         (210000, 0),
         (410000, 0),
-        (5, 10000),
         (2, 10000),
         (4, 10000),
         (510000, 0),
@@ -110,10 +109,10 @@ fn the_ring_spans_main_and_windows() {
         "the open window's stops should inline at its content slot"
     );
 
-    // The window takes the ring on its first owned stop (the title line's
-    // link). The ring is contained to the window: a tab wraps within the
-    // window's stops (its chrome and its content), not across to the main
-    // app.
+    // The window takes the ring on its first owned stop (the counter's "+":
+    // the shared title line is omitted in a window). The ring is contained to
+    // the window: a tab wraps within the window's stops (its chrome and its
+    // content), not across to the main app.
     let mut surf = Surface::default();
     {
         let windows = &store.data().windows;
@@ -122,12 +121,12 @@ fn the_ring_spans_main_and_windows() {
     }
     assert_eq!(
         active_target(&mut store, &mut surf, 1),
-        (5, false, false, true, false, 10000, WCursor::Default),
+        (2, false, false, false, false, 10000, WCursor::Default),
         "the opened window should take the ring on its first owned stop"
     );
     // The window's stops, in ring order: its chrome (the title bar, the close
-    // marker), its content (the link, the buttons), and the grip. The first
-    // is the title bar; the last is the grip.
+    // marker), its content (the buttons), and the grip. The first is the title
+    // bar; the last is the grip.
     let win_first = surf
         .targets
         .iter()

@@ -518,6 +518,9 @@ function openWindow(name, x, y, w, h) {
   let handle;
   let timer = null;
   const api = instantiateApp(compiled, {
+    // The host draws the window's title bar, so the entry omits its own
+    // shared title line.
+    embedded: true,
     // The entry's time-based refresh, on a per-panel wake loop.
     onSchedule: (ms) => {
       if (timer) clearInterval(timer);

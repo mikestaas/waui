@@ -6,6 +6,10 @@
 //!
 //! The counter has no input and never calls `schedule` (it changes only on
 //! a click).
+//!
+//! The shared title line omits itself when the component runs inside a
+//! window (the world's `embedded`): the host's window title bar takes its
+//! place.
 
 wit_bindgen::generate!({
     world: "app",
@@ -29,6 +33,13 @@ fn host_name_cached() -> &'static str {
     NAME.get_or_init(host_name).as_str()
 }
 
+/// Whether this component runs inside a window the host opened (the world's
+/// `embedded`), fetched once: it is constant for the session.
+fn embedded_cached() -> bool {
+    static EMBEDDED: OnceLock<bool> = OnceLock::new();
+    *EMBEDDED.get_or_init(embedded)
+}
+
 /// The readout is the only node that depends on `VALUE`; its color is
 /// state (negative below zero).
 fn readout(value: i32) -> Tree {
@@ -39,12 +50,25 @@ fn readout(value: i32) -> Tree {
     }
 }
 
-/// The counter's whole UI, nested: the shared title line, a spacer, the
-/// counter, and a spacer (the spacers center the content under the bar).
+/// The counter's whole UI, nested: the shared title line (omitted when
+/// embedded), a spacer, the counter, and a spacer (the spacers center the
+/// content under the bar).
 fn tree(value: i32) -> Tree {
+    let title: Vec<Tree> = if embedded_cached() {
+        Vec::new()
+    } else {
+        vec![title_line(
+            6,
+            host_name_cached(),
+            "counter",
+            "rust",
+            5,
+            Vec::new(),
+        )]
+    };
     ui! {
         column id = 1, stretch = Stretch::Both, gap = 8, {
-            title_line(6, host_name_cached(), "counter", "rust", 5, Vec::new()),
+            title,
             Tree::row(Vec::new()).stretch(Stretch::Cross),
             button label = "+", id = 2, color = Color::Positive, size = Size::Medium,
             readout(value),

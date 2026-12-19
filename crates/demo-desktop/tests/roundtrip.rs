@@ -53,6 +53,10 @@ impl AppImports for Host {
     fn host_name(&mut self) -> String {
         "test".to_string()
     }
+    // The desktop is a top-level window manager, never embedded.
+    fn embedded(&mut self) -> bool {
+        false
+    }
     fn schedule(&mut self, _period: u64) {}
 
     fn list_entries(&mut self) -> Vec<Entry> {

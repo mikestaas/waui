@@ -13,6 +13,10 @@
 //
 // The elapsed reading is sampled once, so one exported list never mixes two
 // clock readings.
+//
+// The shared title line omits itself when the component runs inside a
+// window (the world's `embedded`): the host's window title bar takes its
+// place.
 
 import { cabi_post_changes, cabi_post_view, cabi_realloc } from '../abi/arena';
 import {
@@ -24,7 +28,7 @@ import {
   SIZE_MEDIUM,
   STRETCH_BOTH,
 } from '../abi/node';
-import { hostName, now, schedule } from '../abi/root';
+import { embedded, hostName, now, schedule } from '../abi/root';
 import { title_line } from '../ui/title';
 import { Widget, button, diffOf, h, spacer, text, viewOf } from '../ui/tree';
 
@@ -75,15 +79,25 @@ function apply(e: i64, r: i32): void {
     .style(r != 0 ? COLOR_WARNING : COLOR_POSITIVE, SIZE_MEDIUM);
 }
 
-/// The stopwatch's whole UI, nested: the shared title line, a spacer, the
-/// stopwatch, and a spacer (the spacers center the content under the bar).
-/// The structure is rebuilt, the readout and the button are the persistent
-/// leaves.
+/// The shared title line, the column's first child: omitted when the host
+/// reports `embedded` (the window's title bar takes its place).
+function titleKids(): Widget[] {
+  const kids: Widget[] = [];
+  if (!embedded()) {
+    kids.push(title_line(TITLE, hostName(), 'stopwatch', 'as', LINK, []));
+  }
+  return kids;
+}
+
+/// The stopwatch's whole UI, nested: the shared title line (omitted when
+/// embedded), a spacer, the stopwatch, and a spacer (the spacers center the
+/// content under the bar). The structure is rebuilt, the readout and the
+/// button are the persistent leaves.
 function tree(e: i64, r: i32): Widget {
   apply(e, r);
   return (
     <column id={BOX} stretch={STRETCH_BOTH} gap={8}>
-      {title_line(TITLE, hostName(), 'stopwatch', 'as', LINK, [])}
+      {titleKids()}
       {spacer()}
       {readout}
       {control}
