@@ -95,8 +95,8 @@ for (let i = 0; i < 3; i++) {
 
     // Type one char at a time, like the selftest: each keystroke is a fresh
     // buffer through on-text, and the field's content re-derives.
-    await page.locator('input[data-id="8"]').type('buy coffee');
-    await expect(page.locator('input[data-id="8"]')).toHaveValue('buy coffee');
+    await page.locator('input[data-id="13"]').type('buy coffee');
+    await expect(page.locator('input[data-id="13"]')).toHaveValue('buy coffee');
     await expectView(page, todo.typed(producerIds[i]), 'after typing');
 
     // Add: the new row at the top of the active column, the count, the

@@ -29,8 +29,8 @@ wit_bindgen::generate!({
 });
 
 use component_ui::{
-    title_line, Align, Background, Border, Color, Cursor, Direction, Overflow, Radius, Shadow,
-    Size, Stretch, Style, Tree,
+    dialog, title_line, trigger, Align, Background, Border, Color, Cursor, Direction, Overflow,
+    Radius, Shadow, Size, Stretch, Style, Tree, DEMOS, HOSTS, PRODUCERS,
 };
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, Once, OnceLock};
@@ -39,11 +39,8 @@ use waui::ui::widget as wit;
 // Project the ergonomic tree onto this crate's generated types.
 component_ui::to_node!(wit);
 
-// The switcher's option lists, in the order the pickers offer them, and this
-// build's producer (the title line's `host: ... ({producer})`).
-const HOSTS: [&str; 3] = ["web", "tui", "iced"];
-const PRODUCERS: [&str; 3] = ["rust", "as", "wat"];
-const DEMOS: [&str; 4] = ["counter", "stopwatch", "todo", "desktop"];
+// This build's producer: the title line's `host: ... ({producer})` and the
+// switcher's producer selection.
 const PRODUCER: &str = "rust";
 
 /// The host's name (the world's `host-name`), fetched once: it is constant
@@ -427,21 +424,10 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
 fn menubar(n_open: usize) -> Tree {
     let (count, plural) = (n_open.to_string(), if n_open == 1 { "" } else { "s" });
     let mut extra: Vec<Tree> = Vec::new();
-    // The switcher's trigger as a container (the id, the hit area) around an
-    // id-less "switch demo" label, with a pointer cursor — the help-trigger
-    // pattern. Web-host only: the other hosts have no page to navigate to. A
-    // container, not a link: a link's activation is the host's, never
-    // reported, so it could not open the dialog.
+    // The switcher trigger (id 8). Web-host only: the other hosts have no
+    // page to navigate to.
     if host_name_cached() == "web" {
-        extra.push(
-            Tree::row(vec![Tree::text(
-                "switch demo",
-                Style::new(Color::Dim, Size::Small),
-            )])
-            .id(8)
-            .align(Align::Center)
-            .cursor(Cursor::Pointer),
-        );
+        extra.push(trigger());
     }
     // The help trigger as a container (the id, the hit area) around an
     // id-less text, with a pointer cursor: a bare text is display-only on
@@ -645,39 +631,10 @@ fn help_dialog(host: &str) -> Tree {
     Tree::dialog(Direction::Column, Align::Center, children).id(10)
 }
 
-/// The switcher dialog (id 30): a centered column over a backdrop (the host's
-/// rendering), present only while open. Its title, its three pickers — host
-/// (id 31), producer (id 32), demo (id 33), each under its label — and its
-/// close button (id 34); the backdrop itself (id 30) closes it too. Selecting
-/// a picker navigates to the chosen (host, demo, producer).
+/// The switcher dialog, from the current selections (the shared builder).
 fn switcher_dialog() -> Tree {
     let (h, p, d) = switcher_selections();
-    let children = vec![
-        Tree::text("switch demo", Style::new(Color::Accent, Size::Large)),
-        Tree::text("host", Style::new(Color::Dim, Size::Small)),
-        Tree::picker(
-            HOSTS.iter().map(|s| s.to_string()).collect(),
-            h,
-            Style::new(Color::Neutral, Size::Medium),
-        )
-        .id(31),
-        Tree::text("producer", Style::new(Color::Dim, Size::Small)),
-        Tree::picker(
-            PRODUCERS.iter().map(|s| s.to_string()).collect(),
-            p,
-            Style::new(Color::Neutral, Size::Medium),
-        )
-        .id(32),
-        Tree::text("demo", Style::new(Color::Dim, Size::Small)),
-        Tree::picker(
-            DEMOS.iter().map(|s| s.to_string()).collect(),
-            d,
-            Style::new(Color::Neutral, Size::Medium),
-        )
-        .id(33),
-        Tree::button("close", Style::new(Color::Neutral, Size::Medium)).id(34),
-    ];
-    Tree::dialog(Direction::Column, Align::Center, children).id(30)
+    dialog(h, p, d)
 }
 
 // --------------------------------------------------------------------------
@@ -1021,7 +978,7 @@ impl Guest for Desktop {
     fn on_text(_id: u32, _text: String) {}
     // No input, so a submit is ignored.
     fn on_input_submit(_id: u32) {}
-    // The switcher's pickers (host 14, producer 15, demo 16): update the
+    // The switcher's pickers (host 31, producer 32, demo 33): update the
     // selection, then navigate to the chosen (host, demo, producer).
     fn on_select(id: u32, index: u32) {
         match id {

@@ -150,7 +150,7 @@ function defineDesktopTests(url) {
   test('typing in the embedded todo keeps the input focused', async ({ page }) => {
     await page.locator('#app [data-id="6"] .waui-cursor-pointer').nth(6).dblclick(); // Todo, Rust
     const w = win(page, 10000);
-    const input = w.locator('[data-id="10000"] input[data-id="8"]');
+    const input = w.locator('[data-id="10000"] input[data-id="13"]');
     await input.click();
     await input.type('buy coffee');
     // A content-only change restyles in place: the element is not replaced, so

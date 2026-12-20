@@ -49,12 +49,21 @@ function titleLine(producer, demo, rowId, linkId, chrome = {}, extra = []) {
 // column. The root is always id 1, so one token serves all three demos.
 const spacer = 'container{id:null,parent:1,dir:row,align:center,stretch:cross}';
 
+// The switcher's trigger (id 8): a container (the id, the hit area) around
+// an id-less "switch demo" label, with a pointer cursor. Web-host only: the
+// other hosts have no page to navigate to. A container, not a link: a link's
+// activation is the host's, never reported, so it could not open the dialog.
+const switcherTrigger = (rowId) => [
+  `container{id:8,parent:${rowId},dir:row,align:center,cursor:pointer}`,
+  'text{id:null,parent:8,content:"switch demo",style:dim:small}',
+];
+
 // The counter (crates/demo-counter, assembly/demo-counter).
 export const counter = {
   // The initial view: the readout at zero.
   zero: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'counter', 6, 5),
+    ...titleLine(producer, 'counter', 6, 5, {}, switcherTrigger(6)),
     spacer,
     'button{id:2,parent:1,label:"+",style:positive:medium}',
     'text{id:3,parent:1,content:"0",style:neutral:large}',
@@ -64,7 +73,7 @@ export const counter = {
   // After two decrements: the readout's content and color both change.
   minusOne: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'counter', 6, 5),
+    ...titleLine(producer, 'counter', 6, 5, {}, switcherTrigger(6)),
     spacer,
     'button{id:2,parent:1,label:"+",style:positive:medium}',
     'text{id:3,parent:1,content:"-1",style:negative:large}',
@@ -81,6 +90,18 @@ export const counter = {
     'button{id:4,parent:1,label:"-",style:negative:medium}',
     spacer,
   ],
+  // The switcher dialog open (a click on the trigger, id 8): the content
+  // unchanged, the dialog (id 30) and its children appended to the root.
+  switcherOpen: (producer, sel = {}) => [
+    'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
+    ...titleLine(producer, 'counter', 6, 5, {}, switcherTrigger(6)),
+    spacer,
+    'button{id:2,parent:1,label:"+",style:positive:medium}',
+    'text{id:3,parent:1,content:"0",style:neutral:large}',
+    'button{id:4,parent:1,label:"-",style:negative:medium}',
+    spacer,
+    ...switcherDialog(producer, 0, sel),
+  ],
 };
 
 // The stopwatch (crates/demo-stopwatch, assembly/demo-stopwatch).
@@ -88,7 +109,7 @@ export const stopwatch = {
   // The initial view: stopped at zero.
   idle: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'stopwatch', 6, 5),
+    ...titleLine(producer, 'stopwatch', 6, 5, {}, switcherTrigger(6)),
     spacer,
     'text{id:2,parent:1,content:"0 ms",style:neutral:large}',
     'button{id:3,parent:1,label:"start",style:positive:medium}',
@@ -102,6 +123,17 @@ export const stopwatch = {
     'text{id:2,parent:1,content:"0 ms",style:neutral:large}',
     'button{id:3,parent:1,label:"start",style:positive:medium}',
     spacer,
+  ],
+  // The switcher dialog open (a click on the trigger, id 8): the content
+  // unchanged, the dialog (id 30) and its children appended to the root.
+  switcherOpen: (producer, sel = {}) => [
+    'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
+    ...titleLine(producer, 'stopwatch', 6, 5, {}, switcherTrigger(6)),
+    spacer,
+    'text{id:2,parent:1,content:"0 ms",style:neutral:large}',
+    'button{id:3,parent:1,label:"start",style:positive:medium}',
+    spacer,
+    ...switcherDialog(producer, 1, sel),
   ],
 };
 
@@ -130,7 +162,7 @@ const todoContent = {
     'button{id:111,parent:508,label:"✕",style:negative:medium}',
     'container{id:6,parent:1,dir:row,align:center,gap:8}',
     'text{id:7,parent:6,content:"2 left",style:neutral:small}',
-    'input{id:8,parent:6,content:"",style:neutral:medium,width:12}',
+    'input{id:13,parent:6,content:"",style:neutral:medium,width:12}',
     'button{id:9,parent:6,label:"add",style:positive:medium}',
     'button{id:10,parent:6,label:"clear done",style:negative:medium}',
   ],
@@ -157,7 +189,7 @@ const todoContent = {
     'button{id:111,parent:508,label:"✕",style:negative:medium}',
     'container{id:6,parent:1,dir:row,align:center,gap:8}',
     'text{id:7,parent:6,content:"3 left",style:neutral:small}',
-    'input{id:8,parent:6,content:"",style:neutral:medium,width:12}',
+    'input{id:13,parent:6,content:"",style:neutral:medium,width:12}',
     'button{id:9,parent:6,label:"add",style:positive:medium}',
     'button{id:10,parent:6,label:"clear done",style:negative:medium}',
   ],
@@ -184,7 +216,7 @@ const todoContent = {
     'button{id:111,parent:508,label:"✕",style:negative:medium}',
     'container{id:6,parent:1,dir:row,align:center,gap:8}',
     'text{id:7,parent:6,content:"2 left",style:neutral:small}',
-    'input{id:8,parent:6,content:"",style:neutral:medium,width:12}',
+    'input{id:13,parent:6,content:"",style:neutral:medium,width:12}',
     'button{id:9,parent:6,label:"add",style:positive:medium}',
     'button{id:10,parent:6,label:"clear done",style:negative:medium}',
   ],
@@ -207,7 +239,7 @@ const todoContent = {
     'button{id:111,parent:508,label:"✕",style:negative:medium}',
     'container{id:6,parent:1,dir:row,align:center,gap:8}',
     'text{id:7,parent:6,content:"1 left",style:neutral:small}',
-    'input{id:8,parent:6,content:"",style:neutral:medium,width:12}',
+    'input{id:13,parent:6,content:"",style:neutral:medium,width:12}',
     'button{id:9,parent:6,label:"add",style:positive:medium}',
     'button{id:10,parent:6,label:"clear done",style:negative:medium}',
   ],
@@ -222,7 +254,7 @@ const todoContent = {
     'container{id:5,parent:3,dir:column,align:start,gap:8}',
     'container{id:6,parent:1,dir:row,align:center,gap:8}',
     'text{id:7,parent:6,content:"1 left",style:neutral:small}',
-    'input{id:8,parent:6,content:"",style:neutral:medium,width:12}',
+    'input{id:13,parent:6,content:"",style:neutral:medium,width:12}',
     'button{id:9,parent:6,label:"add",style:positive:medium}',
     'button{id:10,parent:6,label:"clear done",style:negative:medium}',
   ],
@@ -231,7 +263,7 @@ const todoContent = {
 // The todo's seeded view, the base the other states derive from.
 const todoSeeded = (producer) => [
   'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-  ...titleLine(producer, 'todo', 12, 11),
+  ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
   spacer,
   ...todoContent.seeded,
   spacer,
@@ -251,13 +283,13 @@ export const todo = {
   // The typed buffer, echoed into the field.
   typed: (producer) =>
     todoSeeded(producer).map((s) =>
-      s.startsWith('input{id:8,') ? s.replace('content:""', 'content:"buy coffee"') : s,
+      s.startsWith('input{id:13,') ? s.replace('content:""', 'content:"buy coffee"') : s,
     ),
   // "add" with the typed text: the new row at the top of the active column,
   // the count, the cleared field.
   added: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'todo', 12, 11),
+    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
     spacer,
     ...todoContent.added,
     spacer,
@@ -266,7 +298,7 @@ export const todo = {
   // column, its children re-parented, the count, the old row removed.
   afterToggle: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'todo', 12, 11),
+    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
     spacer,
     ...todoContent.afterToggle,
     spacer,
@@ -274,7 +306,7 @@ export const todo = {
   // "buy milk" removed: the count, then the row and its children.
   afterRemove: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'todo', 12, 11),
+    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
     spacer,
     ...todoContent.afterRemove,
     spacer,
@@ -283,10 +315,20 @@ export const todo = {
   // unchanged, so it is not reported.
   afterClear: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'todo', 12, 11),
+    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
     spacer,
     ...todoContent.afterClear,
     spacer,
+  ],
+  // The switcher dialog open (a click on the trigger, id 8): the content
+  // unchanged, the dialog (id 30) and its children appended to the root.
+  switcherOpen: (producer, sel = {}) => [
+    'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
+    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
+    spacer,
+    ...todoContent.seeded,
+    spacer,
+    ...switcherDialog(producer, 2, sel),
   ],
 };
 
@@ -295,13 +337,8 @@ export const todo = {
 // switcher (id 8: a container around its id-less label, web-host only), the
 // help trigger (id 9: a container around its id-less glyph), and the window
 // count; the grid area is empty.
-//
-// The switcher's trigger is a container, not a link: a link's activation is
-// the host's (the WIT), never reported, so it could not open the dialog. A
-// container is a click target on every host, like the help trigger.
 const menuExtras = [
-  'container{id:8,parent:2,dir:row,align:center,cursor:pointer}',
-  'text{id:null,parent:8,content:"switch demo",style:dim:small}',
+  ...switcherTrigger(2),
   'container{id:9,parent:2,dir:row,align:center,cursor:pointer}',
   'text{id:null,parent:9,content:"?",style:dim:small}',
   'container{id:3,parent:2,dir:row,align:center,stretch:main}',
@@ -309,14 +346,14 @@ const menuExtras = [
 ];
 
 // Each producer pre-selects itself in the producer picker; the host (always
-// "web" here) and the demo (always "desktop") selections are constant across
-// producers. `sel` overrides the three selections (a picker's on-select
-// updates its own).
+// "web" here) selection is constant across producers. `demoIdx` is the demo
+// the view belongs to: the demo picker's default selection. `sel` overrides
+// the three selections (a picker's on-select updates its own).
 const producerIdx = { rust: 0, as: 1, wat: 2 };
-const switcherDialog = (producer, sel = {}) => {
+const switcherDialog = (producer, demoIdx, sel = {}) => {
   const host = sel.host ?? 0;
   const producerSel = sel.producer ?? producerIdx[producer];
-  const demo = sel.demo ?? 3;
+  const demo = sel.demo ?? demoIdx;
   return [
     'dialog{id:30,parent:1,dir:column,align:center}',
     'text{id:null,parent:30,content:"switch demo",style:accent:large}',
@@ -340,11 +377,11 @@ export const desktop = {
   // The switcher dialog open (a click on the trigger, id 8): the menu bar and
   // grid unchanged, the dialog (id 30) and its title, its three pickers (each
   // under its label), and its close button appended to the root.
-  switcherOpen: (producer, sel) => [
+  switcherOpen: (producer, sel = {}) => [
     'container{id:1,parent:null,dir:column,align:start,gap:8,stretch:both}',
     ...titleLine(producer, 'desktop', 2, 5, { h: 34, z: 1000, border: 'line' }, menuExtras),
     'container{id:6,parent:1,dir:row,align:center,stretch:both}',
     'container{id:7,parent:6,dir:column,align:center,gap:28,stretch:cross}',
-    ...switcherDialog(producer, sel),
+    ...switcherDialog(producer, 3, sel),
   ],
 };

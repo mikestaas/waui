@@ -1,5 +1,6 @@
 // Headless verification of the web host's ABI layer (Node; the same code
-// the browser page uses). Exercises the counter's round-trip and diff
+// the browser page uses). Exercises each demo's switcher (the dialog, its
+// pickers, and the navigate import), the counter's round-trip and diff
 // channel, the stopwatch's import side (now + tick), the todo's text
 // input (on-text) and structural diff (add, remove, re-parent), and the
 // desktop's windowing imports (an empty registry) and its link node,
@@ -99,7 +100,10 @@ function mutation(m) {
 // ---------------------------------------------------------------- counter
 
 {
-  const app = await createApp(readFileSync(rel(counterPath)));
+  const navigated = [];
+  const app = await createApp(readFileSync(rel(counterPath)), {
+    onNavigate: (h, d, p) => navigated.push([h, d, p]),
+  });
   const expect = (want) => {
     assert.deepEqual(
       app.view().map(node),
@@ -108,6 +112,35 @@ function mutation(m) {
     );
   };
 
+  expect(counter.zero(counterProd));
+
+  // The switcher: the trigger (8) opens the dialog (30 and its pickers and
+  // close button). A picker selection updates that picker and navigates to
+  // the three current values (the WIT's host, demo, producer order). The
+  // close button (34) closes it.
+  app.click(8);
+  expect(counter.switcherOpen(counterProd));
+
+  app.select(32, 1); // producer: as
+  assert.deepEqual(navigated, [['web', 'counter', 'as']]);
+  expect(counter.switcherOpen(counterProd, { producer: 1 }));
+
+  app.select(33, 1); // demo: stopwatch
+  assert.deepEqual(navigated, [
+    ['web', 'counter', 'as'],
+    ['web', 'stopwatch', 'as'],
+  ]);
+  expect(counter.switcherOpen(counterProd, { producer: 1, demo: 1 }));
+
+  app.select(31, 1); // host: tui
+  assert.deepEqual(navigated, [
+    ['web', 'counter', 'as'],
+    ['web', 'stopwatch', 'as'],
+    ['tui', 'stopwatch', 'as'],
+  ]);
+  expect(counter.switcherOpen(counterProd, { host: 1, producer: 1, demo: 1 }));
+
+  app.click(34);
   expect(counter.zero(counterProd));
 
   // The diff channel: a click dirties exactly the readout — never the
@@ -146,9 +179,9 @@ function mutation(m) {
   expect(counter.minusOne(counterProd));
 
   // The WIT bootstrap rule: the whole tree's id'd nodes (the title line
-  // adds the row and the link).
+  // adds the row and the link, the switcher its trigger).
   const app2 = await createApp(readFileSync(rel(counterPath)));
-  assert.equal(app2.changes().length, 6, 'first-ever changes() should export the whole tree');
+  assert.equal(app2.changes().length, 7, 'first-ever changes() should export the whole tree');
 
   // The embedded path (the world's `embedded`): the host draws the window's
   // title bar, so the component omits its own shared title line.
@@ -176,9 +209,44 @@ function mutation(m) {
 // -------------------------------------------------------------- stopwatch
 
 {
-  const app = await createApp(readFileSync(rel(stopwatchPath)));
+  const navigated = [];
+  const app = await createApp(readFileSync(rel(stopwatchPath)), {
+    onNavigate: (h, d, p) => navigated.push([h, d, p]),
+  });
   const view = () => app.view().map(node);
 
+  assert.deepEqual(view(), stopwatch.idle(stopwatchProd));
+
+  // The switcher: the trigger (8) opens the dialog (30 and its pickers and
+  // close button). A picker selection updates that picker and navigates to
+  // the three current values (the WIT's host, demo, producer order). The
+  // close button (34) closes it.
+  app.click(8);
+  assert.deepEqual(view(), stopwatch.switcherOpen(stopwatchProd));
+
+  app.select(32, 1); // producer: as
+  assert.deepEqual(navigated, [['web', 'stopwatch', 'as']]);
+  assert.deepEqual(view(), stopwatch.switcherOpen(stopwatchProd, { producer: 1 }));
+
+  app.select(33, 2); // demo: todo
+  assert.deepEqual(navigated, [
+    ['web', 'stopwatch', 'as'],
+    ['web', 'todo', 'as'],
+  ]);
+  assert.deepEqual(view(), stopwatch.switcherOpen(stopwatchProd, { producer: 1, demo: 2 }));
+
+  app.select(31, 1); // host: tui
+  assert.deepEqual(navigated, [
+    ['web', 'stopwatch', 'as'],
+    ['web', 'todo', 'as'],
+    ['tui', 'todo', 'as'],
+  ]);
+  assert.deepEqual(
+    view(),
+    stopwatch.switcherOpen(stopwatchProd, { host: 1, producer: 1, demo: 2 }),
+  );
+
+  app.click(34);
   assert.deepEqual(view(), stopwatch.idle(stopwatchProd));
 
   // Start: both the readout (its color) and the button (label + color)
@@ -216,15 +284,15 @@ function mutation(m) {
   assert.deepEqual(app.changes(), [], 'paused stopwatch must report no changes');
 
   // view() is still the full truth, and the reading is frozen. The readout
-  // is the seventh node (after the title line and its spacer).
-  const text = view()[6];
+  // is the ninth node (after the title line, its trigger, and its spacer).
+  const text = view()[8];
   assert.match(text, /style:neutral:large/);
   const frozenMs = Number(text.match(/content:"(-?\d+) ms"/)[1]);
   await new Promise((r) => setTimeout(r, 300));
   app.tick();
   assert.deepEqual(app.changes(), []);
   assert.equal(
-    Number(view()[6].match(/content:"(-?\d+) ms"/)[1]),
+    Number(view()[8].match(/content:"(-?\d+) ms"/)[1]),
     frozenMs,
     'paused stopwatch kept advancing',
   );
@@ -244,10 +312,42 @@ function mutation(m) {
 // -------------------------------------------------------------------- todo
 
 {
-  const app = await createApp(readFileSync(rel(todoPath)));
+  const navigated = [];
+  const app = await createApp(readFileSync(rel(todoPath)), {
+    onNavigate: (h, d, p) => navigated.push([h, d, p]),
+  });
   const view = () => app.view().map(node);
 
   // Seeded: two active (newest first), one done, "2 left".
+  assert.deepEqual(view(), todo.seeded(todoProd));
+
+  // The switcher: the trigger (8) opens the dialog (30 and its pickers and
+  // close button). A picker selection updates that picker and navigates to
+  // the three current values (the WIT's host, demo, producer order). The
+  // close button (34) closes it.
+  app.click(8);
+  assert.deepEqual(view(), todo.switcherOpen(todoProd));
+
+  app.select(32, 1); // producer: as
+  assert.deepEqual(navigated, [['web', 'todo', 'as']]);
+  assert.deepEqual(view(), todo.switcherOpen(todoProd, { producer: 1 }));
+
+  app.select(33, 0); // demo: counter
+  assert.deepEqual(navigated, [
+    ['web', 'todo', 'as'],
+    ['web', 'counter', 'as'],
+  ]);
+  assert.deepEqual(view(), todo.switcherOpen(todoProd, { producer: 1, demo: 0 }));
+
+  app.select(31, 1); // host: tui
+  assert.deepEqual(navigated, [
+    ['web', 'todo', 'as'],
+    ['web', 'counter', 'as'],
+    ['tui', 'counter', 'as'],
+  ]);
+  assert.deepEqual(view(), todo.switcherOpen(todoProd, { host: 1, producer: 1, demo: 0 }));
+
+  app.click(34);
   assert.deepEqual(view(), todo.seeded(todoProd));
 
   // Type one char at a time: the host reports the whole buffer on each
@@ -257,10 +357,10 @@ function mutation(m) {
   let buf = '';
   for (const ch of 'buy coffee') {
     buf += ch;
-    app.text(8, buf);
+    app.text(13, buf);
   }
   assert.deepEqual(app.changes().map(mutation), [
-    'changed input{id:8,parent:6,content:"buy coffee",style:neutral:medium,width:12} index:1',
+    'changed input{id:13,parent:6,content:"buy coffee",style:neutral:medium,width:12} index:1',
   ]);
 
   // Add with the typed text: the new row and its three children, the count,
@@ -272,7 +372,7 @@ function mutation(m) {
     'changed text{id:114,parent:112,content:"buy coffee",style:neutral:medium} index:1',
     'changed button{id:115,parent:112,label:"✕",style:negative:medium} index:2',
     'changed text{id:7,parent:6,content:"3 left",style:neutral:small} index:0',
-    'changed input{id:8,parent:6,content:"",style:neutral:medium,width:12} index:1',
+    'changed input{id:13,parent:6,content:"",style:neutral:medium,width:12} index:1',
   ]);
 
   // Toggle: the row is re-added under a new id (504), its children are
@@ -322,19 +422,19 @@ function mutation(m) {
   buf = '';
   for (const ch of 'call mom') {
     buf += ch;
-    app.text(8, buf);
+    app.text(13, buf);
   }
   assert.deepEqual(app.changes().map(mutation), [
-    'changed input{id:8,parent:6,content:"call mom",style:neutral:medium,width:12} index:1',
+    'changed input{id:13,parent:6,content:"call mom",style:neutral:medium,width:12} index:1',
   ]);
-  app.inputSubmit(8);
+  app.inputSubmit(13);
   assert.deepEqual(app.changes().map(mutation), [
     'changed container{id:116,parent:4,dir:row,align:center,gap:8} index:0',
     'changed button{id:117,parent:116,label:"○",style:neutral:medium} index:0',
     'changed text{id:118,parent:116,content:"call mom",style:neutral:medium} index:1',
     'changed button{id:119,parent:116,label:"✕",style:negative:medium} index:2',
     'changed text{id:7,parent:6,content:"2 left",style:neutral:small} index:0',
-    'changed input{id:8,parent:6,content:"",style:neutral:medium,width:12} index:1',
+    'changed input{id:13,parent:6,content:"",style:neutral:medium,width:12} index:1',
   ]);
 
   // No-op events: an unknown click, a tick.
@@ -344,9 +444,9 @@ function mutation(m) {
   assert.deepEqual(app.changes(), []);
 
   // The WIT bootstrap rule: the whole tree's id'd nodes (the title line
-  // adds the row and the link).
+  // adds the row and the link, the switcher its trigger).
   const app2 = await createApp(readFileSync(rel(todoPath)));
-  assert.equal(app2.changes().length, 24, 'first-ever changes() should export the whole tree');
+  assert.equal(app2.changes().length, 25, 'first-ever changes() should export the whole tree');
 
   // The embedded path (the world's `embedded`): the host draws the window's
   // title bar, so the component omits its own shared title line.

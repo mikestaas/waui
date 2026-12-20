@@ -346,7 +346,7 @@ export const demoStates = {
     // A typed add: the new row at the top, the cleared field, the count.
     added: async (page, path) => {
       await loadDemo(page, path);
-      await page.locator('input[data-id="8"]').type('buy coffee');
+      await page.locator('input[data-id="13"]').type('buy coffee');
       await page.locator('button[data-id="9"]').click();
     },
   },

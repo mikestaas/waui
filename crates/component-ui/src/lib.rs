@@ -37,7 +37,9 @@
 
 use std::sync::Mutex;
 
+mod switcher;
 mod title;
+pub use switcher::{dialog, trigger, DEMOS, HOSTS, PRODUCERS};
 pub use title::title_line;
 
 /// A semantic color, mirroring `waui:ui/widget`'s `color` enum.

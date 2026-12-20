@@ -21,8 +21,8 @@
 //! children's ids do not, so a move re-parents them. The static structure is
 //! 1 (the outer column), 2 (the header), 3 (the left-align wrapper), 4 and 5
 //! (the lists), and 6 (the footer); the footer's count, input, add, and clear
-//! are 7, 8, 9, and 10. The shared title line (a bar row) is 12, its repo link
-//! 11.
+//! are 7, 13, 9, and 10 (13, not 8: the switcher's trigger takes 8). The
+//! shared title line (a bar row) is 12, its repo link 11.
 //!
 //! **The order.** Both columns are newest-first (a new or moved node lands at
 //! its index among the parent's children, per `wit/`), so `view()` and the
@@ -32,7 +32,8 @@
 //!
 //! The shared title line omits itself when the component runs inside a
 //! window (the world's `embedded`): the host's window title bar takes its
-//! place.
+//! place. The title line's switcher (web-host only) opens a dialog to
+//! navigate the host to a different host, demo, or producer.
 
 wit_bindgen::generate!({
     world: "app",
@@ -40,12 +41,18 @@ wit_bindgen::generate!({
 });
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, Once, OnceLock};
 // `Node` and `Mutation` are emitted by `generate!` at this scope; the
 // ergonomic tree and its token mirrors come from the shared component-side
 // crate, and the generated records/variants live in the package module.
-use component_ui::{title_line, ui, Align, Color, Size, Stretch, Tree};
+use component_ui::{
+    dialog, title_line, trigger, ui, Align, Color, Size, Stretch, Tree, DEMOS, HOSTS, PRODUCERS,
+};
 use waui::ui::widget as wit;
+
+/// This build's producer: the title line's `host: ... ({producer})` and the
+/// switcher's producer selection.
+const PRODUCER: &str = "rust";
 
 /// The host's name (the world's `host-name`), fetched once: it is constant
 /// for the session, so the title line re-derives it from the cache.
@@ -59,6 +66,36 @@ fn host_name_cached() -> &'static str {
 fn embedded_cached() -> bool {
     static EMBEDDED: OnceLock<bool> = OnceLock::new();
     *EMBEDDED.get_or_init(embedded)
+}
+
+/// The switcher's three current selections (host, producer, demo), as 0-based
+/// indices. The host and producer are initialized once to the current host and
+/// producer; the demo is `SWITCHER_DEMO`.
+fn switcher_selections() -> (u32, u32, u32) {
+    SWITCHER_INIT.call_once(|| {
+        let h = host_name_cached();
+        let host = if h == "web" {
+            0
+        } else if h == "tui" {
+            1
+        } else if h == "iced" {
+            2
+        } else {
+            0
+        };
+        SWITCHER_HOST.store(host, Ordering::SeqCst);
+        let producer = match PRODUCER {
+            "rust" => 0,
+            "as" => 1,
+            _ => 2,
+        };
+        SWITCHER_PRODUCER.store(producer, Ordering::SeqCst);
+    });
+    (
+        SWITCHER_HOST.load(Ordering::SeqCst),
+        SWITCHER_PRODUCER.load(Ordering::SeqCst),
+        SWITCHER_DEMO.load(Ordering::SeqCst),
+    )
 }
 
 /// One todo. `idx` is its creation index, the source of its node ids (never
@@ -93,6 +130,16 @@ static PRESET: AtomicUsize = AtomicUsize::new(3);
 /// The input's text: the component's copy of the buffer the host reports
 /// through `on-text`.
 static INPUT: Mutex<String> = Mutex::new(String::new());
+
+/// The switcher dialog's open state.
+static SWITCHER_OPEN: AtomicBool = AtomicBool::new(false);
+/// The switcher's host, producer, and demo selections (0-based). The host and
+/// producer are initialized once to the current host and producer; the demo
+/// starts on the current demo (todo, the third of the four).
+static SWITCHER_HOST: AtomicU32 = AtomicU32::new(0);
+static SWITCHER_PRODUCER: AtomicU32 = AtomicU32::new(0);
+static SWITCHER_DEMO: AtomicU32 = AtomicU32::new(2);
+static SWITCHER_INIT: Once = Once::new();
 
 /// Seed the lists once: the first three presets, the last one done, added in
 /// index order (so the newest, 1, sits at the front of the active list).
@@ -177,7 +224,7 @@ fn footer(left: usize, input: &str) -> Tree {
     ui! {
         row id = 6, gap = 8, {
             text content = format!("{left} left"), id = 7, size = Size::Small,
-            input content = input, id = 8, size = Size::Medium, width = 12,
+            input content = input, id = 13, size = Size::Medium, width = 12,
             button label = "add", id = 9, color = Color::Positive, size = Size::Medium,
             button label = "clear done", id = 10, color = Color::Negative, size = Size::Medium,
         }
@@ -193,14 +240,26 @@ fn tree(active: &[Todo], done: &[Todo], input: &str) -> Tree {
     let title: Vec<Tree> = if embedded_cached() {
         Vec::new()
     } else {
+        let mut extra: Vec<Tree> = Vec::new();
+        // The switcher trigger (id 8). Web-host only: the other hosts have no
+        // page to navigate to.
+        if host_name_cached() == "web" {
+            extra.push(trigger());
+        }
         vec![title_line(
             12,
             host_name_cached(),
             "todo",
-            "rust",
+            PRODUCER,
             11,
-            Vec::new(),
+            extra,
         )]
+    };
+    let switcher: Vec<Tree> = if SWITCHER_OPEN.load(Ordering::SeqCst) {
+        let (h, p, d) = switcher_selections();
+        vec![dialog(h, p, d)]
+    } else {
+        Vec::new()
     };
     ui! {
         column id = 1, stretch = Stretch::Both, gap = 8, {
@@ -213,6 +272,7 @@ fn tree(active: &[Todo], done: &[Todo], input: &str) -> Tree {
             }
             footer(active.len(), input),
             Tree::row(Vec::new()).stretch(Stretch::Cross),
+            switcher,
         }
     }
 }
@@ -245,6 +305,23 @@ impl Guest for TodoList {
     }
 
     fn on_click(id: u32) {
+        // The switcher: the trigger (8) opens its dialog, the dialog (its
+        // backdrop or its close button) closes itself, and the pickers (31-33)
+        // report their choice through `on-select` (a no-op here — without the
+        // arms, 31 and 33 would hit the row-children logic below and
+        // underflow).
+        match id {
+            8 => {
+                SWITCHER_OPEN.store(true, Ordering::SeqCst);
+                return;
+            }
+            30 | 34 => {
+                SWITCHER_OPEN.store(false, Ordering::SeqCst);
+                return;
+            }
+            31 | 32 | 33 => return,
+            _ => {}
+        }
         // The add button: the shared add action (also the input's enter). It
         // takes the locks itself, so it runs before they are held here.
         if id == 9 {
@@ -257,6 +334,8 @@ impl Guest for TodoList {
         match id {
             // The clear button: the done column empties.
             10 => done.clear(),
+            // The input (13) is not a row child: a no-op.
+            13 => {}
             // A row's checkbox (101+4i) or delete (103+4i).
             _ => {
                 let (idx, remove) = match id % 4 {
@@ -297,24 +376,34 @@ impl Guest for TodoList {
         }
     }
 
-    // The input (8): the component stores the buffer; the input node's
+    // The input (13): the component stores the buffer; the input node's
     // content re-derives from it. The `String`'s drop frees the buffer.
     fn on_text(id: u32, text: String) {
-        if id == 8 {
+        if id == 13 {
             *INPUT.lock().unwrap() = text;
         }
     }
 
-    // The input (8) was submitted (the user pressed enter in it): the same
+    // The input (13) was submitted (the user pressed enter in it): the same
     // add the button runs.
     fn on_input_submit(id: u32) {
-        if id == 8 {
+        if id == 13 {
             add_entry();
         }
     }
 
-    // No picker, so a selection is ignored.
-    fn on_select(_id: u32, _index: u32) {}
+    // The switcher's pickers (host 31, producer 32, demo 33): update the
+    // selection, then navigate to the chosen (host, demo, producer).
+    fn on_select(id: u32, index: u32) {
+        match id {
+            31 => SWITCHER_HOST.store(index, Ordering::SeqCst),
+            32 => SWITCHER_PRODUCER.store(index, Ordering::SeqCst),
+            33 => SWITCHER_DEMO.store(index, Ordering::SeqCst),
+            _ => return,
+        }
+        let (h, p, d) = switcher_selections();
+        navigate(HOSTS[h as usize], DEMOS[d as usize], PRODUCERS[p as usize]);
+    }
 
     fn on_tick() {}
 
@@ -324,15 +413,20 @@ impl Guest for TodoList {
 
     fn on_window_close(_window: u32) {}
 
-    // The pointer and key channels (see the `app` world): this demo has no
-    // pointer-driven UI and no keys, so all four are ignored.
+    // The pointer channels (see the `app` world): this demo has no
+    // pointer-driven UI, so all three are ignored.
     fn on_pointer_down(_id: u32, _x: u32, _y: u32) {}
 
     fn on_pointer_move(_x: u32, _y: u32) {}
 
     fn on_pointer_up(_x: u32, _y: u32) {}
 
-    fn on_key(_key: String) {}
+    // Escape closes the switcher dialog.
+    fn on_key(key: String) {
+        if key == "Escape" {
+            SWITCHER_OPEN.store(false, Ordering::SeqCst);
+        }
+    }
 }
 
 export!(TodoList);

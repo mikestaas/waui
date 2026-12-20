@@ -465,8 +465,10 @@ fn changes_bootstraps_without_view_wat() {
 
 /// The todo's contract: the structural diff — add (a new row and its
 /// children), remove (a row and its children), and re-parent (a moved row's
-/// children keep their ids, new parent) — plus the count.
-fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
+/// children keep their ids, new parent) — plus the count. `input_id` is the
+/// input field's id: 13 in the Rust build (8 in the AssemblyScript and WAT
+/// builds, until the switcher lands there and renumbers them).
+fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>, input_id: u32) {
     use waui::ui::widget::{Color, Size};
 
     // Seeded: two active (newest first), one done, "2 left".
@@ -478,10 +480,10 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
     assert_eq!(style_of(&nodes, 7).unwrap().size, Size::Small);
     // The input: empty, the host's default color, the row's size, and its
     // 12-character width (all three producers emit the same record).
-    assert_eq!(input_with_id(&nodes, 8), Some(""));
-    assert_eq!(style_of(&nodes, 8).unwrap().color, Color::Neutral);
-    assert_eq!(style_of(&nodes, 8).unwrap().size, Size::Medium);
-    assert_eq!(input_width(&nodes, 8), Some(12));
+    assert_eq!(input_with_id(&nodes, input_id), Some(""));
+    assert_eq!(style_of(&nodes, input_id).unwrap().color, Color::Neutral);
+    assert_eq!(style_of(&nodes, input_id).unwrap().size, Size::Medium);
+    assert_eq!(input_width(&nodes, input_id), Some(12));
     // The rows: the moved-to-done row's id is 500+4i, the active's 100+4i;
     // the children keep their ids in both columns.
     assert_eq!(text_with_id(&nodes, 106), Some("walk the dog"));
@@ -499,12 +501,12 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
     );
 
     // Type: the component stores the buffer.
-    app.call_on_text(&mut *store, 8, "buy coffee")
+    app.call_on_text(&mut *store, input_id, "buy coffee")
         .expect("on-text failed");
     let mutations = app.call_changes(&mut *store).expect("changes failed");
     assert_eq!(
         mutations.iter().map(mutation_id).collect::<Vec<_>>(),
-        vec![8],
+        vec![input_id],
         "on-text: the input's content only"
     );
 
@@ -514,12 +516,12 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
     let mutations = app.call_changes(&mut *store).expect("changes failed");
     assert_eq!(
         mutations.iter().map(mutation_id).collect::<Vec<_>>(),
-        vec![112, 113, 114, 115, 7, 8],
+        vec![112, 113, 114, 115, 7, input_id],
         "add: the new row, its children, the count, the cleared input"
     );
     let nodes = app.call_view(&mut *store).expect("view failed");
     assert_eq!(text_with_id(&nodes, 114), Some("buy coffee"));
-    assert_eq!(input_with_id(&nodes, 8), Some(""));
+    assert_eq!(input_with_id(&nodes, input_id), Some(""));
     assert_eq!(text_with_id(&nodes, 7), Some("3 left"));
 
     // Toggle: the row is re-added under a new id (504), its children are
@@ -566,7 +568,7 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>) {
             Some(111),
             Some(6),
             Some(7),
-            Some(8),
+            Some(input_id),
             Some(9),
             Some(10),
             None
@@ -709,7 +711,7 @@ fn todo_roundtrip() {
         build_component("demo-todo");
         instantiate(&engine, &mut store, &component_path("demo-todo"))
     };
-    assert_todo_roundtrip(&mut app, &mut store);
+    assert_todo_roundtrip(&mut app, &mut store, 13);
 }
 
 #[test]
@@ -741,7 +743,7 @@ fn todo_roundtrip_as() {
         build_component_as("demo-todo");
         instantiate(&engine, &mut store, &component_path_as("demo-todo"))
     };
-    assert_todo_roundtrip(&mut app, &mut store);
+    assert_todo_roundtrip(&mut app, &mut store, 8);
 }
 
 #[test]
@@ -779,7 +781,7 @@ fn todo_roundtrip_wat() {
         build_component_wat("demo-todo");
         instantiate(&engine, &mut store, &component_path_wat("demo-todo"))
     };
-    assert_todo_roundtrip(&mut app, &mut store);
+    assert_todo_roundtrip(&mut app, &mut store, 8);
 }
 
 #[test]
