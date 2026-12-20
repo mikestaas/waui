@@ -428,14 +428,14 @@ fn menubar(n_open: usize) -> Tree {
     let (count, plural) = (n_open.to_string(), if n_open == 1 { "" } else { "s" });
     let mut extra: Vec<Tree> = Vec::new();
     // The switcher's trigger as a container (the id, the hit area) around an
-    // id-less "desktop" label, with a pointer cursor — the help-trigger
+    // id-less "switch demo" label, with a pointer cursor — the help-trigger
     // pattern. Web-host only: the other hosts have no page to navigate to. A
     // container, not a link: a link's activation is the host's, never
     // reported, so it could not open the dialog.
     if host_name_cached() == "web" {
         extra.push(
             Tree::row(vec![Tree::text(
-                "desktop",
+                "switch demo",
                 Style::new(Color::Dim, Size::Small),
             )])
             .id(8)
@@ -646,25 +646,29 @@ fn help_dialog(host: &str) -> Tree {
 }
 
 /// The switcher dialog (id 30): a centered column over a backdrop (the host's
-/// rendering), present only while open. Its three pickers — host (id 31),
-/// producer (id 32), demo (id 33) — and its close button (id 34); the backdrop
-/// itself (id 30) closes it too. Selecting a picker navigates to the chosen
-/// (host, demo, producer).
+/// rendering), present only while open. Its title, its three pickers — host
+/// (id 31), producer (id 32), demo (id 33), each under its label — and its
+/// close button (id 34); the backdrop itself (id 30) closes it too. Selecting
+/// a picker navigates to the chosen (host, demo, producer).
 fn switcher_dialog() -> Tree {
     let (h, p, d) = switcher_selections();
     let children = vec![
+        Tree::text("switch demo", Style::new(Color::Accent, Size::Large)),
+        Tree::text("host", Style::new(Color::Dim, Size::Small)),
         Tree::picker(
             HOSTS.iter().map(|s| s.to_string()).collect(),
             h,
             Style::new(Color::Neutral, Size::Medium),
         )
         .id(31),
+        Tree::text("producer", Style::new(Color::Dim, Size::Small)),
         Tree::picker(
             PRODUCERS.iter().map(|s| s.to_string()).collect(),
             p,
             Style::new(Color::Neutral, Size::Medium),
         )
         .id(32),
+        Tree::text("demo", Style::new(Color::Dim, Size::Small)),
         Tree::picker(
             DEMOS.iter().map(|s| s.to_string()).collect(),
             d,

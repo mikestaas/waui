@@ -301,7 +301,7 @@ export const todo = {
 // container is a click target on every host, like the help trigger.
 const menuExtras = [
   'container{id:8,parent:2,dir:row,align:center,cursor:pointer}',
-  'text{id:null,parent:8,content:"desktop",style:dim:small}',
+  'text{id:null,parent:8,content:"switch demo",style:dim:small}',
   'container{id:9,parent:2,dir:row,align:center,cursor:pointer}',
   'text{id:null,parent:9,content:"?",style:dim:small}',
   'container{id:3,parent:2,dir:row,align:center,stretch:main}',
@@ -319,8 +319,12 @@ const switcherDialog = (producer, sel = {}) => {
   const demo = sel.demo ?? 3;
   return [
     'dialog{id:30,parent:1,dir:column,align:center}',
+    'text{id:null,parent:30,content:"switch demo",style:accent:large}',
+    'text{id:null,parent:30,content:"host",style:dim:small}',
     `picker{id:31,parent:30,options:["web","tui","iced"],selected:${host},style:neutral:medium}`,
+    'text{id:null,parent:30,content:"producer",style:dim:small}',
     `picker{id:32,parent:30,options:["rust","as","wat"],selected:${producerSel},style:neutral:medium}`,
+    'text{id:null,parent:30,content:"demo",style:dim:small}',
     `picker{id:33,parent:30,options:["counter","stopwatch","todo","desktop"],selected:${demo},style:neutral:medium}`,
     'button{id:34,parent:30,label:"close",style:neutral:medium}',
   ];
@@ -334,8 +338,8 @@ export const desktop = {
     'container{id:7,parent:6,dir:column,align:center,gap:28,stretch:cross}',
   ],
   // The switcher dialog open (a click on the trigger, id 8): the menu bar and
-  // grid unchanged, the dialog (id 30) and its three pickers and close button
-  // appended to the root.
+  // grid unchanged, the dialog (id 30) and its title, its three pickers (each
+  // under its label), and its close button appended to the root.
   switcherOpen: (producer, sel) => [
     'container{id:1,parent:null,dir:column,align:start,gap:8,stretch:both}',
     ...titleLine(producer, 'desktop', 2, 5, { h: 34, z: 1000, border: 'line' }, menuExtras),

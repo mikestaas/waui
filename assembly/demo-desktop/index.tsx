@@ -422,13 +422,13 @@ function menubar(nOpen: i32): Widget {
   const plural = nOpen == 1 ? '' : 's';
   const extra: Widget[] = new Array<Widget>();
   // The switcher's trigger as a container (the id, the hit area) around an
-  // id-less "desktop" label, with a pointer cursor — the help-trigger pattern.
-  // Web-host only: the other hosts have no page to navigate to. A container,
-  // not a link: a link's activation is the host's, never reported, so it
-  // could not open the dialog.
+  // id-less "switch demo" label, with a pointer cursor — the help-trigger
+  // pattern. Web-host only: the other hosts have no page to navigate to. A
+  // container, not a link: a link's activation is the host's, never reported,
+  // so it could not open the dialog.
   if (host == 'web') {
     extra.push(
-      row([text('desktop', COLOR_DIM, SIZE_SMALL)])
+      row([text('switch demo', COLOR_DIM, SIZE_SMALL)])
         .id(8)
         .align(ALIGN_CENTER)
         .cursor(CURSOR_POINTER),
@@ -583,16 +583,20 @@ function helpDialog(host: string): Widget {
   return dialog(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(10);
 }
 
-/// The switcher dialog (id 13): a centered column over a backdrop (the host's
-/// rendering), present only while open. Its three pickers — host (id 14),
-/// producer (id 15), demo (id 16) — and its close button (id 17); the backdrop
-/// itself (id 13) closes it too. Selecting a picker navigates to the chosen
-/// (host, demo, producer).
+/// The switcher dialog (id 30): a centered column over a backdrop (the host's
+/// rendering), present only while open. Its title, its three pickers — host
+/// (id 31), producer (id 32), demo (id 33), each under its label — and its
+/// close button (id 34); the backdrop itself (id 30) closes it too. Selecting
+/// a picker navigates to the chosen (host, demo, producer).
 function switcherDialog(): Widget {
   switcherInitedOnce();
   const kids: Widget[] = new Array<Widget>();
+  kids.push(text('switch demo', COLOR_ACCENT, SIZE_LARGE));
+  kids.push(text('host', COLOR_DIM, SIZE_SMALL));
   kids.push(picker(HOSTS, switcherHost, COLOR_NEUTRAL, SIZE_MEDIUM).id(31));
+  kids.push(text('producer', COLOR_DIM, SIZE_SMALL));
   kids.push(picker(PRODUCERS, switcherProducer, COLOR_NEUTRAL, SIZE_MEDIUM).id(32));
+  kids.push(text('demo', COLOR_DIM, SIZE_SMALL));
   kids.push(picker(DEMOS, switcherDemo, COLOR_NEUTRAL, SIZE_MEDIUM).id(33));
   kids.push(button('close', COLOR_NEUTRAL, SIZE_MEDIUM).id(34));
   return dialog(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(30);

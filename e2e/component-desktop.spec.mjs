@@ -84,12 +84,22 @@ function defineDesktopTests(url) {
   });
 
   // The switcher trigger (id 8): a clickable container in the menu bar.
-  // Clicking it opens the switcher dialog (id 30): three pickers — the
-  // host, the producer, and the demo — and a close button (34).
+  // Clicking it opens the switcher dialog (id 30): a title, three pickers —
+  // the host, the producer, and the demo, each under its label — and a close
+  // button (34).
   test('the switcher trigger opens the dialog; its close button closes it', async ({ page }) => {
+    await expect(page.locator('#app [data-id="8"]')).toHaveText('switch demo');
     await page.locator('#app [data-id="8"]').click();
     const dialog = page.locator('#app .waui-dialog');
     await expect(dialog).toHaveCount(1);
+    // The title (accent, large) and the three picker labels (dim, small), in
+    // the dialog's child order.
+    const labels = dialog.locator('.waui-text');
+    await expect(labels).toHaveCount(4);
+    await expect(labels.nth(0)).toHaveText('switch demo');
+    await expect(labels.nth(1)).toHaveText('host');
+    await expect(labels.nth(2)).toHaveText('producer');
+    await expect(labels.nth(3)).toHaveText('demo');
     // The pickers' initial values: the current host (web, 0), this producer,
     // and the current demo (desktop, 3).
     await expect(dialog.locator('select[data-id="31"]')).toHaveValue('0');

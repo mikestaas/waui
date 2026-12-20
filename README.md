@@ -371,12 +371,12 @@ the site chrome, the demos, and the contract gaps.
   reloads the page with new `?demo=` / `?producer=` params; the native
   hosts have no page, and the switcher is hidden there.
 - [ ] the title bar should be across the top of the screen on all (non-embedded) demos - the main content should remain centered
-- [ ] demo switcher trigger should say something like “switch demo”
+- [x] demo switcher trigger should say something like “switch demo”
 - [ ] demo switcher should appear on all demos with a title bar
 - [ ] demo switcher should appear on the iced and tui web versions
 - [ ] demo switcher should be triggered by enter key
-- [ ] demo switcher dialog should have a title
-- [ ] demo switcher dialog pickers should have labels
+- [x] demo switcher dialog should have a title
+- [x] demo switcher dialog pickers should have labels
 - [ ] arrow keys should move / resize windows when the grip is focussed on web / iced
 - [ ] help dialog doesn’t trigger on iced
 - [ ] **Component-directed focus.** The host owns focus (arrow keys, the
