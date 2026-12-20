@@ -25,8 +25,9 @@
 // parse renders the name only.
 //
 // **The ids.** The root is 1, the menu bar 2 (its spacer 3, its count 4), the
-// grid area 6, the grid 7, the demo picker 8, the help trigger 9, the help
-// dialog 10 (its close button 11), the rows 12+r, and the tiles 100+i. A
+// grid area 6, the grid 7, the switcher trigger 8, the help trigger 9, the
+// help dialog 10 (its close button 11), the switcher dialog 30 (its pickers
+// 31-33, its close 34), the rows 12+r, and the tiles 100+i. A
 // window's nodes are derived from the host handle: the content slot is the
 // handle itself, and the chrome is offset by a wide stride (window +100000,
 // title bar +200000, spacer +300000, close +400000, grip +500000) so they
@@ -69,19 +70,9 @@ import {
 import { hostName, navigate } from '../abi/root';
 import { readUtf8, writeUtf8 } from '../abi/utf8';
 import { closeEntry, listEntries, openEntry, viewport } from '../abi/windowing';
+import { DEMOS, HOSTS, PRODUCERS, dialog as switcherDialog, trigger } from '../ui/switcher';
 import { title_line } from '../ui/title';
-import {
-  button,
-  column,
-  dialog,
-  diffOf,
-  image,
-  picker,
-  row,
-  text,
-  viewOf,
-  Widget,
-} from '../ui/tree';
+import { button, column, dialog, diffOf, image, row, text, viewOf, Widget } from '../ui/tree';
 
 // The canonical-ABI post functions and the string allocator (../abi/arena).
 export { cabi_post_changes, cabi_post_view, cabi_realloc };
@@ -101,14 +92,9 @@ const TILE_BASE = 100; // the first tile's id; tile i is TILE_BASE + i
 const COLS = 3; // tiles per row of the grid
 const TILE_PX = 112; // the tile's icon size
 
-// This build's producer (the title line's token and the switcher's producer
-// pre-selection).
+// This build's producer: the title line's `host: ... ({producer})` and the
+// switcher's producer selection.
 const PRODUCER = 'as';
-
-// The switcher's option lists, in the order the pickers offer them.
-const HOSTS = ['web', 'tui', 'iced'];
-const PRODUCERS = ['rust', 'as', 'wat'];
-const DEMOS = ['counter', 'stopwatch', 'todo', 'desktop'];
 
 // The window node ids, derived from the host handle (see the header).
 const OFF_WINDOW = 100000;
@@ -383,7 +369,7 @@ function currentTree(): Widget {
 // ---------------------------------------------------------------- the tree
 
 /// The whole UI, nested: the menu bar, the grid, the open windows, and the
-/// help dialog (present only while open).
+/// help and switcher dialogs (each present only while open).
 function tree(entries: EntryMeta[], windows: Win[]): Widget {
   const kids: Widget[] = new Array<Widget>();
   kids.push(menubar(windows.length));
@@ -400,7 +386,10 @@ function tree(entries: EntryMeta[], windows: Win[]): Widget {
   }
   for (let i = 0; i < windows.length; i++) kids.push(window(windows[i], frontIdx == i));
   if (helpOpen == 1) kids.push(helpDialog(hostName()));
-  if (switcherOpen == 1) kids.push(switcherDialog());
+  if (switcherOpen == 1) {
+    switcherInitedOnce();
+    kids.push(switcherDialog(switcherHost, switcherProducer, switcherDemo));
+  }
   return column(kids)
     .id(1)
     .align(ALIGN_START)
@@ -421,18 +410,10 @@ function menubar(nOpen: i32): Widget {
   const host = hostName();
   const plural = nOpen == 1 ? '' : 's';
   const extra: Widget[] = new Array<Widget>();
-  // The switcher's trigger as a container (the id, the hit area) around an
-  // id-less "switch demo" label, with a pointer cursor — the help-trigger
-  // pattern. Web-host only: the other hosts have no page to navigate to. A
-  // container, not a link: a link's activation is the host's, never reported,
-  // so it could not open the dialog.
+  // The switcher trigger (id 8). Web-host only: the other hosts have no
+  // page to navigate to.
   if (host == 'web') {
-    extra.push(
-      row([text('switch demo', COLOR_DIM, SIZE_SMALL)])
-        .id(8)
-        .align(ALIGN_CENTER)
-        .cursor(CURSOR_POINTER),
-    );
+    extra.push(trigger());
   }
   // The help trigger as a container (the id, the hit area) around an id-less
   // text, with a pointer cursor: a bare text is display-only on the iced/tui
@@ -581,25 +562,6 @@ function helpDialog(host: string): Widget {
   kids.push(text('double-click a tile to open', COLOR_DIM, SIZE_SMALL));
   kids.push(button('close', COLOR_NEUTRAL, SIZE_MEDIUM).id(11));
   return dialog(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(10);
-}
-
-/// The switcher dialog (id 30): a centered column over a backdrop (the host's
-/// rendering), present only while open. Its title, its three pickers — host
-/// (id 31), producer (id 32), demo (id 33), each under its label — and its
-/// close button (id 34); the backdrop itself (id 30) closes it too. Selecting
-/// a picker navigates to the chosen (host, demo, producer).
-function switcherDialog(): Widget {
-  switcherInitedOnce();
-  const kids: Widget[] = new Array<Widget>();
-  kids.push(text('switch demo', COLOR_ACCENT, SIZE_LARGE));
-  kids.push(text('host', COLOR_DIM, SIZE_SMALL));
-  kids.push(picker(HOSTS, switcherHost, COLOR_NEUTRAL, SIZE_MEDIUM).id(31));
-  kids.push(text('producer', COLOR_DIM, SIZE_SMALL));
-  kids.push(picker(PRODUCERS, switcherProducer, COLOR_NEUTRAL, SIZE_MEDIUM).id(32));
-  kids.push(text('demo', COLOR_DIM, SIZE_SMALL));
-  kids.push(picker(DEMOS, switcherDemo, COLOR_NEUTRAL, SIZE_MEDIUM).id(33));
-  kids.push(button('close', COLOR_NEUTRAL, SIZE_MEDIUM).id(34));
-  return dialog(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(30);
 }
 
 // --------------------------------------------------------- window management
@@ -920,8 +882,8 @@ export function ontext(_id: i32, ptr: i32, len: i32): void {
 // → `on-input-submit` after the export rename. No input, so ignored.
 export function oninputsubmit(_id: i32): void {}
 
-// → `on-select` after the export rename. The switcher's pickers (host 14,
-// producer 15, demo 16): update the selection, then navigate to the chosen
+// → `on-select` after the export rename. The switcher's pickers (host 31,
+// producer 32, demo 33): update the selection, then navigate to the chosen
 // (host, demo, producer).
 export function onselect(id: i32, index: i32): void {
   if (id == 31) {

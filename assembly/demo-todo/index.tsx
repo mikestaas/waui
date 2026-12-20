@@ -12,7 +12,7 @@
 //   view:     a centered column (1): the "todos" header (2), a left-align
 //             wrapper column (3) holding the active column (4) and the done
 //             column (5), and the footer row (6) with the count (7, small),
-//             the input (8), the add button (9, positive), and the clear
+//             the input (13), the add button (9, positive), and the clear
 //             button (10, negative). The wrapper and the lists are left-
 //             align, so every row shares a left edge while the wrapper, the
 //             header, and the footer stay centered.
@@ -20,8 +20,8 @@
 //             is empty) and clears the field; 10 clears the done column; a
 //             row's checkbox (101+4i) moves the todo between the columns;
 //             its delete (103+4i) removes it
-//   on-text:  8 stores the host's whole buffer
-//   on-input-submit: 8 (the input's enter) adds, as the button does
+//   on-text:  13 stores the host's whole buffer
+//   on-input-submit: 13 (the input's enter) adds, as the button does
 //   changes:  the diff: the new or moved nodes, the count, the input's
 //             content, and the removed ids (the whole tree on first contact)
 //   on-tick:  nothing (a todo list has no clock)
@@ -33,7 +33,7 @@
 // children's ids do not, so a move re-parents them. The static structure is
 // 1 (the outer column), 2 (the header), 3 (the left-align wrapper), 4 and 5
 // (the lists), and 6 (the footer); the footer's count, input, add, and clear
-// are 7, 8, 9, and 10.
+// are 7, 13, 9, and 10 (13, not 8: the switcher's trigger takes 8).
 //
 // **The order.** Both columns are newest-first (a new or moved node lands at
 // its index among the parent's children, per `wit/`), so `view()` and the
@@ -47,7 +47,8 @@
 //
 // The shared title line omits itself when the component runs inside a
 // window (the world's `embedded`): the host's window title bar takes its
-// place.
+// place. The title line's switcher (web-host only) opens a dialog to
+// navigate the host to a different host, demo, or producer.
 
 import { cabi_post_changes, cabi_post_view, cabi_realloc } from '../abi/arena';
 import {
@@ -62,8 +63,9 @@ import {
   SIZE_SMALL,
   STRETCH_BOTH,
 } from '../abi/node';
-import { embedded, hostName } from '../abi/root';
+import { embedded, hostName, navigate } from '../abi/root';
 import { readUtf8 } from '../abi/utf8';
+import { DEMOS, HOSTS, PRODUCERS, dialog, trigger } from '../ui/switcher';
 import { title_line } from '../ui/title';
 import { button, diffOf, h, input, spacer, text, viewOf, Widget } from '../ui/tree';
 
@@ -78,7 +80,7 @@ const ACTIVE_COL = 4;
 const DONE_COL = 5;
 const FOOTER = 6;
 const COUNT = 7;
-const INPUT = 8;
+const INPUT = 13;
 const ADD = 9;
 const CLEAR = 10;
 // The shared title line: the row (12) and its repo link (11). The row ids
@@ -86,6 +88,10 @@ const CLEAR = 10;
 // spacers are id-less.
 const TITLE = 12;
 const LINK = 11;
+
+// This build's producer: the title line's `host: ... ({producer})` and the
+// switcher's producer selection.
+const PRODUCER = 'as';
 
 /// One todo. `idx` is its creation index, the source of its node ids (never
 /// reused); `label` is the typed text or a preset; `done` picks its column
@@ -132,6 +138,16 @@ var clearBtn = button('clear done', COLOR_NEGATIVE, SIZE_MEDIUM).id(CLEAR);
 var inputField = input('').id(INPUT);
 inputField.reserve(64);
 inputField.width(12);
+
+// The switcher dialog's open state.
+var switcherOpen: i32 = 0;
+// The switcher's host, producer, and demo selections (0-based). The host and
+// producer are initialized once to the current host and producer; the demo
+// starts on the current demo (todo, the third of the four).
+var switcherHost: i32 = 0;
+var switcherProducer: i32 = 0;
+var switcherDemo: i32 = 2;
+var switcherInited: i32 = 0; // whether the selections are initialized
 
 /// Seed the lists once: the first three presets, the last one done, added
 /// in index order (so the newest, 1, sits at the front of the active list).
@@ -200,12 +216,44 @@ function withFront(list: Todo[], t: Todo): Todo[] {
   return out;
 }
 
+/// Initialize the switcher's host and producer selections once, to the current
+/// host and producer (the demo selection is the static `switcherDemo`). The
+/// host is constant for the session, so the first call wins.
+function switcherInitedOnce(): void {
+  if (switcherInited == 1) return;
+  switcherInited = 1;
+  const host = hostName();
+  switcherHost = host == 'web' ? 0 : host == 'tui' ? 1 : host == 'iced' ? 2 : 0;
+  switcherProducer = PRODUCER == 'rust' ? 0 : PRODUCER == 'as' ? 1 : 2;
+}
+
+/// The switcher dialog (id 30), with the current selections.
+function switcherDialog(): Widget {
+  switcherInitedOnce();
+  return dialog(switcherHost, switcherProducer, switcherDemo);
+}
+
+/// The switcher dialog, as the root's trailing child: a list, so it splices in
+/// nothing while closed.
+function switcherKids(): Widget[] {
+  if (switcherOpen == 1) {
+    return [switcherDialog()];
+  }
+  return [];
+}
+
 /// The shared title line, the column's first child: omitted when the host
-/// reports `embedded` (the window's title bar takes its place).
+/// reports `embedded` (the window's title bar takes its place). The switcher
+/// trigger (id 8) is a web-host-only extra.
 function titleKids(): Widget[] {
   const kids: Widget[] = [];
   if (!embedded()) {
-    kids.push(title_line(TITLE, hostName(), 'todo', 'as', LINK, []));
+    const host = hostName();
+    const extra: Widget[] = [];
+    if (host == 'web') {
+      extra.push(trigger());
+    }
+    kids.push(title_line(TITLE, host, 'todo', PRODUCER, LINK, extra));
   }
   return kids;
 }
@@ -237,6 +285,7 @@ function tree(): Widget {
         {clearBtn}
       </row>
       {spacer()}
+      {switcherKids()}
     </column>
   );
 }
@@ -269,6 +318,19 @@ function addEntry(): void {
 
 export function onclick(id: i32): void {
   // → `on-click` after the export rename
+  // The switcher: the trigger (8) opens its dialog, the dialog (its backdrop
+  // or its close button) closes itself; the pickers (31, 32, 33) report
+  // through `on-select` — the arms keep a click on one out of the
+  // row-children logic below.
+  if (id == 8) {
+    switcherOpen = 1;
+    return;
+  }
+  if (id == 30 || id == 34) {
+    switcherOpen = 0;
+    return;
+  }
+  if (id == 31 || id == 32 || id == 33) return;
   if (id == ADD) {
     addEntry();
     return;
@@ -337,8 +399,21 @@ export function oninputsubmit(id: i32): void {
   }
 }
 
-// → `on-select` after the export rename. No picker, so ignored.
-export function onselect(_id: i32, _index: i32): void {}
+// → `on-select` after the export rename. The switcher's pickers (host 31,
+// producer 32, demo 33): update the selection, then navigate to the chosen
+// (host, demo, producer).
+export function onselect(id: i32, index: i32): void {
+  if (id == 31) {
+    switcherHost = index;
+  } else if (id == 32) {
+    switcherProducer = index;
+  } else if (id == 33) {
+    switcherDemo = index;
+  } else {
+    return;
+  }
+  navigate(HOSTS[switcherHost], DEMOS[switcherDemo], PRODUCERS[switcherProducer]);
+}
 
 // → `on-tick` after the export rename.
 export function ontick(): void {}
@@ -349,12 +424,18 @@ export function ondoubleclick(_id: i32): void {}
 export function onwindowclose(_window: i32): void {}
 
 // → `on-pointer-down`/`on-pointer-move`/`on-pointer-up`/`on-key` after the
-// export rename. This demo manages no pointer-driven or key-driven UI, so all
-// four are ignored. `on-key` takes a string in the module's memory (the host
-// allocates it), so the buffer is freed (../abi/arena).
+// export rename. The pointer events are ignored (this demo manages no
+// pointer-driven UI). `on-key` takes a string in the module's memory (the
+// host allocates it), so the buffer is freed (../abi/arena); Escape closes
+// the switcher dialog.
 export function onpointerdown(_id: i32, _x: i32, _y: i32): void {}
 export function onpointermove(_x: i32, _y: i32): void {}
 export function onpointerup(_x: i32, _y: i32): void {}
-export function onkey(_ptr: i32, _len: i32): void {
-  cabi_realloc(_ptr, _len, 1, 0);
+export function onkey(ptr: i32, len: i32): void {
+  const key = readUtf8(ptr, len);
+  cabi_realloc(ptr, len, 1, 0);
+  // Escape closes the switcher dialog.
+  if (key == 'Escape') {
+    switcherOpen = 0;
+  }
 }

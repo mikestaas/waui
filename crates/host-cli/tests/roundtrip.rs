@@ -743,7 +743,7 @@ fn todo_roundtrip_as() {
         build_component_as("demo-todo");
         instantiate(&engine, &mut store, &component_path_as("demo-todo"))
     };
-    assert_todo_roundtrip(&mut app, &mut store, 8);
+    assert_todo_roundtrip(&mut app, &mut store, 13);
 }
 
 #[test]

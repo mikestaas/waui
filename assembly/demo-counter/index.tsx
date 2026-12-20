@@ -12,7 +12,8 @@
 //
 // The shared title line omits itself when the component runs inside a
 // window (the world's `embedded`): the host's window title bar takes its
-// place.
+// place. The title line's switcher (web-host only) opens a dialog to
+// navigate the host to a different host, demo, or producer.
 
 import { cabi_post_changes, cabi_post_view, cabi_realloc } from '../abi/arena';
 import {
@@ -23,7 +24,9 @@ import {
   SIZE_MEDIUM,
   STRETCH_BOTH,
 } from '../abi/node';
-import { embedded, hostName } from '../abi/root';
+import { embedded, hostName, navigate } from '../abi/root';
+import { readUtf8 } from '../abi/utf8';
+import { DEMOS, HOSTS, PRODUCERS, dialog, trigger } from '../ui/switcher';
 import { title_line } from '../ui/title';
 import { Widget, diffOf, h, spacer, text, viewOf } from '../ui/tree';
 
@@ -40,23 +43,69 @@ const DEC = 4;
 const TITLE = 6;
 const LINK = 5;
 
+// This build's producer: the title line's `host: ... ({producer})` and the
+// switcher's producer selection.
+const PRODUCER = 'as';
+
 var value: i32 = 0;
 /// The readout, the only state-dependent node. A module global, so it
 /// survives between exports; the box and buttons are local to the call.
 var readout = text('', COLOR_NEUTRAL, SIZE_LARGE).id(READOUT);
 readout.reserve(16); // "-2147483648" is 11 bytes
 
+// The switcher dialog's open state.
+var switcherOpen: i32 = 0;
+// The switcher's host, producer, and demo selections (0-based). The host and
+// producer are initialized once to the current host and producer; the demo
+// starts on the current demo (counter, the first of the four).
+var switcherHost: i32 = 0;
+var switcherProducer: i32 = 0;
+var switcherDemo: i32 = 0;
+var switcherInited: i32 = 0; // whether the selections are initialized
+
 /// The readout's label and color, derived from `value` (negative below zero).
 function applyReadout(v: i32): void {
   readout.label(`${v}`).style(v < 0 ? COLOR_NEGATIVE : COLOR_NEUTRAL, SIZE_LARGE);
 }
 
+/// Initialize the switcher's host and producer selections once, to the current
+/// host and producer (the demo selection is the static `switcherDemo`). The
+/// host is constant for the session, so the first call wins.
+function switcherInitedOnce(): void {
+  if (switcherInited == 1) return;
+  switcherInited = 1;
+  const host = hostName();
+  switcherHost = host == 'web' ? 0 : host == 'tui' ? 1 : host == 'iced' ? 2 : 0;
+  switcherProducer = PRODUCER == 'rust' ? 0 : PRODUCER == 'as' ? 1 : 2;
+}
+
+/// The switcher dialog (id 30), with the current selections.
+function switcherDialog(): Widget {
+  switcherInitedOnce();
+  return dialog(switcherHost, switcherProducer, switcherDemo);
+}
+
+/// The switcher dialog, as the root's trailing child: a list, so it splices in
+/// nothing while closed.
+function switcherKids(): Widget[] {
+  if (switcherOpen == 1) {
+    return [switcherDialog()];
+  }
+  return [];
+}
+
 /// The shared title line, the column's first child: omitted when the host
-/// reports `embedded` (the window's title bar takes its place).
+/// reports `embedded` (the window's title bar takes its place). The switcher
+/// trigger (id 8) is a web-host-only extra.
 function titleKids(): Widget[] {
   const kids: Widget[] = [];
   if (!embedded()) {
-    kids.push(title_line(TITLE, hostName(), 'counter', 'as', LINK, []));
+    const host = hostName();
+    const extra: Widget[] = [];
+    if (host == 'web') {
+      extra.push(trigger());
+    }
+    kids.push(title_line(TITLE, host, 'counter', PRODUCER, LINK, extra));
   }
   return kids;
 }
@@ -75,6 +124,7 @@ function tree(v: i32): Widget {
       {readout}
       <button id={DEC} label="-" color={COLOR_NEGATIVE} size={SIZE_MEDIUM} />
       {spacer()}
+      {switcherKids()}
     </column>
   );
 }
@@ -89,6 +139,16 @@ export function changes(): i32 {
 
 export function onclick(id: i32): void {
   // → `on-click` after the export rename
+  // The switcher: the trigger (8) opens its dialog, the dialog (its backdrop
+  // or its close button) closes itself.
+  if (id == 8) {
+    switcherOpen = 1;
+    return;
+  }
+  if (id == 30 || id == 34) {
+    switcherOpen = 0;
+    return;
+  }
   const delta = id == INC ? 1 : id == DEC ? -1 : 0;
   // State only: the next build re-derives the readout, the diff reports it.
   if (delta != 0) {
@@ -105,8 +165,21 @@ export function ontext(_id: i32, _ptr: i32, _len: i32): void {
 // → `on-input-submit` after the export rename. No input, so ignored.
 export function oninputsubmit(_id: i32): void {}
 
-// → `on-select` after the export rename. No picker, so ignored.
-export function onselect(_id: i32, _index: i32): void {}
+// → `on-select` after the export rename. The switcher's pickers (host 31,
+// producer 32, demo 33): update the selection, then navigate to the chosen
+// (host, demo, producer).
+export function onselect(id: i32, index: i32): void {
+  if (id == 31) {
+    switcherHost = index;
+  } else if (id == 32) {
+    switcherProducer = index;
+  } else if (id == 33) {
+    switcherDemo = index;
+  } else {
+    return;
+  }
+  navigate(HOSTS[switcherHost], DEMOS[switcherDemo], PRODUCERS[switcherProducer]);
+}
 
 export function ontick(): void {} // → `on-tick` after the export rename
 
@@ -116,12 +189,18 @@ export function ondoubleclick(_id: i32): void {}
 export function onwindowclose(_window: i32): void {}
 
 // → `on-pointer-down`/`on-pointer-move`/`on-pointer-up`/`on-key` after the
-// export rename. This demo manages no pointer-driven or key-driven UI, so all
-// four are ignored. `on-key` takes a string in the module's memory (the host
-// allocates it), so the buffer is freed (../abi/arena).
+// export rename. The pointer events are ignored (this demo manages no
+// pointer-driven UI). `on-key` takes a string in the module's memory (the
+// host allocates it), so the buffer is freed (../abi/arena); Escape closes
+// the switcher dialog.
 export function onpointerdown(_id: i32, _x: i32, _y: i32): void {}
 export function onpointermove(_x: i32, _y: i32): void {}
 export function onpointerup(_x: i32, _y: i32): void {}
-export function onkey(_ptr: i32, _len: i32): void {
-  cabi_realloc(_ptr, _len, 1, 0);
+export function onkey(ptr: i32, len: i32): void {
+  const key = readUtf8(ptr, len);
+  cabi_realloc(ptr, len, 1, 0);
+  // Escape closes the switcher dialog.
+  if (key == 'Escape') {
+    switcherOpen = 0;
+  }
 }
