@@ -372,7 +372,7 @@ the site chrome, the demos, and the contract gaps.
   hosts have no page, and the switcher is hidden there.
 - [ ] the title bar should be across the top of the screen on all (non-embedded) demos - the main content should remain centered
 - [x] demo switcher trigger should say something like “switch demo”
-- [ ] demo switcher should appear on all demos with a title bar
+- [x] demo switcher should appear on all demos with a title bar
 - [ ] demo switcher should appear on the iced and tui web versions
 - [ ] demo switcher should be triggered by enter key
 - [x] demo switcher dialog should have a title
