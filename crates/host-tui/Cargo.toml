@@ -54,7 +54,7 @@ wasmtime = { version = "49", default-features = false, features = ["anyhow", "ru
 ratatui = { version = "0.30", default-features = false, features = ["all-widgets", "layout-cache", "macros", "underline-color", "std"] }
 wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
-web-sys = { workspace = true, features = ["Window", "KeyboardEvent"] }
+web-sys = { workspace = true, features = ["Window", "KeyboardEvent", "Location"] }
 # `now_ms` on wasm32: `performance.now()`, mirroring the `std::time` API.
 web-time = { workspace = true }
 # The registry's icons for the browser's desktop: resvg rasterizes the SVG

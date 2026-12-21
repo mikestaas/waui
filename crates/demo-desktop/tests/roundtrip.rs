@@ -57,6 +57,10 @@ impl AppImports for Host {
     fn embedded(&mut self) -> bool {
         false
     }
+    // A native test harness, never a page.
+    fn has_page(&mut self) -> bool {
+        false
+    }
     fn schedule(&mut self, _period: u64) {}
 
     fn list_entries(&mut self) -> Vec<Entry> {

@@ -44,6 +44,10 @@ impl AppImports for Host {
     fn embedded(&mut self) -> bool {
         false
     }
+    // This host is a terminal, never a page: no switcher, no reload.
+    fn has_page(&mut self) -> bool {
+        false
+    }
     // This host has no timer: the request is ignored (see the header).
     fn schedule(&mut self, _period: u64) {}
     // This host runs no entries (see the header).

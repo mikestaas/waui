@@ -207,6 +207,9 @@ export function appImports(hooks = {}, getInstance) {
       // bar, so the app omits its own shared title line); 0 for a
       // top-level app. From the `embedded` hook; 0 without it.
       embedded: () => (hooks.embedded ? 1 : 0),
+      // The world's `has-page: func() -> bool` import: always 1 — the web
+      // host runs in a page (the app renders its demo switcher).
+      'has-page': () => 1,
       // The world's `list-entries: func() -> list<entry>` import. The
       // guest passes a return pointer; the host writes the 8-byte {ptr,
       // len} descriptor to it, with the entry records in the guest's

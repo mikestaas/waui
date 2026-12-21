@@ -48,6 +48,10 @@ impl AppImports for Host {
     fn embedded(&mut self) -> bool {
         false
     }
+    // A native test harness, never a page.
+    fn has_page(&mut self) -> bool {
+        false
+    }
     fn schedule(&mut self, period: u64) {
         self.last_period = period;
         self.calls += 1;

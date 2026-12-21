@@ -143,6 +143,11 @@ world app {
   /// avoid a second one.
   import embedded: func() -> bool;
 
+  /// `true` when the host runs inside a browser page (the component then
+  /// renders its demo switcher, and `navigate` will reload the page); `false`
+  /// on a native host (no page, no switcher).
+  import has-page: func() -> bool;
+
   /// The host's viewport size, in the host's units (pixels on the web
   /// host). A host with no notion of a viewport reports `(0, 0)`, which a
   /// component treats as unknown and skips viewport-dependent math (a

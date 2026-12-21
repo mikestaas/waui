@@ -245,6 +245,18 @@ impl AppImports for Host {
     fn embedded(&mut self) -> bool {
         self.embedded
     }
+    // The host's page, if any: the browser module runs in a page (a canvas);
+    // the native host has no page.
+    fn has_page(&mut self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            false
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            true
+        }
+    }
     fn schedule(&mut self, period: u64) {
         *self.wake.lock().unwrap() = Wake {
             rate_ms: period,
@@ -325,7 +337,39 @@ impl AppImports for Host {
     fn close_entry(&mut self, handle: u32) {
         self.panels.retain(|p| p.handle != handle);
     }
-    fn navigate(&mut self, _host: String, _demo: String, _producer: String) {}
+    // The host's side of a page reload: under a page (wasm32) it navigates to
+    // the chosen (host, demo, producer); natively there is no page, so the
+    // call is a no-op.
+    fn navigate(&mut self, host: String, demo: String, producer: String) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (host, demo, producer);
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(window) = web_sys::window() {
+                let location = window.location();
+                let here = location.pathname().unwrap_or_default();
+                // The host's page path: web is the root, tui/iced are
+                // subdirectories.
+                let path = match host.as_str() {
+                    "web" => "index.html",
+                    "tui" => "tui/index.html",
+                    "iced" => "iced/index.html",
+                    _ => "index.html",
+                };
+                // Under tui/ or iced/, the path is relative to that
+                // subdirectory.
+                let mut href = String::new();
+                if here.contains("/tui/") || here.contains("/iced/") {
+                    href.push_str("../");
+                }
+                href.push_str(path);
+                href.push_str(&format!("?demo={demo}&producer={producer}"));
+                let _ = location.set_href(&href);
+            }
+        }
+    }
 }
 
 /// Load the entry's component: from the host's component map when it has
