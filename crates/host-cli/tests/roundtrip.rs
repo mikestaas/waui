@@ -466,8 +466,8 @@ fn changes_bootstraps_without_view_wat() {
 /// The todo's contract: the structural diff — add (a new row and its
 /// children), remove (a row and its children), and re-parent (a moved row's
 /// children keep their ids, new parent) — plus the count. `input_id` is the
-/// input field's id: 13 in the Rust build (8 in the AssemblyScript and WAT
-/// builds, until the switcher lands there and renumbers them).
+/// input field's id: 13 (the switcher's trigger takes 8, so the input moved
+/// from 8 to 13 when it landed).
 fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>, input_id: u32) {
     use waui::ui::widget::{Color, Size};
 
@@ -781,7 +781,7 @@ fn todo_roundtrip_wat() {
         build_component_wat("demo-todo");
         instantiate(&engine, &mut store, &component_path_wat("demo-todo"))
     };
-    assert_todo_roundtrip(&mut app, &mut store, 8);
+    assert_todo_roundtrip(&mut app, &mut store, 13);
 }
 
 #[test]
