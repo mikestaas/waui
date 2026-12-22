@@ -370,7 +370,7 @@ the site chrome, the demos, and the contract gaps.
   pickers need a navigate capability on the app world: the web host
   reloads the page with new `?demo=` / `?producer=` params; the native
   hosts have no page, and the switcher is hidden there.
-- [ ] the title bar should be across the top of the screen on all (non-embedded) demos - the main content should remain centered
+- [x] the title bar should be across the top of the screen on all (non-embedded) demos - the main content should remain centered
 - [x] demo switcher trigger should say something like “switch demo”
 - [x] demo switcher should appear on all demos with a title bar
 - [x] demo switcher should appear on the iced and tui web versions

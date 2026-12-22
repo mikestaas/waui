@@ -30,9 +30,20 @@
           system-ui,
           sans-serif;
       }
+      /* The app fills the viewport: a root that stretches both axes fills
+         it, and the padding is the page's margin (the iced host's canvas
+         margin). border-box keeps the padding inside the 100vw/100vh box,
+         so the viewport is never overflowed. */
       #app {
+        box-sizing: border-box;
         padding: 2rem;
         position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
       }
       /* The loading label: the boot is async, so the page is blank until the
          first frame. Fixed, not a second grid child — the body's grid would
@@ -45,30 +56,21 @@
         pointer-events: none;
       }
       /* The windowing side of the `app` world (a registry the host can
-         open): the app fills the viewport, so a root that stretches both
-         axes fills it, and the page's padding is the host's standalone
-         presentation, not part of the viewport. app.js sets the class. */
+         open). The padding is a standalone presentation, not part of the
+         viewport, so the registry drops it. app.js sets the class. */
       #app.waui-registry {
         padding: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        width: 100vw;
-        height: 100vh;
-        overflow: hidden;
       }
-      /* The app's root, as a flex item of the registry-mode #app (a column):
+      /* The app's root, as a flex item of #app (a column):
          the contract's `stretch` token is relative to the root's own
          direction, and flexbox sizes an item on its parent's axes, so the
          mapping depends on both. `main` is the root's axis, `cross` the
          other; a matching child's main is #app's main (flex-grow), a
          mismatched child's main is #app's cross (align-self). */
-      #app.waui-registry
-        > :is(.waui-column.waui-stretch-main, .waui-row.waui-stretch-cross, .waui-stretch-both) {
+      #app > :is(.waui-column.waui-stretch-main, .waui-row.waui-stretch-cross, .waui-stretch-both) {
         flex-grow: 1;
       }
-      #app.waui-registry
-        > :is(.waui-row.waui-stretch-main, .waui-column.waui-stretch-cross, .waui-stretch-both) {
+      #app > :is(.waui-row.waui-stretch-main, .waui-column.waui-stretch-cross, .waui-stretch-both) {
         align-self: stretch;
       }
       .waui {
@@ -98,7 +100,8 @@
       }
       .waui-align-center {
         align-items: center;
-        justify-content: center;
+        /* Content that exceeds the area anchors to the start (the iced host's overflow behavior), never clipped at both edges. */
+        justify-content: safe center;
       }
       .waui-align-end {
         align-items: end;
