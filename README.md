@@ -374,7 +374,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] demo switcher trigger should say something like “switch demo”
 - [x] demo switcher should appear on all demos with a title bar
 - [x] demo switcher should appear on the iced and tui web versions
-- [ ] demo switcher should be triggered by enter key
+- [x] demo switcher should be triggered by enter key
 - [x] demo switcher dialog should have a title
 - [x] demo switcher dialog pickers should have labels
 - [ ] arrow keys should move / resize windows when the grip is focussed on web / iced

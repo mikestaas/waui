@@ -87,8 +87,20 @@ for (const demo of demos) {
         expect(await terminalText(page)).toContain('│-│');
         // The readout line; `\s*$` for the cursor cell, which may trail it.
         expect(hasLine(await terminalText(page), /0\s*$/)).toBe(true);
-        // The ring seats on the title line's link (the first focusable); a
-        // tab moves it to "+", which enter then activates.
+        // The ring seats on the switcher trigger (the first stop: a pointer
+        // container with an id is a stop on every host). Enter activates it —
+        // a click on the standalone host — and opens the switcher dialog.
+        await press(page, 'Enter');
+        // The dialog's close button is the open marker (the trigger's own
+        // "switch demo" label is present in both states).
+        await expect.poll(() => terminalText(page)).toContain('close');
+        // Escape is a key the ring does not own: forwarded to the component,
+        // which closes the switcher.
+        await press(page, 'Escape');
+        await expect.poll(() => terminalText(page)).not.toContain('close');
+        // The ring re-seats on the trigger; two tabs walk it past the link to
+        // "+", which enter then activates.
+        await press(page, 'Tab');
         await press(page, 'Tab');
         await press(page, 'Enter');
         await expect.poll(async () => hasLine(await terminalText(page), /1\s*$/)).toBe(true);
@@ -97,8 +109,11 @@ for (const demo of demos) {
         expect(t).toContain('0 ms');
         expect(t).toContain('│start│');
         // Enter starts it: the button flips to pause. The ring seats on the
-        // title line's link, so a tab first (enter on a link opens its URL
-        // and never reaches the component).
+        // switcher trigger (the first stop: a pointer container with an id is
+        // a stop on every host), so two tabs first (enter on the trigger opens
+        // the switcher, enter on the link opens its URL — neither reaches the
+        // button).
+        await press(page, 'Tab');
         await press(page, 'Tab');
         await press(page, 'Enter');
         await expect
@@ -113,10 +128,11 @@ for (const demo of demos) {
         expect(t).toContain('walk the dog');
         expect(t).toContain('buy milk');
         expect(t).toContain('2 left');
-        // Move the ring to the input field (the 8th stop: the title line's
-        // link precedes the six rows' checkbox/delete pairs) and type.
+        // Move the ring to the input field (the 9th stop: the switcher trigger
+        // and the title line's link precede the three rows' checkbox/delete
+        // pairs) and type.
         await focusTerminal(page);
-        for (let i = 0; i < 7; i++) {
+        for (let i = 0; i < 8; i++) {
           await page.keyboard.press('ArrowDown');
         }
         await page.keyboard.type('buy coffee');
