@@ -1507,9 +1507,14 @@
         (return)))
   )
 
-  ;; The windowing events (the `app` world): this demo opens no windows,
-  ;; so both are ignored.
-  (func (export "on-double-click") (param $id i32))
+  ;; A double-click on the switcher trigger (8) opens its dialog, as a single
+  ;; click does (the web host synthesizes a double-click for enter and space on
+  ;; the trigger).
+  (func (export "on-double-click") (param $id i32)
+    (if (i32.eq (local.get $id) (i32.const 8))
+      (then (global.set $switcher-open (i32.const 1))))
+  )
+  ;; The demo opens no windows, so a window close is ignored.
   (func (export "on-window-close") (param $window i32))
 
   ;; The pointer events (the `app` world): this demo manages no

@@ -2771,12 +2771,16 @@
   (func (export "on-tick"))
 
   ;; A double-clicked tile opens its entry (and takes the selection's ring);
-  ;; the help trigger opens the dialog (the hosts synthesize a double-click
-  ;; for a pointer stop's enter/space, so the keyboard path shares the click
-  ;; path).
+  ;; the switcher trigger (8) and the help trigger (9) open their dialogs (the
+  ;; hosts synthesize a double-click for a pointer stop's enter/space, so the
+  ;; keyboard path shares the click path).
   (func (export "on-double-click") (param $id i32)
     (local $i i32)
     (local $entries (ref null $entries))
+    (if (i32.eq (local.get $id) (i32.const 8))
+      (then
+        (global.set $switcher-open (i32.const 1))
+        (return)))
     (if (i32.eq (local.get $id) (i32.const 9))
       (then
         (global.set $help-open (i32.const 1))
