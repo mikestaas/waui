@@ -87,9 +87,9 @@ declare function navigate_raw(
   producerLen: i32,
 ): void;
 
-/// Direct the host to navigate to a different (host, demo, producer). The
-/// web host reloads the page; the native hosts ignore it. The buffers are
-/// arena-allocated and die with the next post.
+/// Direct the host to navigate to a different (host, demo, producer). The web
+/// host and the iced/tui hosts (under wasm32) reload the page; native hosts
+/// ignore it. The buffers are arena-allocated and die with the next post.
 export function navigate(host: string, demo: string, producer: string): void {
   const hCap = host.length * 4; // a UTF-16 char is at most 4 UTF-8 bytes
   const dCap = demo.length * 4;
