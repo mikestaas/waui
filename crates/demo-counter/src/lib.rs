@@ -219,10 +219,16 @@ impl Guest for Counter {
 
     fn on_tick() {}
 
-    // The windowing events (see the `app` world): this demo opens no
-    // windows, so both are ignored.
-    fn on_double_click(_id: u32) {}
+    // A double-click on the switcher trigger (8) opens its dialog, as a
+    // single click does (the web host synthesizes a double-click for enter
+    // and space on the trigger).
+    fn on_double_click(id: u32) {
+        if id == 8 {
+            SWITCHER_OPEN.store(true, Ordering::SeqCst);
+        }
+    }
 
+    // The demo opens no windows, so a window close is ignored.
     fn on_window_close(_window: u32) {}
 
     // The pointer channels (see the `app` world): this demo has no

@@ -829,10 +829,15 @@ impl Guest for Desktop {
         }
     }
 
-    // A double-clicked tile opens its entry; the help trigger opens the
-    // dialog. The hosts synthesize a double-click for a pointer stop's
-    // enter/space, so the keyboard path shares the click path.
+    // A double-clicked tile opens its entry; the switcher trigger (8) and
+    // the help trigger (9) open their dialogs. The hosts synthesize a
+    // double-click for a pointer stop's enter/space, so the keyboard path
+    // shares the click path.
     fn on_double_click(id: u32) {
+        if id == 8 {
+            SWITCHER_OPEN.store(true, Ordering::SeqCst);
+            return;
+        }
         if id == 9 {
             HELP_OPEN.store(true, Ordering::SeqCst);
             return;
