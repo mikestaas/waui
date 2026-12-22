@@ -9,9 +9,13 @@
   ;; canonical-ABI bool), no memory involved.
   (import "$root" "embedded" (func $embedded (result i32)))
 
+  ;; The world's `has-page`: a single i32 (the canonical-ABI bool). True on
+  ;; the web host and on iced/tui under wasm32, false on native hosts.
+  (import "$root" "has-page" (func $has-page (result i32)))
+
   ;; The world's `navigate(host, demo, producer)`: three (ptr, len) strings in
-  ;; the guest's memory; the host navigates (the web host reloads the page, the
-  ;; native hosts ignore it).
+  ;; the guest's memory; the host navigates (the web host and the iced/tui
+  ;; hosts, under wasm32, reload the page; native hosts ignore it).
   (import "$root" "navigate"
     (func $navigate (param i32) (param i32) (param i32)
       (param i32) (param i32) (param i32)))
@@ -271,24 +275,6 @@
       (then (global.set $embedded (call $embedded))))
     (global.get $embedded)
   )
-
-  ;; Whether the host is the web: the switcher's trigger (id 8) renders only
-  ;; there (the picker it replaces was web-host only). A length-guarded byte
-  ;; compare of the cached host name.
-  (func $is-web-host (result i32)
-    (local $name (ref $bytes))
-    (if (result i32) (ref.is_null (global.get $host-name))
-      (then (i32.const 0))
-      (else
-        (local.set $name (ref.cast (ref $bytes) (global.get $host-name)))
-        (if (result i32) (i32.ne (array.len (local.get $name)) (i32.const 3))
-          (then (i32.const 0))
-          (else
-            (i32.and
-              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 119)) ;; 'w'
-              (i32.and
-                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 101)) ;; 'e'
-                (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 98))))))))) ;; 'b'
 
   ;; The switcher's host selection, from the cached host name: web 0, tui 1,
   ;; iced 2, else 0. The host is constant for the session.
@@ -1004,12 +990,13 @@
       (then
         (global.set $switcher-host (call $host-index))
         (global.set $switcher-inited (i32.const 1))))
-    ;; The switcher's trigger renders with the title line, on the web host
-    ;; only: the other hosts have no page to navigate to.
-    (local.set $web (i32.and (local.get $ht) (call $is-web-host)))
+    ;; The switcher's trigger renders with the title line, only on a host
+    ;; with a page (web, or iced/tui in the browser); a native host has no
+    ;; page to navigate to.
+    (local.set $web (i32.and (local.get $ht) (call $has-page)))
     ;; The root and the five content nodes, the title line's four when
-    ;; present, the trigger and its label on the web host, and the switcher
-    ;; dialog's nine when open.
+    ;; present, the trigger and its label on a host with a page, and the
+    ;; switcher dialog's nine when open.
     (local.set $arr (array.new_default $flats
       (i32.add (i32.add (i32.add (i32.const 6)
         (i32.mul (local.get $ht) (i32.const 4)))
@@ -1068,7 +1055,7 @@
                   (call $host-label (ref.cast (ref $bytes) (global.get $host-name))) (ref.null $bytes) (i32.const 1)
                   (ref.null $opt-list) (i32.const 0))
         )
-        ;; The switcher's trigger (8), on the web host only: a container
+        ;; The switcher's trigger (8), on a host with a page: a container
         ;; (the id, the hit area) around an id-less label, with a pointer
         ;; cursor. A click on it opens the switcher dialog; it shifts the
         ;; link that follows.

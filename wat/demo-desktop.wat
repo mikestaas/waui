@@ -57,9 +57,12 @@
   ;; host allocates the name in the guest's memory (through `cabi_realloc`),
   ;; writes the bytes, and stores the descriptor there.
   (import "$root" "host-name" (func $host-name (param $ret-ptr i32)))
+  ;; The world's `has-page`: a single i32 (the canonical-ABI bool). True on
+  ;; the web host and on iced/tui under wasm32, false on native hosts.
+  (import "$root" "has-page" (func $has-page (result i32)))
   ;; `navigate(host, demo, producer)`: three (ptr, len) strings in the guest's
-  ;; memory; the host navigates (the web host reloads the page, the native
-  ;; hosts ignore it).
+  ;; memory; the host navigates (the web host and the iced/tui hosts, under
+  ;; wasm32, reload the page; native hosts ignore it).
   (import "$root" "navigate"
     (func $navigate (param i32) (param i32) (param i32)
       (param i32) (param i32) (param i32)))
@@ -1010,24 +1013,6 @@
                 (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 117)) ;; 'u'
                 (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 105))))))))) ;; 'i'
 
-  ;; Whether the host is the web: the switcher's trigger (id 8) renders only
-  ;; there (the picker it replaces was web-host only). A length-guarded byte
-  ;; compare of the cached host name.
-  (func $is-web-host (result i32)
-    (local $name (ref $bytes))
-    (if (result i32) (ref.is_null (global.get $host-name))
-      (then (i32.const 0))
-      (else
-        (local.set $name (ref.cast (ref $bytes) (global.get $host-name)))
-        (if (result i32) (i32.ne (array.len (local.get $name)) (i32.const 3))
-          (then (i32.const 0))
-          (else
-            (i32.and
-              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 119)) ;; 'w'
-              (i32.and
-                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 101)) ;; 'e'
-                (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 98))))))))) ;; 'b'
-
   ;; The switcher's host selection, from the cached host name: web 0, tui 1,
   ;; iced 2, else 0. The host is constant for the session.
   (func $host-index (result i32)
@@ -1134,10 +1119,10 @@
     (local $wins (ref $wins))
     ;; The root, the menu bar, its children (the word, the host label, the
     ;; help trigger and its glyph, the spacer, the count, and the link: seven),
-    ;; the area, and the grid: eleven. The web host adds the switcher's
-    ;; trigger and its label (two), so the base is eleven plus two on the web.
+    ;; the area, and the grid: eleven. A host with a page adds the switcher's
+    ;; trigger and its label (two), so the base is eleven plus two there.
     (local.set $total
-      (i32.add (i32.const 11) (i32.mul (i32.const 2) (call $is-web-host))))
+      (i32.add (i32.const 11) (i32.mul (i32.const 2) (call $has-page))))
     (local.set $entries (ref.cast (ref $entries) (global.get $entries)))
     (local.set $total (i32.add (local.get $total)
       (i32.div_u (i32.add (array.len (local.get $entries)) (i32.const 2)) (i32.const 3))))
@@ -1239,8 +1224,8 @@
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
     ;; The menu bar (2): the "waui" word, the combined host/producer label,
-    ;; the switcher's trigger (8, the web host only), the help trigger (9), a
-    ;; spacer (3), the window count (4), and the repo link (5) last.
+    ;; the switcher's trigger (8, on a host with a page), the help trigger (9),
+    ;; a spacer (3), the window count (4), and the repo link (5) last.
     (array.set $flats (local.get $arr) (i32.const 1)
       (struct.new $flat
         (i32.const 2) (i32.const 2) (i32.const 1)
@@ -1272,10 +1257,10 @@
         (i32.const 0)
         (call $host-label (ref.cast (ref $bytes) (global.get $host-name))) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
     ;; Past the host label, the menu bar's remaining children use a running
-    ;; cursor: the switcher's trigger (id 8) and its label render only on the
-    ;; web host, so they shift the positions of what follows.
+    ;; cursor: the switcher's trigger (id 8) and its label render only on a
+    ;; host with a page, so they shift the positions of what follows.
     (local.set $pos (i32.const 4))
-    (if (call $is-web-host)
+    (if (call $has-page)
       (then
         ;; The switcher's trigger (8): a container (the id, the hit area)
         ;; around an id-less label, with a pointer cursor — the help trigger's
