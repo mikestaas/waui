@@ -9,7 +9,7 @@
 // through the pointer and key channels: a title-bar drag moves a window, a grip
 // drag resizes it, a press raises it, the close marker (and Escape) closes it,
 // control+alt+tab cycles it (shift reverses), and a double-clicked tile opens
-// its entry. The menu bar's switcher (web-host only) opens a dialog to
+// its entry. The menu bar's switcher (page-host only) opens a dialog to
 // navigate the host to a different host, demo, or producer.
 //
 // The *content* of an opened window is not this component's: it is a separate
@@ -67,7 +67,7 @@ import {
   STRETCH_CROSS,
   STRETCH_MAIN,
 } from '../abi/node';
-import { hostName, navigate } from '../abi/root';
+import { hasPage, hostName, navigate } from '../abi/root';
 import { readUtf8, writeUtf8 } from '../abi/utf8';
 import { closeEntry, listEntries, openEntry, viewport } from '../abi/windowing';
 import { DEMOS, HOSTS, PRODUCERS, dialog as switcherDialog, trigger } from '../ui/switcher';
@@ -410,9 +410,9 @@ function menubar(nOpen: i32): Widget {
   const host = hostName();
   const plural = nOpen == 1 ? '' : 's';
   const extra: Widget[] = new Array<Widget>();
-  // The switcher trigger (id 8). Web-host only: the other hosts have no
-  // page to navigate to.
-  if (host == 'web') {
+  // The switcher trigger (id 8). Only on a host with a page (web, or
+  // iced/tui in the browser); a native host has no page to navigate to.
+  if (hasPage()) {
     extra.push(trigger());
   }
   // The help trigger as a container (the id, the hit area) around an id-less

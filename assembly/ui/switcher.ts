@@ -3,8 +3,9 @@
 //
 // The switcher navigates the host to a different (host, demo, producer): the
 // trigger (id 8) opens the dialog (id 30), whose three pickers — host (31),
-// producer (32), demo (33) — and close button (34) drive the navigation. The
-// web host reloads the page; the other hosts ignore it.
+// producer (32), demo (33) — and close button (34) drive the navigation.
+// The web host and the iced/tui hosts (under wasm32) reload the page; native
+// hosts ignore it.
 
 import {
   ALIGN_CENTER,

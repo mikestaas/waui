@@ -12,7 +12,7 @@
 //
 // The shared title line omits itself when the component runs inside a
 // window (the world's `embedded`): the host's window title bar takes its
-// place. The title line's switcher (web-host only) opens a dialog to
+// place. The title line's switcher (page-host only) opens a dialog to
 // navigate the host to a different host, demo, or producer.
 
 import { cabi_post_changes, cabi_post_view, cabi_realloc } from '../abi/arena';
@@ -24,7 +24,7 @@ import {
   SIZE_MEDIUM,
   STRETCH_BOTH,
 } from '../abi/node';
-import { embedded, hostName, navigate } from '../abi/root';
+import { embedded, hasPage, hostName, navigate } from '../abi/root';
 import { readUtf8 } from '../abi/utf8';
 import { DEMOS, HOSTS, PRODUCERS, dialog, trigger } from '../ui/switcher';
 import { title_line } from '../ui/title';
@@ -96,13 +96,14 @@ function switcherKids(): Widget[] {
 
 /// The shared title line, the column's first child: omitted when the host
 /// reports `embedded` (the window's title bar takes its place). The switcher
-/// trigger (id 8) is a web-host-only extra.
+/// trigger (id 8) renders only on a host with a page (web, or iced/tui in the
+/// browser); a native host has no page to navigate to.
 function titleKids(): Widget[] {
   const kids: Widget[] = [];
   if (!embedded()) {
     const host = hostName();
     const extra: Widget[] = [];
-    if (host == 'web') {
+    if (hasPage()) {
       extra.push(trigger());
     }
     kids.push(title_line(TITLE, host, 'counter', PRODUCER, LINK, extra));

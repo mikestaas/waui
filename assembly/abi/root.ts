@@ -1,9 +1,11 @@
 // The world's `import` side, in raw canonical-ABI form.
 //
-// The `waui:ui/app` world imports four host functions here: `now` (a clock
+// The `waui:ui/app` world imports five host functions here: `now` (a clock
 // in milliseconds), `schedule` (a refresh-period request, in ms; 0 = no
-// periodic wake), `host-name` (the host's name, a string), and `embedded`
-// (whether the host runs the component inside a window it opened, a bool).
+// periodic wake), `host-name` (the host's name, a string), `embedded`
+// (whether the host runs the component inside a window it opened, a bool),
+// and `has-page` (a bool: whether the host runs the component in a page it
+// can navigate).
 // At the core-module level a world-level import lives in the pseudo-module
 // `$root`, so each is exactly one `@external`.
 //
@@ -59,6 +61,17 @@ declare function embedded_raw(): i32;
 /// title bar, so an embedded component omits its own shared title line.
 export function embedded(): bool {
   return embedded_raw() != 0;
+}
+
+// The raw import: a single i32 (the canonical-ABI bool).
+@external('$root', 'has-page')
+declare function has_page_raw(): i32;
+
+/// Whether the host runs this component in a page it can navigate: true on
+/// the web host and on the iced/tui hosts under wasm32, false on native
+/// hosts. The switcher triggers a page navigation, so it renders only here.
+export function hasPage(): bool {
+  return has_page_raw() != 0;
 }
 
 // The raw import: three strings, (ptr, len) each, in declaration order
