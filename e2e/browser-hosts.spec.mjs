@@ -610,9 +610,10 @@ test.skip('tui host: desktop (rust) an arrow resizes the window from its grip', 
 }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  // The ring starts on the help trigger (the switcher's trigger is web-host
-  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // The ring starts on the switcher trigger (the first stop); three tabs walk
+  // it past the help trigger and the link to the first tile, and Enter opens
   // the counter.
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
@@ -647,9 +648,10 @@ test.skip('tui host: desktop (rust) an arrow resizes the window from its grip', 
 test.skip('tui host: desktop (rust) a corner drag resizes the window', async ({ page }) => {
   await page.goto('/tui/index.html?demo=desktop&producer=rust');
   await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
-  // The ring starts on the help trigger (the switcher's trigger is web-host
-  // only); two tabs walk it past the link to the first tile, and Enter opens
+  // The ring starts on the switcher trigger (the first stop); three tabs walk
+  // it past the help trigger and the link to the first tile, and Enter opens
   // the counter.
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
