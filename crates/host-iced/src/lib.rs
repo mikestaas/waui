@@ -721,7 +721,7 @@ fn focus_stops(
             // title bar, its grip): a stop with a ring, no activation (this
             // host has no keyboard move/resize).
             if let Some(i) = id {
-                if is_actionable(style) && (ctx.in_window || has_registry) {
+                if is_actionable(style) {
                     let kind = if is_tile(style) {
                         if has_registry && !ctx.in_window {
                             StopKind::Tile
@@ -4454,8 +4454,8 @@ mod focus_tests {
                 stop(80, StopKind::Link),
             ]
         );
-        // A standalone host has no tiles; a window's close marker is still a
-        // stop (a close).
+        // A standalone host has no tiles: the pointer containers (the two
+        // grid tiles, the window's close marker) are clickers.
         let mut stops = Vec::new();
         focus_stops(&tree, Surface::Main, false, &RingCtx::MAIN, &[], &mut stops);
         assert_eq!(
@@ -4472,7 +4472,7 @@ mod focus_tests {
                 .map(|s| s.kind)
                 .filter(|k| matches!(k, StopKind::Clicker))
                 .count(),
-            1
+            3
         );
     }
 

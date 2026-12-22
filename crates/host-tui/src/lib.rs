@@ -430,8 +430,8 @@ impl waui::ui::widget::Host for Host {}
 
 /// A container the app makes double-clickable: one the component marked
 /// `cursor: pointer` (the WIT's double-clickable marker, replacing the old
-/// id-range hack). The rule applies only on a multi-window host (a non-empty
-/// registry): a standalone demo's containers are not tiles.
+/// id-range hack). Callers apply the host restriction (a registry host,
+/// outside a window): a standalone demo's pointer containers are not tiles.
 fn is_tile(style: &ContainerStyle) -> bool {
     style.cursor == WCursor::Pointer
 }
@@ -1433,7 +1433,7 @@ fn render(
             // before the children so the content (the label, the close glyph)
             // renders on top and stays readable: a full border on a 2-cell-tall
             // bar would otherwise overwrite its only content row.
-            if id.is_some() && *id == focus && is_actionable(style) && (in_window || has_registry) {
+            if id.is_some() && *id == focus && is_actionable(style) {
                 render_chrome_ring(frame, area);
             }
             let placed = child_rects(area, *align, true, style, children, has_registry, in_window);
@@ -1458,7 +1458,7 @@ fn render(
             // before the children so the content renders on top and stays
             // readable: a full border on a 2-cell-tall bar would otherwise
             // overwrite its only content row.
-            if id.is_some() && *id == focus && is_actionable(style) && (in_window || has_registry) {
+            if id.is_some() && *id == focus && is_actionable(style) {
                 render_chrome_ring(frame, area);
             }
             let placed = child_rects(
@@ -2315,7 +2315,7 @@ fn focusables(
             // desktop), and the arrow keys nudge it (a move or resize).
             if let Some(i) = id {
                 let actionable = is_actionable(style);
-                if actionable && (ctx.in_window || has_registry) {
+                if actionable {
                     out.push(FocusTarget {
                         id: *i,
                         is_input: false,

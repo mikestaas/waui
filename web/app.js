@@ -128,15 +128,15 @@ function elFor(n, childrenOf, elements, inWindow = false) {
     if ((mainIsWidth ? n.w > 0 : n.h > 0) && (n.stretch === 'main' || n.stretch === 'both')) {
       el.style.flexGrow = '0';
     }
-    // An actionable node with an id, on a registry host, is a tab stop: the
-    // browser cycles through them with tab, and enter/space activates it (the
-    // keydown handler). A pointer node outside a window is a grid tile (a
-    // double-activation, an open); in a window it is the window's close
-    // marker (a single click, a close). A grab node is the window's title bar
-    // and a resize node its grip: tab stops with a focus ring, but no keyboard
-    // action here (this host has no move/resize). `inWindow` is in the dataset
-    // so the handler can tell the two pointer cases apart.
-    if (registry.length > 0 && ['pointer', 'grab', 'resize'].includes(n.cursor) && n.id !== null) {
+    // An actionable node with an id is a tab stop: the browser cycles through
+    // them with tab, and enter/space activates it (the keydown handler). A
+    // pointer node outside a window is a grid tile (a double-activation, an
+    // open); in a window it is the window's close marker (a single click, a
+    // close). A grab node is the window's title bar and a resize node its grip:
+    // tab stops with a focus ring, but no keyboard action here (this host has
+    // no move/resize). `inWindow` is in the dataset so the handler can tell the
+    // two pointer cases apart.
+    if (['pointer', 'grab', 'resize'].includes(n.cursor) && n.id !== null) {
       el.tabIndex = 0;
       if (inWindow) el.dataset.inWindow = '1';
     }
