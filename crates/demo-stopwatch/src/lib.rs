@@ -11,7 +11,7 @@
 //!
 //! The shared title line omits itself when the component runs inside a
 //! window (the world's `embedded`): the host's window title bar takes its
-//! place. The title line's switcher (web-host only) opens a dialog to
+//! place. The title line's switcher (page-host only) opens a dialog to
 //! navigate the host to a different host, demo, or producer.
 
 wit_bindgen::generate!({
@@ -49,6 +49,13 @@ fn host_name_cached() -> &'static str {
 fn embedded_cached() -> bool {
     static EMBEDDED: OnceLock<bool> = OnceLock::new();
     *EMBEDDED.get_or_init(embedded)
+}
+
+/// Whether this component runs in a page the host can navigate (the world's
+/// `has-page`), fetched once: it is constant for the session.
+fn has_page_cached() -> bool {
+    static HAS_PAGE: OnceLock<bool> = OnceLock::new();
+    *HAS_PAGE.get_or_init(has_page)
 }
 
 static START: AtomicU64 = AtomicU64::new(NOT_RUNNING);
@@ -137,9 +144,9 @@ fn tree(elapsed: u64, running: bool) -> Tree {
         Vec::new()
     } else {
         let mut extra: Vec<Tree> = Vec::new();
-        // The switcher trigger (id 8). Web-host only: the other hosts have no
-        // page to navigate to.
-        if host_name_cached() == "web" {
+        // The switcher trigger (id 8). Only on a host with a page (web, or
+        // iced/tui in the browser); a native host has no page to navigate to.
+        if has_page_cached() {
             extra.push(trigger());
         }
         vec![title_line(

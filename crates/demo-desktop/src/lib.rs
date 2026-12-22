@@ -7,7 +7,7 @@
 //! channels: a title-bar drag moves a window, a grip drag resizes it, a press
 //! raises it, the close marker (and Escape) closes it, control+alt+tab cycles
 //! it (shift reverses), and a double-clicked tile opens its entry. The menu
-//! bar's switcher (web-host only) opens a dialog to navigate the host to a
+//! bar's switcher (page-host only) opens a dialog to navigate the host to a
 //! different host, demo, or producer.
 //!
 //! The *content* of an opened window is not this component's: it is a separate
@@ -48,6 +48,13 @@ const PRODUCER: &str = "rust";
 fn host_name_cached() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(host_name).as_str()
+}
+
+/// Whether this component runs in a page the host can navigate (the world's
+/// `has-page`), fetched once: it is constant for the session.
+fn has_page_cached() -> bool {
+    static HAS_PAGE: OnceLock<bool> = OnceLock::new();
+    *HAS_PAGE.get_or_init(has_page)
 }
 
 /// The switcher's three current selections (host, producer, demo), as 0-based
@@ -415,7 +422,7 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
 
 /// The menu bar: the shared title line (the name, the host's name, the
 /// producer's name, the desktop's extras — the switcher trigger (id 8,
-/// web-host only), the help trigger (id 9), a spacer, and the window count —
+/// page-host only), the help trigger (id 9), a spacer, and the window count —
 /// and the repo link last) and its chrome (a fixed height, a high z, a
 /// border). The id-less nodes never diff, so only the trigger (8), the help
 /// trigger (9), the count (4), and the link (5) do. The link's id is the
@@ -424,9 +431,9 @@ fn tree(entries: &[EntryMeta], windows: &[Window]) -> Tree {
 fn menubar(n_open: usize) -> Tree {
     let (count, plural) = (n_open.to_string(), if n_open == 1 { "" } else { "s" });
     let mut extra: Vec<Tree> = Vec::new();
-    // The switcher trigger (id 8). Web-host only: the other hosts have no
-    // page to navigate to.
-    if host_name_cached() == "web" {
+    // The switcher trigger (id 8). Only on a host with a page (web, or
+    // iced/tui in the browser); a native host has no page to navigate to.
+    if has_page_cached() {
         extra.push(trigger());
     }
     // The help trigger as a container (the id, the hit area) around an
