@@ -184,9 +184,16 @@ export function onselect(id: i32, index: i32): void {
 
 export function ontick(): void {} // → `on-tick` after the export rename
 
-// → `on-double-click`/`on-window-close` after the export rename. This demo
-// opens no windows, so both are ignored.
-export function ondoubleclick(_id: i32): void {}
+// → `on-double-click` after the export rename. A double-click on the switcher
+// trigger (8) opens its dialog, as a single click does (the web host
+// synthesizes a double-click for enter and space on the trigger).
+export function ondoubleclick(id: i32): void {
+  if (id == 8) {
+    switcherOpen = 1;
+  }
+}
+// → `on-window-close` after the export rename. The demo opens no windows, so
+// a window close is ignored.
 export function onwindowclose(_window: i32): void {}
 
 // → `on-pointer-down`/`on-pointer-move`/`on-pointer-up`/`on-key` after the

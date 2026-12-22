@@ -728,10 +728,15 @@ export function onclick(id: i32): void {
   }
 }
 
-/// A double-clicked tile opens its entry; the help trigger opens the
-/// dialog. The hosts synthesize a double-click for a pointer stop's
-/// enter/space, so the keyboard path shares the click path.
+/// A double-clicked tile opens its entry; the switcher trigger (8) and
+/// the help trigger (9) open their dialogs. The hosts synthesize a
+/// double-click for a pointer stop's enter/space, so the keyboard path
+/// shares the click path.
 export function ondoubleclick(id: i32): void {
+  if (id == 8) {
+    switcherOpen = 1;
+    return;
+  }
   if (id == 9) {
     helpOpen = 1;
     return;
