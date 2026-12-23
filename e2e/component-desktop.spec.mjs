@@ -518,6 +518,41 @@ function defineDesktopTests(url) {
     await page.mouse.up();
     expect(await size()).toEqual([220, 260]);
   });
+
+  // Arrows move and resize a window from its chrome (a keyboard mirror of the
+  // pointer drag): on the grip they resize it, on the title bar they move it.
+  // The step is 8, 32 with shift. The window's geometry is the component's own
+  // (its positioned container's dataset), so the assertion reads the contract,
+  // not pixels.
+  test('arrows move and resize a window from its chrome', async ({ page }) => {
+    const tiles = page.locator('#app [data-id="6"] .waui-cursor-pointer');
+    await page.keyboard.press('Tab'); // the menu bar's switcher trigger
+    await page.keyboard.press('Tab'); // the help trigger
+    await page.keyboard.press('Tab'); // the menu bar's link
+    await page.keyboard.press('Tab'); // the first tile (counter)
+    await page.keyboard.press('Enter'); // open; focus lands on the "+" button
+    const w = win(page, 10000);
+    await expect(w).toHaveCount(1);
+    const geom = () =>
+      w.evaluate((el) => [el.dataset.x, el.dataset.y, el.dataset.w, el.dataset.h].map(Number));
+    const [x0, y0, w0, h0] = await geom();
+    // Tab to the "-" button, then to the grip (the window's last stop).
+    await page.keyboard.press('Tab');
+    await expect(w.locator('[data-id="10000"] button[data-id="4"]')).toBeFocused();
+    await page.keyboard.press('Tab'); // the grip
+    await expect(w.locator('[data-id="510000"]')).toBeFocused();
+    // Arrow-right grows the window by the fine step (8).
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(geom).toEqual([x0, y0, w0 + 8, h0]);
+    // Shift+arrow-right grows it by the coarse step (32).
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(geom).toEqual([x0, y0, w0 + 40, h0]);
+    // Tab wraps to the title bar (the window's first stop); arrow-left moves it.
+    await page.keyboard.press('Tab');
+    await expect(w.locator('[data-id="210000"]')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(geom).toEqual([x0 - 8, y0, w0 + 40, h0]);
+  });
 }
 
 for (const [url, producer] of PAGES) {

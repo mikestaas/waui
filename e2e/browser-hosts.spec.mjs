@@ -994,6 +994,57 @@ test('iced host: desktop (rust) enter on the close marker closes the window', as
   await expect.poll(countContent).toBeGreaterThan(0);
 });
 
+// Arrows move and resize a window from its chrome, on the iced host (a
+// keyboard mirror of the pointer drag). The canvas has no DOM geometry to
+// read, so the assertion reads pixels: the window is opaque, so growing it
+// adds non-background ink. The desktop is otherwise static, so the total
+// non-background area rises only when the window does.
+test('iced host: desktop (rust) arrows resize a window from its grip', async ({ page }) => {
+  await page.goto('/iced/index.html?demo=desktop&producer=rust');
+  const canvas = page.locator('canvas');
+  await canvas.waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  // A key lands only on the focused canvas: click the wallpaper.
+  const box = await canvas.boundingBox();
+  await page.mouse.click(box.x + 40, box.y + 240);
+  // The whole canvas's non-background ink (the theme's background is 26,27,38).
+  const totalInk = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      const tmp = document.createElement('canvas');
+      tmp.width = c.width;
+      tmp.height = c.height;
+      const ctx = tmp.getContext('2d');
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        if (
+          Math.abs(d[i] - 26) > 15 ||
+          Math.abs(d[i + 1] - 27) > 15 ||
+          Math.abs(d[i + 2] - 38) > 15
+        ) {
+          n++;
+        }
+      }
+      return n;
+    });
+  // Open the counter (Tab×4 + Enter); the ring seats on its "+" button.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  // Tab to the window's last stop (the grip): past the "−" button.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  const before = await totalInk();
+  // Arrow-right grows the window: the opaque body adds ink.
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(totalInk).toBeGreaterThan(before);
+});
+
 // The window-switching chords, on the iced host: control+alt+tab drops the
 // frontmost below the rest, control+alt+shift+tab raises the backmost to the
 // front. The two windows cascade on top of each other, and the front window's

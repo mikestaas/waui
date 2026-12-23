@@ -133,9 +133,9 @@ function elFor(n, childrenOf, elements, inWindow = false) {
     // pointer node outside a window is a grid tile (a double-activation, an
     // open); in a window it is the window's close marker (a single click, a
     // close). A grab node is the window's title bar and a resize node its grip:
-    // tab stops with a focus ring, but no keyboard action here (this host has
-    // no move/resize). `inWindow` is in the dataset so the handler can tell the
-    // two pointer cases apart.
+    // tab stops with a focus ring; arrows move and resize the window (the
+    // keydown handler synthesizes a drag). `inWindow` is in the dataset so the
+    // handler can tell the two pointer cases apart.
     if (['pointer', 'grab', 'resize'].includes(n.cursor) && n.id !== null) {
       el.tabIndex = 0;
       if (inWindow) el.dataset.inWindow = '1';
@@ -985,9 +985,9 @@ addEventListener('keydown', (e) => {
   );
   if (stop && el === stop && (e.key === 'Enter' || e.key === ' ')) {
     e.preventDefault();
-    // A grab/resize container (a title bar, a grip) has no keyboard action on
-    // this host (no move/resize): a no-op. The pointer branches close a
-    // window's marker or open a tile.
+    // A grab/resize container (a title bar, a grip) has no activation: a
+    // no-op (arrows move and resize it; see below). The pointer branches
+    // close a window's marker or open a tile.
     if (!stop.classList.contains('waui-cursor-pointer')) return;
     if (stop.dataset.inWindow === '1') {
       // A window's chrome (its close marker): a single click, a close.
@@ -1009,6 +1009,34 @@ addEventListener('keydown', (e) => {
       (slotEl(handle) ?? p.fallback)
         ?.querySelector('button[data-id], input[data-id], [tabindex]')
         ?.focus();
+    }
+    return;
+  }
+  // A focused grab/resize chrome (a title bar, a grip): an arrow moves or
+  // resizes the window. The host synthesizes a pointer drag (down at the
+  // stop, move by the step, up); the id picks move (title bar) vs resize
+  // (grip), and only the delta matters, so the press point is the stop's
+  // corner. Consumed: not forwarded to `on-key`.
+  if (
+    stop &&
+    el === stop &&
+    (stop.classList.contains('waui-cursor-grab') ||
+      stop.classList.contains('waui-cursor-resize')) &&
+    e.key.startsWith('Arrow')
+  ) {
+    e.preventDefault();
+    const r = stop.getBoundingClientRect();
+    const step = e.shiftKey ? 32 : 8;
+    const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+    const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+    const surface = surfaceOf(stop);
+    const api = apiOf(surface);
+    if (api) {
+      const id = Number(stop.dataset.id);
+      api.pointerDown(id, r.left, r.top);
+      api.pointerMove(r.left + dx, r.top + dy);
+      api.pointerUp(r.left + dx, r.top + dy);
+      refresh(surface);
     }
     return;
   }

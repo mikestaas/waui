@@ -377,7 +377,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] demo switcher should be triggered by enter key
 - [x] demo switcher dialog should have a title
 - [x] demo switcher dialog pickers should have labels
-- [ ] arrow keys should move / resize windows when the grip is focussed on web / iced
+- [x] arrow keys should move / resize windows when the grip is focussed on web / iced
 - [ ] help dialog doesn’t trigger on iced
 - [ ] **Component-directed focus.** The host owns focus (arrow keys, the
   mouse); a component can only report state, not move it.

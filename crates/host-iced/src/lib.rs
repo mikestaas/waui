@@ -563,8 +563,8 @@ enum StopKind {
     /// A window's chrome (its close marker): enter/space clicks it (a close).
     Clicker,
     /// A window's grab/resize chrome (its title bar, its grip): a tab stop
-    /// with a ring, no host activation (this host has no keyboard
-    /// move/resize).
+    /// with a ring; no activation, but arrows move and resize the window (a
+    /// synthesized drag).
     Chrome,
     /// A button: enter/space clicks it.
     Button,
@@ -718,8 +718,8 @@ fn focus_stops(
             // tile (a registry host, outside a window): enter opens its
             // entry. A pointer container in a window (its close marker):
             // enter clicks it (a close). A grab/resize container (a window's
-            // title bar, its grip): a stop with a ring, no activation (this
-            // host has no keyboard move/resize).
+            // title bar, its grip): a stop with a ring; no activation, but
+            // arrows move and resize the window.
             if let Some(i) = id {
                 if is_actionable(style) {
                     let kind = if is_tile(style) {
@@ -1628,6 +1628,12 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                 key.as_ref(),
                 iced::keyboard::Key::Named(Named::Enter | Named::Space)
             );
+            let is_arrow = matches!(
+                key.as_ref(),
+                iced::keyboard::Key::Named(
+                    Named::ArrowUp | Named::ArrowDown | Named::ArrowLeft | Named::ArrowRight
+                )
+            );
             let has_registry = !state.store.data().entries.is_empty();
             let mut stops = Vec::new();
             focus_stops(
@@ -1642,6 +1648,11 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
             // A focused stop still in the tree: the ring owns the key (tab
             // moves it, enter/space activate it); it is not forwarded.
             let in_ring = focused.is_some_and(|f| stops.iter().any(|s| (s.id, s.owner) == f));
+            // The focused stop's kind: how an activation key drives it, and
+            // whether an arrow moves or resizes it.
+            let kind = focused
+                .and_then(|f| stops.iter().find(|s| (s.id, s.owner) == f))
+                .map(|s| s.kind);
             // A tab held with control is the window-switching chord, which
             // the component owns, so it does not move the ring.
             if is_tab && !stops.is_empty() && !ctrl {
@@ -1674,10 +1685,6 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                 // owns the opening); an input has no activation (a focused
                 // field's keys are the field's, so it never gets here).
                 let (id, owner) = focused.unwrap();
-                let kind = stops
-                    .iter()
-                    .find(|s| (s.id, s.owner) == (id, owner))
-                    .map(|s| s.kind);
                 match kind {
                     Some(StopKind::Tile) => {
                         state
@@ -1715,6 +1722,34 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
                     // here.
                     _ => {}
                 }
+            } else if is_arrow && in_ring && kind == Some(StopKind::Chrome) {
+                // An arrow on a window's grab/resize chrome (its title bar,
+                // its grip): move or resize the window. The host synthesizes a
+                // pointer drag (down at the canvas center, move by the step,
+                // up); the id picks move (title bar) vs resize (grip), and only
+                // the delta matters, so the press point is the center. Not
+                // forwarded to `on-key`; the ring stays (the key is the ring's,
+                // not the component's).
+                let (id, owner) = focused.unwrap();
+                let size = canvas_size(has_registry);
+                let (cx, cy) = (size.width / 2.0, size.height / 2.0);
+                let step = if shift { 32.0 } else { 8.0 };
+                let (dx, dy) = match key.as_ref() {
+                    iced::keyboard::Key::Named(Named::ArrowUp) => (0.0, -step),
+                    iced::keyboard::Key::Named(Named::ArrowDown) => (0.0, step),
+                    iced::keyboard::Key::Named(Named::ArrowLeft) => (-step, 0.0),
+                    iced::keyboard::Key::Named(Named::ArrowRight) => (step, 0.0),
+                    _ => (0.0, 0.0),
+                };
+                drive_app(state, owner, |app, store| {
+                    app.call_on_pointer_down(&mut *store, id, cx as u32, cy as u32)
+                        .expect("on-pointer-down() failed");
+                    app.call_on_pointer_move(&mut *store, (cx + dx) as u32, (cy + dy) as u32)
+                        .expect("on-pointer-move() failed");
+                    app.call_on_pointer_up(&mut *store, (cx + dx) as u32, (cy + dy) as u32)
+                        .expect("on-pointer-up() failed");
+                });
+                main_woke = true;
             } else {
                 // A key the host has a name for is the component's (a window
                 // manager closes on Escape, and a tab with no stops raises
