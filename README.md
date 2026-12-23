@@ -378,7 +378,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] demo switcher dialog should have a title
 - [x] demo switcher dialog pickers should have labels
 - [x] arrow keys should move / resize windows when the grip is focussed on web / iced
-- [ ] help dialog doesn’t trigger on iced
+- [x] help dialog doesn’t trigger on iced
 - [ ] **Component-directed focus.** The host owns focus (arrow keys, the
   mouse); a component can only report state, not move it.
 - [ ] **Images, as a WIT `resource`.** The contract's `image` node carries a

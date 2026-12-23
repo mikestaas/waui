@@ -1325,21 +1325,49 @@ fn create_headless_renderer() -> Option<iced::Renderer> {
 /// `screenshot` rasterizes the recorded layers into a pixel buffer. The
 /// buffer is unpremultiplied RGBA at the canvas's logical size, 1x.
 pub fn render_png(state: &State) -> (u32, u32, Vec<u8>) {
-    use iced_runtime::core::renderer::Headless;
+    let size = canvas_size(!state.store.data().entries.is_empty());
+    let (width, height, rgba) = render_rgba(view(state), size);
+
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut frame = encoder
+        .write_header()
+        .expect("failed to write the PNG header");
+    frame
+        .write_image_data(&rgba)
+        .expect("failed to write the PNG");
+    drop(frame);
+    (width, height, png)
+}
+
+/// The frame's pixels (RGBA) for a built element at `size`: the layout,
+/// update, and draw path `render_png` runs, without the PNG encoding. The
+/// `update` (no events) collects any overlay: a dialog renders exclusively
+/// through its overlay, never in flow, and `build` alone leaves it unset, so
+/// a dialog would be missing from the frame.
+fn render_rgba(element: iced::Element<'_, Message>, size: iced::Size) -> (u32, u32, Vec<u8>) {
+    use iced_core::renderer::Headless;
 
     pin_dump_fonts();
 
     let mut renderer = create_headless_renderer().expect("no headless renderer");
 
-    let size = canvas_size(!state.store.data().entries.is_empty());
-
-    // Layout (text shaping runs through the renderer) and draw, the same
-    // path the window's event loop uses.
     let mut ui = iced_runtime::user_interface::UserInterface::build(
-        view(state),
+        element,
         size,
         iced_runtime::user_interface::Cache::new(),
         &mut renderer,
+    );
+    let mut clipboard = iced_core::clipboard::Null;
+    let mut messages = Vec::new();
+    ui.update(
+        &[],
+        iced::mouse::Cursor::Unavailable,
+        &mut renderer,
+        &mut clipboard,
+        &mut messages,
     );
     let style = theme::style();
     ui.draw(
@@ -1354,19 +1382,7 @@ pub fn render_png(state: &State) -> (u32, u32, Vec<u8>) {
     let width = size.width as u32;
     let height = size.height as u32;
     let rgba = renderer.screenshot(iced::Size::new(width, height), 1.0, style.background_color);
-
-    let mut png = Vec::new();
-    let mut encoder = png::Encoder::new(&mut png, width, height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut frame = encoder
-        .write_header()
-        .expect("failed to write the PNG header");
-    frame
-        .write_image_data(&rgba)
-        .expect("failed to write the PNG");
-    drop(frame);
-    (width, height, png)
+    (width, height, rgba)
 }
 
 /// Drive the component of `surface` (the main app, or the panel with
@@ -2675,6 +2691,18 @@ where
         wtree::State::new(())
     }
 
+    // The children's state trees are built here and reconciled in `diff` —
+    // the same contract as iced's containers. The overlay lays the children
+    // out against these trees, so a stateless placeholder would panic the
+    // first text downcast.
+    fn children(&self) -> Vec<wtree::Tree> {
+        self.children.iter().map(wtree::Tree::new).collect()
+    }
+
+    fn diff(&self, tree: &mut wtree::Tree) {
+        tree.diff_children(&self.children);
+    }
+
     fn size(&self) -> iced_core::Size<iced_core::Length> {
         iced_core::Size {
             width: iced_core::Length::Fixed(0.0),
@@ -2688,13 +2716,11 @@ where
 
     fn layout(
         &mut self,
-        tree: &mut iced_core::widget::Tree,
+        _tree: &mut iced_core::widget::Tree,
         _renderer: &iced::Renderer,
         _limits: &iced_core::layout::Limits,
     ) -> iced_core::layout::Node {
         // The overlay lays out the children; the widget's node is zero-size.
-        tree.children
-            .resize_with(self.children.len(), iced_core::widget::Tree::empty);
         iced_core::layout::Node::new(iced_core::Size::ZERO)
     }
 
@@ -4365,6 +4391,80 @@ mod cursor_tests {
                 panic!("the interface went outdated during update")
             }
         }
+    }
+
+    /// A dialog renders in a `render_png` frame: the dim backdrop over the
+    /// full viewport, and the centered panel (its border and text) over the
+    /// dimmed content. `build` alone leaves the overlay unset (the dialog
+    /// renders exclusively through it, never in flow), so without the
+    /// overlay-collecting `update` the frame is uniform background.
+    #[test]
+    fn render_png_shows_an_open_dialog() {
+        let dialog = Tree::Dialog(
+            Some(10),
+            WDirection::Column,
+            WAlign::Center,
+            vec![
+                Tree::Text(
+                    "waui".to_string(),
+                    WStyle {
+                        color: WColor::Accent,
+                        size: WSize::Large,
+                    },
+                ),
+                Tree::Text(
+                    "a window manager for web components".to_string(),
+                    WStyle {
+                        color: WColor::Dim,
+                        size: WSize::Small,
+                    },
+                ),
+                Tree::Button(
+                    Some(11),
+                    "close".to_string(),
+                    WStyle {
+                        color: WColor::Neutral,
+                        size: WSize::Medium,
+                    },
+                ),
+            ],
+        );
+        let root = Tree::Column(
+            Some(1),
+            WAlign::Start,
+            ContainerStyle {
+                stretch: WStretch::Both,
+                ..ContainerStyle::default()
+            },
+            vec![dialog],
+        );
+        let size = iced::Size::new(800.0, 600.0);
+        let assets = BTreeMap::new();
+        let element = view_tree(&root, false, &[], &assets, None);
+        let (w, h, rgba) = render_rgba(element, size);
+        assert_eq!((w, h), (800, 600));
+
+        // The canvas background (RGB); the screenshot is RGBA, row-major.
+        let px = |x: u32, y: u32| -> [u8; 3] {
+            let i = (y * w + x) as usize * 4;
+            [rgba[i], rgba[i + 1], rgba[i + 2]]
+        };
+        let max_channel = |c: [u8; 3]| c.iter().copied().max().unwrap();
+
+        // The backdrop (60% black) dims a corner far from the centered panel
+        // well below the plain background (max channel 38).
+        let corner = px(20, 20);
+        assert!(
+            max_channel(corner) < 20,
+            "expected a dimmed backdrop at the corner, got {corner:?}"
+        );
+        // The panel's border and text rise above the background and the
+        // backdrop: at least one pixel is clearly brighter.
+        let saw_panel = (0..h).flat_map(|y| (0..w).map(move |x| px(x, y))).any(|c| {
+            let m = max_channel(c);
+            m > 60
+        });
+        assert!(saw_panel, "expected the panel's border or text to render");
     }
 
     #[test]

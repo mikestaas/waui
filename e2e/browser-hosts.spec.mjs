@@ -816,6 +816,130 @@ test("tui host: desktop (rust) a press in a window's content raises it", async (
   await expect.poll(hasStart).toBe(false);
 });
 
+// The desktop's menu bar carries a help trigger that opens a dialog. On the
+// iced host it is canvas-drawn (no DOM), so the trigger is located by a pixel
+// scan and the opened dialog by the backdrop it dims. One producer: the dialog
+// is the host's, the producer only changes the desktop's own rendering.
+test('iced host: desktop (rust) the help trigger opens the dialog', async ({ page }) => {
+  await page.goto('/iced/index.html?demo=desktop&producer=rust');
+  const canvas = page.locator('canvas');
+  await canvas.waitFor({ timeout: 30_000 });
+  // The app canvas fills the viewport; wait for a presented frame with the
+  // menu bar, then for the grid's background entry fetches to settle.
+  await page.waitForFunction(
+    () => {
+      const c = document.querySelector('canvas');
+      if (!c || c.width < 960 || c.height < 600) return false;
+      const tmp = document.createElement('canvas');
+      tmp.width = c.width;
+      tmp.height = c.height;
+      const ctx = tmp.getContext('2d');
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let nonBackground = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        if (Math.abs(d[i] - 26) > 8 || Math.abs(d[i + 1] - 27) > 8 || Math.abs(d[i + 2] - 38) > 8) {
+          nonBackground++;
+        }
+      }
+      return nonBackground > 0;
+    },
+    null,
+    { timeout: 30_000 },
+  );
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+
+  // The help trigger "?": the menu-bar ink cluster with the largest following
+  // gap (the last element before the spacer that pushes the window count and
+  // the repo link to the right). Scan the menu bar's middle band (the app is
+  // laid out at the viewport's logical size, so 17px is its middle row); the
+  // point is returned in logical (page) coordinates.
+  const helpPoint = await page.evaluate(() => {
+    const c = document.querySelector('canvas');
+    const W = c.width,
+      H = c.height;
+    const dpr = W / window.innerWidth;
+    const tmp = document.createElement('canvas');
+    tmp.width = W;
+    tmp.height = H;
+    const ctx = tmp.getContext('2d');
+    ctx.drawImage(c, 0, 0);
+    const d = ctx.getImageData(0, 0, W, H).data;
+    const yTop = Math.round((12 / window.innerHeight) * H);
+    const yBot = Math.round((24 / window.innerHeight) * H);
+    const ink = (x) => {
+      for (let y = yTop; y <= yBot; y++) {
+        const i = (y * W + x) * 4;
+        if (Math.max(d[i], d[i + 1], d[i + 2]) > 60) return true;
+      }
+      return false;
+    };
+    const runs = [];
+    let start = -1;
+    for (let x = 0; x < W; x++) {
+      if (ink(x) && start < 0) start = x;
+      if (!ink(x) && start >= 0) {
+        runs.push([start, x - 1]);
+        start = -1;
+      }
+    }
+    if (start >= 0) runs.push([start, W - 1]);
+    // The cluster whose following gap is largest is the last element before the spacer.
+    let best = null,
+      bestGap = -1;
+    for (let i = 0; i < runs.length; i++) {
+      const gap = i + 1 < runs.length ? runs[i + 1][0] - runs[i][1] : -1;
+      if (gap > bestGap) {
+        bestGap = gap;
+        best = runs[i];
+      }
+    }
+    if (!best) return null;
+    return { x: (best[0] + best[1]) / 2 / dpr, y: 17 };
+  });
+  expect(helpPoint, 'the help trigger was not found in the menu bar').not.toBeNull();
+
+  // The backdrop (60% black) dims the background to a max channel under 20.
+  // Measured as a fraction of the presented frame, so it is independent of the
+  // display scale. No backdrop before the click: the background is the theme's
+  // #1a1b26 (max channel 38).
+  const dimFraction = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      const W = c.width,
+        H = c.height;
+      const tmp = document.createElement('canvas');
+      tmp.width = W;
+      tmp.height = H;
+      const ctx = tmp.getContext('2d');
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(0, 0, W, H).data;
+      let dim = 0,
+        total = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        total++;
+        if (Math.max(d[i], d[i + 1], d[i + 2]) < 20) dim++;
+      }
+      return dim / total;
+    });
+  expect(
+    await dimFraction(),
+    'a backdrop is present before the help trigger is clicked',
+  ).toBeLessThan(0.1);
+
+  // Click the trigger. The canvas fills the viewport, so its page origin is the
+  // viewport's; the point is in logical (page) coordinates.
+  const box = await canvas.boundingBox();
+  await page.mouse.click(box.x + helpPoint.x, box.y + helpPoint.y);
+
+  // The opened dialog's backdrop dims the background across the viewport.
+  // Before the fix the dialog's children were stateless and iced panicked
+  // downcasting them, so the frame kept the undimmed background.
+  await expect.poll(dimFraction, { timeout: 10_000 }).toBeGreaterThan(0.1);
+});
+
 test('iced host: desktop (rust) opens a window', async ({ page }) => {
   await page.goto('/iced/index.html?demo=desktop&producer=rust');
   const canvas = page.locator('canvas');
