@@ -165,6 +165,10 @@ pub struct Host {
     /// The world's `embedded` import: whether this host runs the component
     /// inside a window it opened.
     pub embedded: bool,
+    /// The world's `has-page` import: whether this host runs in a browser
+    /// page. The browser build always does; the native host never does,
+    /// unless `--page` (the parity selftest's native side).
+    pub page: bool,
 }
 
 /// The first window handle. The app uses a window's handle as the id of the
@@ -189,6 +193,7 @@ impl Default for Host {
             next_handle: HANDLE_BASE,
             viewport: (0, 0),
             embedded: false,
+            page: page_default(),
         }
     }
 }
@@ -205,6 +210,19 @@ fn engine_default() -> Engine {
     #[cfg(target_arch = "wasm32")]
     {
         Engine::new(&host_shared::pulley_config()).expect("failed to create the pulley engine")
+    }
+}
+
+/// The world's `has-page` default: the browser build runs in a page (a
+/// terminal); the native host has no page.
+pub fn page_default() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        true
     }
 }
 
@@ -246,6 +264,8 @@ impl Host {
             // The same size: a window's clamps are against the same terminal.
             viewport: self.viewport,
             embedded: true,
+            // The same page (a window runs in the same host).
+            page: self.page,
         }
     }
 }
@@ -261,16 +281,10 @@ impl AppImports for Host {
         self.embedded
     }
     // The host's page, if any: the browser module runs in a page (a terminal);
-    // the native host has no page.
+    // the native host has none, unless `--page` (the parity selftest's
+    // native side: the wasm host's compile-time page is what it matches).
     fn has_page(&mut self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            false
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            true
-        }
+        self.page
     }
     fn schedule(&mut self, period: u64) {
         *self.wake.lock().unwrap() = Wake {

@@ -1,6 +1,6 @@
 // Headless byte-parity gate for the browser iced host (Node): the wasm
 // host's `dump` PNG must be byte-identical to the native `host-iced
-// --dump` PNG — same component, same clicks, same fake clock.
+// --dump` PNG — same component, same clicks, same fake clock, same page.
 //
 //   node web/iced/selftest.mjs [host-iced binary] [components dir]
 //
@@ -116,7 +116,9 @@ function componentsJson(manifest, componentsDir) {
 const dumpCounter = { value: 0 };
 function nativeFrame(demo, clicks, doubleClicks, nowBase, nowStep, manifest) {
   const file = `/tmp/waui-host-iced-parity-${process.pid}-${dumpCounter.value++}.png`;
-  const args = ['--dump', file];
+  // `--page` matches the wasm host's compile-time page (the component gates
+  // its page-only nodes on it, so the two sides must agree).
+  const args = ['--dump', file, '--page'];
   if (nowBase !== null) args.push('--now', String(nowBase), String(nowStep));
   for (const id of clicks) args.push('--click', String(id));
   for (const id of doubleClicks ?? []) args.push('--double-click', String(id));

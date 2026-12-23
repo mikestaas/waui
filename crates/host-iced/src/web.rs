@@ -25,8 +25,8 @@ use wasmtime::Engine;
 use host_shared::{pulley_config, EntrySpec};
 
 use crate::{
-    apply_pending, canvas_size, load_symbol_font, new_state, render_png, subscription, theme,
-    update, view, Injected, State,
+    apply_pending, canvas_size, load_symbol_font, new_state, page_default, render_png,
+    subscription, theme, update, view, Injected, State,
 };
 
 // A web page is single-threaded, so a thread-local is a plain global. It
@@ -114,6 +114,7 @@ pub fn run(
         None,
         assets,
         components.clone(),
+        page_default(),
     );
     // The page's `components-add` handle on the live host's component map
     // (the state's arc moves into iced's event loop; this is the clone).
@@ -171,7 +172,14 @@ pub fn dump(
         .chain(double_clicks.iter().map(|&id| Injected::DoubleClick(id)))
         .collect();
     let mut state = new_state(
-        &engine, &component, entries, injected, fake_now, assets, components,
+        &engine,
+        &component,
+        entries,
+        injected,
+        fake_now,
+        assets,
+        components,
+        page_default(),
     );
     let mut task = iced::Task::none();
     apply_pending(&mut state, &mut task);

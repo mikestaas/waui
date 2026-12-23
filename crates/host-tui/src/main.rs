@@ -22,7 +22,9 @@
 //! `--key <name>` inject events before the frame or the interactive loop;
 //! `--now <base> <step>`
 //! fakes the host clock (each call advances `step` ms), so a `--dump` frame
-//! that reads the clock is deterministic.
+//! that reads the clock is deterministic. `--page` makes the host report a
+//! page (the browser's parity selftest runs the native side with it, to
+//! match the wasm host's compile-time one).
 
 use std::io::{self, stdout};
 use std::time::Duration;
@@ -40,9 +42,9 @@ use host_shared::EntrySpec;
 use host_tui::{
     active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
     focus_newest_window, focused_context, hit_test, input_content, is_double_click, link_href,
-    mark_active_pending, now_ms, open_url, owner_index, picker_state, pointer_pixels, report_input,
-    report_input_submit, report_select, reseat_active, reseat_opener_if_stale, step_focus,
-    target_rect, viewport_size, Host, ImageMode, Surface,
+    mark_active_pending, now_ms, open_url, owner_index, page_default, picker_state, pointer_pixels,
+    report_input, report_input_submit, report_select, reseat_active, reseat_opener_if_stale,
+    step_focus, target_rect, viewport_size, Host, ImageMode, Surface,
 };
 use ratatui_image::picker::Picker;
 
@@ -306,6 +308,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dump = args.iter().any(|a| a == "--dump");
     let mut width: Option<u16> = None;
+    let mut page = page_default();
     // Events injected before the frame or the interactive loop, in argument
     // order, like a pointer and keyboard would drive them.
     enum Injected {
@@ -322,6 +325,9 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--dump" => {}
+            "--page" => {
+                page = true;
+            }
             "--width" => {
                 if let Some(v) = args.get(i + 1) {
                     let w: u16 = v.parse().expect("--width takes a numeric column count");
@@ -450,7 +456,7 @@ fn main() {
         Some(p) => p,
         None => {
             eprintln!(
-                "usage: host-tui [--dump] [--width <n>] [--entry name=path] [--registry <manifest.json>] [--click <id>] [--double-click <id>] [--close <handle>] [--now <base> <step>] <component.wasm>"
+                "usage: host-tui [--dump] [--page] [--width <n>] [--entry name=path] [--registry <manifest.json>] [--click <id>] [--double-click <id>] [--close <handle>] [--now <base> <step>] <component.wasm>"
             );
             std::process::exit(2);
         }
@@ -468,6 +474,7 @@ fn main() {
     host.linker = linker.clone();
     host.entries = entries;
     host.fake_now = fake_now;
+    host.page = page;
     let mut store = Store::new(&engine, host);
     let app =
         App::instantiate(&mut store, &component, &linker).expect("failed to instantiate component");

@@ -15,6 +15,8 @@
 //! the interactive loop; `--dump <file.png>` renders one frame to a PNG and
 //! exits, headless;
 //! `--now <base> <step>` fakes the host clock (each call advances `step` ms).
+//! `--page` makes the host report a page (the browser's parity selftest
+//! runs the native side with it, to match the wasm host's compile-time one).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -23,20 +25,22 @@ use wasmtime::component::Component;
 use wasmtime::Engine;
 
 use host_iced::{
-    apply_pending, canvas_size, new_state, render_png, subscription, theme, update, view, Injected,
-    State,
+    apply_pending, canvas_size, new_state, page_default, render_png, subscription, theme, update,
+    view, Injected, State,
 };
 use host_shared::EntrySpec;
 
 /// The host's arguments: `--entry`, `--click`, `--double-click`, `--close`,
-/// and `--key` flags, an optional `--dump <file>`, an optional `--now <base>
-/// <step>`, and the component path. A bad argument exits with usage.
+/// `--key`, and `--page` flags, an optional `--dump <file>`, an optional
+/// `--now <base> <step>`, and the component path. A bad argument exits with
+/// usage.
 struct Args {
     path: String,
     entries: Vec<EntrySpec>,
     injected: Vec<Injected>,
     dump: Option<String>,
     now: Option<(u64, u64)>,
+    page: bool,
 }
 
 fn parse_args() -> Args {
@@ -45,6 +49,7 @@ fn parse_args() -> Args {
     let mut injected = Vec::new();
     let mut dump = None;
     let mut now = None;
+    let mut page = page_default();
     let mut path = None;
     let mut i = 0;
     while i < args.len() {
@@ -155,6 +160,9 @@ fn parse_args() -> Args {
                     std::process::exit(2);
                 }
             },
+            "--page" => {
+                page = true;
+            }
             other if !other.starts_with('-') => path = Some(other.to_string()),
             _ => {}
         }
@@ -164,7 +172,7 @@ fn parse_args() -> Args {
         Some(p) => p,
         None => {
             eprintln!(
-                "usage: host-iced [--entry <name=path>]... [--registry <manifest.json>] [--click <id>] [--double-click <id>] [--close <handle>] [--key <name>] [--dump <file.png>] [--now <base> <step>] <component.wasm>"
+                "usage: host-iced [--entry <name=path>]... [--registry <manifest.json>] [--click <id>] [--double-click <id>] [--close <handle>] [--key <name>] [--page] [--dump <file.png>] [--now <base> <step>] <component.wasm>"
             );
             std::process::exit(2);
         }
@@ -175,6 +183,7 @@ fn parse_args() -> Args {
         injected,
         dump,
         now,
+        page,
     }
 }
 
@@ -203,6 +212,7 @@ fn main() -> iced::Result {
             // The native host reads an entry's component from the
             // filesystem; the page's components are a browser concern.
             Arc::new(Mutex::new(BTreeMap::new())),
+            args.page,
         );
         let mut task = iced::Task::none();
         apply_pending(&mut state, &mut task);
@@ -232,6 +242,7 @@ fn boot() -> State {
         args.now,
         BTreeMap::new(),
         Arc::new(Mutex::new(BTreeMap::new())),
+        args.page,
     )
 }
 

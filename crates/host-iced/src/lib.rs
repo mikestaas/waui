@@ -155,6 +155,10 @@ pub struct Host {
     /// The world's `embedded` import: whether this host runs the component
     /// inside a window it opened.
     pub embedded: bool,
+    /// The world's `has-page` import: whether this host runs in a browser
+    /// page. The browser build always does; the native host never does,
+    /// unless `--page` (the parity selftest's native side).
+    pub page: bool,
 }
 
 /// The host's engine: the platform default natively (Cranelift for the
@@ -169,6 +173,19 @@ fn engine_default() -> Engine {
     #[cfg(target_arch = "wasm32")]
     {
         Engine::new(&host_shared::pulley_config()).expect("failed to create the pulley engine")
+    }
+}
+
+/// The world's `has-page` default: the browser build runs in a page (a
+/// canvas); the native host has no page.
+pub fn page_default() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        true
     }
 }
 
@@ -193,6 +210,7 @@ impl Default for Host {
             panels: Vec::new(),
             next_handle: HANDLE_BASE,
             embedded: false,
+            page: page_default(),
         }
     }
 }
@@ -231,6 +249,8 @@ impl Host {
             panels: Vec::new(),
             next_handle: HANDLE_BASE,
             embedded: true,
+            // The same page (a panel runs in the same host).
+            page: self.page,
         }
     }
 }
@@ -246,16 +266,10 @@ impl AppImports for Host {
         self.embedded
     }
     // The host's page, if any: the browser module runs in a page (a canvas);
-    // the native host has no page.
+    // the native host has none, unless `--page` (the parity selftest's
+    // native side: the wasm host's compile-time page is what it matches).
     fn has_page(&mut self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            false
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            true
-        }
+        self.page
     }
     fn schedule(&mut self, period: u64) {
         *self.wake.lock().unwrap() = Wake {
@@ -1045,7 +1059,9 @@ fn z_of(node: &Tree) -> u32 {
 }
 
 /// Instantiate the component and build the initial retained node list and
-/// widget tree from its `view()` snapshot.
+/// widget tree from its `view()` snapshot. `page` is read by the first
+/// `view()` (the component caches the `has-page` result), so it must be the
+/// host's final value here, not patched in afterwards.
 pub fn new_state(
     engine: &Engine,
     component: &Component,
@@ -1054,6 +1070,7 @@ pub fn new_state(
     fake_now: Option<(u64, u64)>,
     assets: BTreeMap<String, Vec<u8>>,
     components: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
+    page: bool,
 ) -> State {
     let mut linker = Linker::new(engine);
     App::add_to_linker::<_, HasSelf<_>>(&mut linker, |host| host)
@@ -1074,6 +1091,7 @@ pub fn new_state(
             panels: Vec::new(),
             next_handle: HANDLE_BASE,
             embedded: false,
+            page,
         },
     );
     let app =

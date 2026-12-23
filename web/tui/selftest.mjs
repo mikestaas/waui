@@ -1,6 +1,6 @@
 // Headless byte-parity gate for the browser TUI host (Node): the wasm
 // host's `dump` frame must be byte-identical to the native `host-tui
-// --dump` frame — same component, same clicks, same fake clock.
+// --dump` frame — same component, same clicks, same fake clock, same page.
 //
 //   node web/tui/selftest.mjs [host-tui binary] [components dir]
 //
@@ -111,7 +111,9 @@ function componentsJson(manifest, componentsDir) {
 // `dump` applies, in the native binary's argv form. It runs from the repo
 // root so the manifest's relative paths (and the desktop's icons) resolve.
 function nativeFrame(demo, clicks, doubleClicks, nowBase, nowStep, width, manifest) {
-  const args = ['--dump'];
+  // `--page` matches the wasm host's compile-time page (the component gates
+  // its page-only nodes on it, so the two sides must agree).
+  const args = ['--dump', '--page'];
   if (width !== null) args.push('--width', String(width));
   if (nowBase !== null) args.push('--now', String(nowBase), String(nowStep));
   for (const id of clicks) args.push('--click', String(id));
