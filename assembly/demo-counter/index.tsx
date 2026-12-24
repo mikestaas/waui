@@ -131,7 +131,9 @@ function tree(v: i32): Widget {
 }
 
 export function view(): i32 {
-  return viewOf(tree(value));
+  // The + button (INC): the component directs the host's focus to it. The
+  // other demos direct no focus (the host seeds its own ring).
+  return viewOf(tree(value), INC);
 }
 
 export function changes(): i32 {

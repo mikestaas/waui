@@ -943,9 +943,14 @@ function lowerRemoved(last: FlatRec[], newRecs: FlatRec[], buf: i32, off: i32): 
 }
 
 /// Project the whole tree as a `view()` result: every node as a 60-byte node
-/// record in depth-first pre-order, behind a list descriptor. The snapshot
-/// becomes the next diff's reference (see `../README.md`).
-export function viewOf(root: Widget): i32 {
+/// record in depth-first pre-order, behind a list descriptor, and the id of
+/// the node the component wants focused (`focus`; `0` = none). The WIT's
+/// `view` returns the tuple (the list, the focus `option<u32>`); it flattens
+/// to four words, above the ABI's one-result limit, so the result is a
+/// pointer to a 16-byte block — the 8-byte list descriptor, then the focus
+/// option (a discriminant byte, padding, the id). The snapshot becomes the
+/// next diff's reference (see `../README.md`).
+export function viewOf(root: Widget, focus: i32 = 0): i32 {
   everExported = 1;
   const recs = new Array<FlatRec>();
   flatten(root, 0, recs);
@@ -953,7 +958,21 @@ export function viewOf(root: Widget): i32 {
   const n = count(root);
   const buf = arenaAlloc(n * 60);
   lower(root, 0, 0, buf, 0, 0);
-  return makeList(buf, n);
+  // The 16-byte return block: the list descriptor, then the focus option.
+  // Zeroed first: the arena is reused, and a stale discriminant would read
+  // as a focus the host applies.
+  const d = arenaAlloc(16);
+  store<i32>(d + 0, 0);
+  store<i32>(d + 4, 0);
+  store<i32>(d + 8, 0);
+  store<i32>(d + 12, 0);
+  store<i32>(d + 0, buf);
+  store<i32>(d + 4, n);
+  if (focus > 0) {
+    store<i8>(d + 8, 1);
+    store<i32>(d + 12, focus);
+  }
+  return d;
 }
 
 /// Project the diff channel: the record comparison against the last export,
