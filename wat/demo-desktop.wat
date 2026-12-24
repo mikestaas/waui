@@ -321,6 +321,27 @@
     (local.get $d)
   )
 
+  ;; The view's return block in the canonical ABI: a pointer to a 16-byte
+  ;; block, the 8-byte list descriptor then the focus option (a discriminant
+  ;; byte, padding, the id). The tuple's flat form is four words, above the
+  ;; ABI's one-result limit, so the whole result is a return pointer.
+  (func $make-view (param $buf i32) (param $n i32) (param $focus i32) (result i32)
+    (local $d i32)
+    (local.set $d (call $arena-alloc (i32.const 16)))
+    (i32.store (local.get $d) (local.get $buf))
+    (i32.store (i32.add (local.get $d) (i32.const 4)) (local.get $n))
+    ;; Zeroed first: the arena is reused, and a stale discriminant would read
+    ;; as a focus the host applies.
+    (i32.store (i32.add (local.get $d) (i32.const 8)) (i32.const 0))
+    (i32.store (i32.add (local.get $d) (i32.const 12)) (i32.const 0))
+    (if (call $nez (local.get $focus))
+      (then
+        (i32.store8 (i32.add (local.get $d) (i32.const 8)) (i32.const 1))
+        (i32.store (i32.add (local.get $d) (i32.const 12)) (local.get $focus))
+      ))
+    (local.get $d)
+  )
+
   ;; The host's viewport, into $vp-w/$vp-h. The return buffer is
   ;; arena-allocated (the canonical ABI's return region); it dies with the
   ;; next post. A host with no viewport reports (0, 0), which the callers
@@ -2622,7 +2643,8 @@
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $lp)
       ))
-    (call $make-list (local.get $buf) (local.get $n))
+    ;; Directs no focus (the host seeds its own ring).
+    (call $make-view (local.get $buf) (local.get $n) (i32.const 0))
   )
 
   (func (export "changes") (result i32)
