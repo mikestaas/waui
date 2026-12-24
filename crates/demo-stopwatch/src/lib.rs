@@ -182,12 +182,13 @@ component_ui::to_node!(wit);
 struct Stopwatch;
 
 impl Guest for Stopwatch {
-    fn view() -> Vec<Node> {
+    fn view() -> (Vec<Node>, Option<u32>) {
         let running = RUNNING.load(Ordering::Relaxed);
         let elapsed = elapsed();
         let t = tree(elapsed, running);
         component_ui::note_view(&t);
-        component_ui::lower(&t, to_node)
+        // The stopwatch directs no focus (the host seeds its own ring).
+        (component_ui::lower(&t, to_node), None)
     }
 
     fn changes() -> Vec<Mutation> {

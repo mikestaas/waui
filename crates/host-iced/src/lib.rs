@@ -323,8 +323,8 @@ impl AppImports for Host {
                 return Err(Error::NotFound);
             }
         };
-        let nodes = match app.call_view(&mut store) {
-            Ok(n) => n,
+        let (nodes, _focus) = match app.call_view(&mut store) {
+            Ok((n, f)) => (n, f),
             Err(e) => {
                 eprintln!("open-entry: view() failed in {}: {e}", spec.name);
                 return Err(Error::NotFound);
@@ -471,6 +471,13 @@ pub struct State {
     /// close, the ring re-seats on it (if still a valid stop) instead of
     /// resetting to the start of the main ring.
     pub opener: Option<(u32, Surface)>,
+    /// The id the component's `view` last reported it wants focused (or
+    /// `none` when it directs no focus). The host applies it to the ring only
+    /// when it changes (see [`apply_directed_focus`]); the host still owns
+    /// user-driven focus (tab, the arrow keys, the mouse).
+    pub directed: Option<u32>,
+    /// The `directed` id last applied to the ring: the change detector.
+    pub last_directed: Option<u32>,
 }
 
 /// Which surface an event landed on: the main app, or a panel (by handle).
@@ -967,6 +974,48 @@ fn seat_ring_into_new_window(state: &mut State, before: usize, task: &mut iced::
     };
 }
 
+/// The component's focus directive (a node id from `view`): when it changes,
+/// move the ring to the stop it names. The host still owns user-driven focus
+/// (tab, the arrow keys, the mouse); this only seeds or redirects the ring.
+/// A directive of `none` (the component dropped it) leaves the ring where the
+/// user put it. `task` moves iced's own focus to follow the ring (to the field
+/// when it lands on one, cleared otherwise).
+fn apply_directed_focus(state: &mut State, task: &mut iced::Task<Message>) {
+    if state.directed == state.last_directed {
+        return;
+    }
+    state.last_directed = state.directed;
+    let Some(id) = state.directed else {
+        return;
+    };
+    // The directive comes from the main component, whose id space is the main
+    // surface (a panel's id space is separate and its directive is not read
+    // here). Find the stop it names; a rebuild that dropped it is a no-op.
+    let host = state.store.data();
+    let has_registry = !host.entries.is_empty();
+    let mut stops = Vec::new();
+    focus_stops(
+        &state.tree,
+        Surface::Main,
+        has_registry,
+        &RingCtx::MAIN,
+        &panel_refs(&host.panels),
+        &mut stops,
+    );
+    let Some(s) = stops
+        .iter()
+        .find(|s| s.id == id && s.owner == Surface::Main)
+    else {
+        return;
+    };
+    state.focus = Some((s.id, s.owner));
+    *task = match s.kind {
+        StopKind::Input => iced::widget::operation::focus(input_iced_id(s.owner, s.id)),
+        StopKind::Picker => iced::widget::operation::focus(picker_iced_id(s.owner, s.id)),
+        _ => iced::widget::operation::focus(RING_CLEAR_ID),
+    };
+}
+
 /// A stop's kind on its surface, if the stop is still there: the main tree
 /// (the windows' content inlined at their slots) or the window's own tree.
 /// `None` when the stop is gone (its window closed, or a rebuild dropped it).
@@ -1097,13 +1146,13 @@ pub fn new_state(
     let app =
         App::instantiate(&mut store, component, &linker).expect("failed to instantiate component");
 
-    let retained = Retained::from_view(
-        app.call_view(&mut store)
-            .expect("failed to get initial view"),
-    );
+    let (nodes, focus) = app
+        .call_view(&mut store)
+        .expect("failed to get initial view");
+    let retained = Retained::from_view(nodes);
     let tree = build_tree(retained.nodes());
 
-    State {
+    let mut state = State {
         app,
         store,
         retained,
@@ -1114,7 +1163,14 @@ pub fn new_state(
         press: None,
         focus: None,
         opener: None,
-    }
+        directed: focus,
+        last_directed: None,
+    };
+    // Seed the ring on the stop the component named, so the first frame shows
+    // it. No iced focus move here (no task at bootstrap): a button needs none,
+    // and an input's is set on the first update.
+    apply_directed_focus(&mut state, &mut iced::Task::none());
+    state
 }
 
 /// Apply the `--click`, `--double-click`, `--close`, and `--key` injections, in
@@ -1185,12 +1241,15 @@ fn diff_main(state: &mut State) {
         return;
     }
     if state.retained.is_content_only(&mutations) {
+        // The diff carries no focus id: the directive is unchanged, so the
+        // host's ring keeps whatever the user (or a prior directive) set.
         state.retained.apply(&mutations);
     } else {
-        let nodes = state
+        let (nodes, focus) = state
             .app
             .call_view(&mut state.store)
             .expect("view() failed");
+        state.directed = focus;
         state.retained = Retained::from_view(nodes);
     }
     state.tree = build_tree(state.retained.nodes());
@@ -1220,7 +1279,7 @@ fn diff_panels(state: &mut State) {
             if p.retained.is_content_only(&mutations) {
                 p.retained.apply(&mutations);
             } else {
-                let nodes = p.app.call_view(&mut p.store).expect("view() failed");
+                let (nodes, _focus) = p.app.call_view(&mut p.store).expect("view() failed");
                 p.retained = Retained::from_view(nodes);
             }
             p.tree = build_tree(p.retained.nodes());
@@ -1838,6 +1897,9 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
     }
     diff_panels(state);
     reseat_after_close(state, before, &mut task);
+    // The component's focus directive, applied last so a changed one wins over
+    // a window-close re-seat. A no-op while the directive is unchanged.
+    apply_directed_focus(state, &mut task);
     task
 }
 

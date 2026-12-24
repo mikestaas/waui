@@ -290,11 +290,12 @@ component_ui::to_node!(wit);
 struct TodoList;
 
 impl Guest for TodoList {
-    fn view() -> Vec<Node> {
+    fn view() -> (Vec<Node>, Option<u32>) {
         let (active, done, input) = snapshot();
         let t = tree(&active, &done, &input);
         component_ui::note_view(&t);
-        component_ui::lower(&t, to_node)
+        // The todo directs no focus (the host seeds its own ring).
+        (component_ui::lower(&t, to_node), None)
     }
 
     fn changes() -> Vec<Mutation> {

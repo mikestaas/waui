@@ -56,8 +56,13 @@ package waui:ui;
 world app {
   use widget.{node, mutation};
 
-  /// The component's current UI (see `widget` for the flat-list contract).
-  export view: func() -> list<node>;
+  /// The component's current UI (see `widget` for the flat-list contract),
+  /// and the id of the node it wants focused (or `none`). The host owns
+  /// user-driven focus (tab, the arrow keys, the mouse); the component's id
+  /// is a one-shot: the host applies it when it changes (seeding or
+  /// redirecting its keyboard ring), then takes over. A host with no
+  /// keyboard ring consumes the id and ignores it.
+  export view: func() -> tuple<list<node>, option<u32>>;
 
   /// The nodes changed since the host last saw the tree (via `view` or
   /// `changes`); empty when nothing did. A component that has never

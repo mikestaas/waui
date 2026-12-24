@@ -342,8 +342,8 @@ impl AppImports for Host {
                 return Err(Error::NotFound);
             }
         };
-        let nodes = match app.call_view(&mut store) {
-            Ok(n) => n,
+        let (nodes, _focus) = match app.call_view(&mut store) {
+            Ok((n, f)) => (n, f),
             Err(e) => {
                 eprintln!("open-entry: view() failed in {}: {e}", spec.name);
                 return Err(Error::NotFound);

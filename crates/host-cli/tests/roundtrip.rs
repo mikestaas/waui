@@ -166,8 +166,9 @@ fn assert_counter_roundtrip(app: &mut App, store: &mut Store<Host>) {
 
     // Fresh counter starts at zero: the number is the host's default
     // color at its "large" size, and the buttons ask for their own
-    // semantics.
-    let nodes = app.call_view(&mut *store).expect("view failed");
+    // semantics. The counter directs focus to its + button (id 2).
+    let (nodes, focus) = app.call_view(&mut *store).expect("view failed");
+    assert_eq!(focus, Some(2), "the counter directs focus to its + button");
     assert_eq!(text_with_id(&nodes, 3), Some("0"));
     let style = style_of(&nodes, 3).expect("text node carries a style");
     assert_eq!(style.color, Color::Neutral);
@@ -180,7 +181,7 @@ fn assert_counter_roundtrip(app: &mut App, store: &mut Store<Host>) {
     app.call_on_click(&mut *store, 2).expect("on-click failed");
     app.call_on_click(&mut *store, 4).expect("on-click failed");
 
-    let nodes = app.call_view(&mut *store).expect("view failed");
+    let (nodes, _focus) = app.call_view(&mut *store).expect("view failed");
     assert_eq!(text_with_id(&nodes, 3), Some("1"));
     // Still non-negative: still the neutral color.
     assert_eq!(style_of(&nodes, 3).unwrap().color, Color::Neutral);
@@ -190,7 +191,7 @@ fn assert_counter_roundtrip(app: &mut App, store: &mut Store<Host>) {
     app.call_on_click(&mut *store, 4).expect("on-click failed");
     app.call_on_click(&mut *store, 4).expect("on-click failed");
 
-    let nodes = app.call_view(&mut *store).expect("view failed");
+    let (nodes, _focus) = app.call_view(&mut *store).expect("view failed");
     assert_eq!(text_with_id(&nodes, 3), Some("-1"));
     assert_eq!(style_of(&nodes, 3).unwrap().color, Color::Negative);
 
@@ -292,7 +293,7 @@ fn assert_stopwatch_roundtrip(app: &mut App, store: &mut Store<Host>) {
     use waui::ui::widget::Color;
 
     // Fresh: paused, reading 0 ms, and no refresh requested.
-    let nodes = app.call_view(&mut *store).expect("view failed");
+    let (nodes, _focus) = app.call_view(&mut *store).expect("view failed");
     assert_eq!(text_with_id(&nodes, 2), Some("0 ms"));
     assert_eq!(
         store.data().calls,
@@ -476,7 +477,7 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>, input_id: u32) 
     use waui::ui::widget::{Color, Size};
 
     // Seeded: two active (newest first), one done, "2 left".
-    let nodes = app.call_view(&mut *store).expect("view failed");
+    let (nodes, _focus) = app.call_view(&mut *store).expect("view failed");
     assert_eq!(text_with_id(&nodes, 2), Some("todos"));
     assert_eq!(style_of(&nodes, 2).unwrap().color, Color::Accent);
     assert_eq!(style_of(&nodes, 2).unwrap().size, Size::Large);
@@ -523,7 +524,7 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>, input_id: u32) 
         vec![112, 113, 114, 115, 7, input_id],
         "add: the new row, its children, the count, the cleared input"
     );
-    let nodes = app.call_view(&mut *store).expect("view failed");
+    let (nodes, _focus) = app.call_view(&mut *store).expect("view failed");
     assert_eq!(text_with_id(&nodes, 114), Some("buy coffee"));
     assert_eq!(input_with_id(&nodes, input_id), Some(""));
     assert_eq!(text_with_id(&nodes, 7), Some("3 left"));
@@ -539,7 +540,7 @@ fn assert_todo_roundtrip(app: &mut App, store: &mut Store<Host>, input_id: u32) 
         vec![504, 105, 106, 107, 7, 104],
         "toggle: the moved row, its re-parented children, the count, the old row"
     );
-    let nodes = app.call_view(&mut *store).expect("view failed");
+    let (nodes, _focus) = app.call_view(&mut *store).expect("view failed");
     // The moved row is at the top of the done column, newest first.
     assert_eq!(
         nodes.iter().map(node_id).collect::<Vec<_>>(),

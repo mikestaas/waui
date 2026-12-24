@@ -102,7 +102,9 @@ fn main() {
 
     let stdin = io::stdin();
     loop {
-        let nodes = app.call_view(&mut store).expect("view() failed");
+        // No keyboard ring: the component's focus directive is consumed and
+        // ignored.
+        let (nodes, _focus) = app.call_view(&mut store).expect("view() failed");
         let tree = build_tree(&nodes);
         let mut out = String::new();
         render(&tree, 0, &mut out);

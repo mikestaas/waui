@@ -219,6 +219,40 @@ for (const demo of demos) {
       ).length;
       expect(differs, 'no content was drawn on the canvas').toBeGreaterThan(0);
 
+      if (demo === 'counter') {
+        // The counter directs the host's keyboard ring to its `+` button (the
+        // 382 feature): the iced host draws a 2px `#7aa2f7` border around the
+        // focused button. The counter is dark (bg #1a1b26, dark fills, light
+        // text), so that blue is the ring and nothing else. Count pixels near
+        // it: a focused button draws a ring (a border of a few hundred px at
+        // 1x; the buffer only grows with display scale), an unfocused one none.
+        const countRing = () =>
+          page.evaluate(() => {
+            const c = document.querySelector('canvas');
+            const W = c.width,
+              H = c.height;
+            const t = document.createElement('canvas');
+            t.width = W;
+            t.height = H;
+            const ctx = t.getContext('2d');
+            ctx.drawImage(c, 0, 0);
+            const d = ctx.getImageData(0, 0, W, H).data;
+            const isRing = (x, y) => {
+              const i = (y * W + x) * 4;
+              if (d[i + 3] === 0) return false;
+              return (
+                Math.abs(d[i] - 122) < 30 &&
+                Math.abs(d[i + 1] - 162) < 30 &&
+                Math.abs(d[i + 2] - 247) < 30
+              );
+            };
+            let n = 0;
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (isRing(x, y)) n++;
+            return n;
+          });
+        await expect.poll(countRing, { timeout: 15_000 }).toBeGreaterThan(30);
+      }
+
       if (demo === 'todo') {
         // The delete symbol (✕) is the danger color. The browser loads no
         // system fonts, so the ✕ only renders if the bundled symbol font

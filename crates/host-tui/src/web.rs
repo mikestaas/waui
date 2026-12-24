@@ -933,7 +933,8 @@ impl WebHost {
                 if self.retained.is_content_only(&mutations) {
                     self.retained.apply(&mutations);
                 } else {
-                    let nodes = self.app.call_view(&mut self.store).expect("view() failed");
+                    let (nodes, _focus) =
+                        self.app.call_view(&mut self.store).expect("view() failed");
                     self.retained = Retained::from_view(nodes);
                 }
                 self.tree = build_tree(self.retained.nodes());
@@ -950,7 +951,8 @@ impl WebHost {
                     if win.retained.is_content_only(&mutations) {
                         win.retained.apply(&mutations);
                     } else {
-                        let nodes = win.app.call_view(&mut win.store).expect("view() failed");
+                        let (nodes, _focus) =
+                            win.app.call_view(&mut win.store).expect("view() failed");
                         win.retained = Retained::from_view(nodes);
                     }
                     win.tree = build_tree(win.retained.nodes());
@@ -1112,7 +1114,7 @@ pub fn run(
     let wake = store.data().wake.clone();
     let has_registry = !store.data().entries.is_empty();
     // The startup snapshot (the WIT bootstrap).
-    let nodes = app
+    let (nodes, _focus) = app
         .call_view(&mut store)
         .map_err(|e| JsValue::from_str(&format!("view: {e}")))?;
     let retained = Retained::from_view(nodes);
@@ -1312,7 +1314,7 @@ pub fn dump(
         .map_err(|e| JsValue::from_str(&format!("instantiate: {e}")))?;
     let has_registry = !store.data().entries.is_empty();
     // The startup snapshot (the WIT bootstrap).
-    let nodes = app
+    let (nodes, _focus) = app
         .call_view(&mut store)
         .map_err(|e| JsValue::from_str(&format!("view: {e}")))?;
     let mut retained = Retained::from_view(nodes);
@@ -1330,7 +1332,7 @@ pub fn dump(
     // The events may have changed the component's state: re-query the full
     // snapshot, as the native `--dump` does after its injected events.
     if !clicks.is_empty() || !double_clicks.is_empty() {
-        let nodes = app
+        let (nodes, _focus) = app
             .call_view(&mut store)
             .map_err(|e| JsValue::from_str(&format!("view: {e}")))?;
         retained = Retained::from_view(nodes);

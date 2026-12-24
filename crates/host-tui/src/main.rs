@@ -488,7 +488,7 @@ fn main() {
     // retained tree from view. The app fetches its registry on first
     // view, so this precedes the injected events — a double-click on a
     // tile looks up the registry the first view fetched.
-    let nodes = app.call_view(&mut store).expect("view() failed");
+    let (nodes, _focus) = app.call_view(&mut store).expect("view() failed");
     let mut retained = Retained::from_view(nodes);
     let mut tree = build_tree(retained.nodes());
 
@@ -530,7 +530,7 @@ fn main() {
     // snapshot. view is always the whole tree, so this stays correct; the
     // diff is an optimization the interactive loop uses instead.
     if !injected.is_empty() {
-        let nodes = app.call_view(&mut store).expect("view() failed");
+        let (nodes, _focus) = app.call_view(&mut store).expect("view() failed");
         retained = Retained::from_view(nodes);
         tree = build_tree(retained.nodes());
     }
@@ -996,7 +996,7 @@ fn main() {
                 if retained.is_content_only(&mutations) {
                     retained.apply(&mutations);
                 } else {
-                    let nodes = app.call_view(&mut store).expect("view() failed");
+                    let (nodes, _focus) = app.call_view(&mut store).expect("view() failed");
                     retained = Retained::from_view(nodes);
                 }
                 tree = build_tree(retained.nodes());
@@ -1013,7 +1013,8 @@ fn main() {
                     if win.retained.is_content_only(&mutations) {
                         win.retained.apply(&mutations);
                     } else {
-                        let nodes = win.app.call_view(&mut win.store).expect("view() failed");
+                        let (nodes, _focus) =
+                            win.app.call_view(&mut win.store).expect("view() failed");
                         win.retained = Retained::from_view(nodes);
                     }
                     win.tree = build_tree(win.retained.nodes());

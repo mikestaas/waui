@@ -152,7 +152,7 @@ fn node_summary(node: &waui::ui::widget::Node) -> String {
 /// The desktop's contract, against one producer's component.
 fn assert_desktop_roundtrip(app: &mut App, mut store: &mut Store<Host>) {
     // The initial view: the menu bar (0 windows) and the 3x3 grid.
-    let nodes = app.call_view(&mut store).expect("view failed");
+    let (nodes, _focus) = app.call_view(&mut store).expect("view failed");
     let summaries: Vec<String> = nodes.iter().map(node_summary).collect();
     // The menu bar: "waui", "0 windows", and the repo link (id 5: the
     // hosts' handle for it as a keyboard stop).
@@ -212,7 +212,7 @@ fn assert_desktop_roundtrip(app: &mut App, mut store: &mut Store<Host>) {
     }
     // And the full view agrees: "1 window" (singular), and it carries the
     // id-less label the diff could not (the title bar's child).
-    let nodes = app.call_view(&mut store).expect("view failed");
+    let (nodes, _focus) = app.call_view(&mut store).expect("view failed");
     let summaries: Vec<String> = nodes.iter().map(node_summary).collect();
     assert!(summaries.iter().any(|s| s == "text:Some(4):1 window"));
     let has_label = nodes.iter().any(|n| {
@@ -229,7 +229,7 @@ fn assert_desktop_roundtrip(app: &mut App, mut store: &mut Store<Host>) {
         .expect("on-double-click failed");
     app.call_on_window_close(&mut store, 10_000)
         .expect("on-window-close failed");
-    let nodes = app.call_view(&mut store).expect("view failed");
+    let (nodes, _focus) = app.call_view(&mut store).expect("view failed");
     let summaries: Vec<String> = nodes.iter().map(node_summary).collect();
     assert!(summaries.iter().any(|s| s == "text:Some(4):1 window"));
 

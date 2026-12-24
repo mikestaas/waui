@@ -23,7 +23,7 @@ use waui_test::{build_component, component_path, waui_root, RUST_BUILD_LOCK};
 /// The ring, re-seated on a fresh `view`: the tree and its targets'
 /// (id, owner) pairs, in ring order.
 fn ring(store: &mut Store<Host>, app: &App) -> (Tree, Vec<(u32, u32)>) {
-    let nodes = app.call_view(&mut *store).expect("view() failed");
+    let (nodes, _focus) = app.call_view(&mut *store).expect("view() failed");
     let tree = build_tree(&nodes);
     let mut surf = Surface::default();
     reseat(&tree, true, &store.data().windows, &mut surf);

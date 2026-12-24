@@ -379,8 +379,11 @@ the site chrome, the demos, and the contract gaps.
 - [x] demo switcher dialog pickers should have labels
 - [x] arrow keys should move / resize windows when the grip is focussed on web / iced
 - [x] help dialog doesn’t trigger on iced
-- [ ] **Component-directed focus.** The host owns focus (arrow keys, the
-  mouse); a component can only report state, not move it.
+- [x] **Component-directed focus.** The host owns focus (arrow keys, the
+  mouse); a component can direct the ring: `view` returns a `focus` id (the
+  node to focus, or none) alongside the tree, and the host moves its keyboard
+  ring there (a change in the id re-seats the ring; the host still owns
+  user-driven focus). The counter directs it to its `+` button.
 - [ ] **Images, as a WIT `resource`.** The contract's `image` node carries a
   `src`: a path the host resolves to a file natively, or a key into the
   page's assets in the browser. A component that supplies the image's bytes

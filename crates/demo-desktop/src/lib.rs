@@ -768,10 +768,11 @@ fn clamp_u(v: u32, lo: u32, hi: u32) -> u32 {
 struct Desktop;
 
 impl Guest for Desktop {
-    fn view() -> Vec<Node> {
+    fn view() -> (Vec<Node>, Option<u32>) {
         let t = current_tree();
         component_ui::note_view(&t);
-        component_ui::lower(&t, to_node)
+        // The desktop directs no focus (the host seeds its own ring).
+        (component_ui::lower(&t, to_node), None)
     }
 
     fn changes() -> Vec<Mutation> {

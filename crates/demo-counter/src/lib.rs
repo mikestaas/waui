@@ -152,11 +152,13 @@ component_ui::to_node!(wit);
 struct Counter;
 
 impl Guest for Counter {
-    fn view() -> Vec<Node> {
+    fn view() -> (Vec<Node>, Option<u32>) {
         let value = VALUE.load(Ordering::Relaxed);
         let t = tree(value);
         component_ui::note_view(&t);
-        component_ui::lower(&t, to_node)
+        // The component directs focus to the + button (id 2) on load; the
+        // host applies it once, then owns user-driven focus.
+        (component_ui::lower(&t, to_node), Some(2))
     }
 
     fn changes() -> Vec<Mutation> {
