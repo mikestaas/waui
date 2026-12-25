@@ -1127,13 +1127,13 @@
       (call $sw-arena-string (i32.const 1) (global.get $switcher-producer)))
   )
 
-  ;; The desktop's export size: the root, the menu bar (nine), the grid
-  ;; area and the grid, one node per row, one node per tile plus its
-  ;; children (an icon, a label, and a caption, each when the entry's blob
-  ;; supplies it), one node per window plus its chrome (a title bar and
-  ;; its children, the content slot, and the grip), and the help dialog
-  ;; (itself and its children, the arrow-keys line among them only on the
-  ;; tui host) when it is open.
+  ;; The desktop's export size: the root, the menu bar (nine), the
+  ;; grid area and the grid, one node per tile plus its children (an
+  ;; icon, a label, and a caption, each when the entry's blob supplies
+  ;; it), one node per window plus its chrome (a title bar and its
+  ;; children, the content slot, and the grip), and the help dialog
+  ;; (itself and its children, the arrow-keys line among them only on
+  ;; the tui host) when it is open.
   (func $node-count (result i32)
     (local $total i32)
     (local $i i32)
@@ -1148,8 +1148,6 @@
     (local.set $total
       (i32.add (i32.const 11) (i32.mul (i32.const 2) (call $has-page))))
     (local.set $entries (ref.cast (ref $entries) (global.get $entries)))
-    (local.set $total (i32.add (local.get $total)
-      (i32.div_u (i32.add (array.len (local.get $entries)) (i32.const 2)) (i32.const 3))))
     (block $done
       (loop $lp
         (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $entries))))
@@ -1193,9 +1191,9 @@
   )
 
   ;; The desktop's whole export, as a flat, pre-ordered list: the root
-  ;; column (1), the menu bar (2), the grid area (6) and the grid (7), the
-  ;; rows (12+r) and the tiles (100+i), the open windows (their ids are
-  ;; derived from the host handle), and the help dialog (10) when it is open.
+  ;; column (1), the menu bar (2), the grid area (6), the grid (7) and
+  ;; its tiles (100+i), the open windows (their ids are derived from the
+  ;; host handle), and the help dialog (10) when it is open.
   (func $build (result (ref $flats))
     (local $entries (ref null $entries))
     (local $en (ref $entries))
@@ -1204,10 +1202,7 @@
     (local $wn (ref $wins))
     (local $arr (ref $flats))
     (local $n i32)
-    (local $n-rows i32)
     (local $pos i32)
-    (local $r i32)
-    (local $c i32)
     (local $i i32)
     (local $wi i32)
     (local $front i32)
@@ -1234,7 +1229,6 @@
     ;; Past the fetch, the registry is non-null; the type system needs the cast.
     (local.set $en (ref.cast (ref $entries) (local.get $entries)))
     (local.set $n (array.len (local.get $en)))
-    (local.set $n-rows (i32.div_u (i32.add (local.get $n) (i32.const 2)) (i32.const 3)))
     (local.set $arr (array.new_default $flats (call $node-count)))
     ;; The root column (1): it fills the host, and the windows float in it.
     (array.set $flats (local.get $arr) (i32.const 0)
@@ -1383,7 +1377,7 @@
         (i32.const 0)
         (call $label (i32.const 65643) (i32.const 6)) (call $label (i32.const 65649) (i32.const 33)) (i32.const 6) (ref.null $opt-list) (i32.const 0)))
     (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-    ;; The grid area (6) and the grid (7): the rows (12+r) and the tiles.
+    ;; The grid area (6), the grid (7), and the tiles.
     (array.set $flats (local.get $arr) (local.get $pos)
       (struct.new $flat
         (i32.const 2) (i32.const 6) (i32.const 1)
@@ -1399,104 +1393,83 @@
     (array.set $flats (local.get $arr) (local.get $pos)
       (struct.new $flat
         (i32.const 2) (i32.const 7) (i32.const 6)
-        (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
+        (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 1)
         (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 28) (i32.const 0) (i32.const 2) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
-        (i32.const 0)
+        (i32.const 3)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
     (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-    (block $rows
-      (loop $lp-rows
-        (br_if $rows (i32.ge_u (local.get $r) (local.get $n-rows)))
-        ;; Row 12+r.
+    (local.set $i (i32.const 0))
+    (block $tiles
+      (loop $lp-tiles
+        (br_if $tiles (i32.ge_u (local.get $i) (local.get $n)))
+        (local.set $e (ref.cast (ref $entry) (array.get $entries (local.get $en) (local.get $i))))
+        (local.set $has-icon (i32.eqz (ref.is_null (struct.get $entry $icon (local.get $e)))))
+        (local.set $has-lang (i32.eqz (ref.is_null (struct.get $entry $lang (local.get $e)))))
+        ;; Tile 100+i: a double-clickable column; the selected one rings.
         (array.set $flats (local.get $arr) (local.get $pos)
           (struct.new $flat
-            (i32.const 2) (i32.add (i32.const 12) (local.get $r)) (i32.const 7)
-            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
+            (i32.const 2) (i32.add (i32.const 100) (local.get $i)) (i32.const 7)
+            (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
             (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-            (i32.const 44) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 7) (i32.const 10) (i32.const 0) (i32.const 0)
+            (i32.const 0)
+            (if (result i32) (i32.eq (global.get $selected) (local.get $i))
+              (then (i32.const 2))
+              (else (i32.const 0)))
+            (i32.const 2) (i32.const 0)
+            (i32.const 1)
+            (i32.const 0)
+            (ref.null $bytes) (ref.null $bytes) (local.get $i) (ref.null $opt-list) (i32.const 0)))
+        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+        (if (local.get $has-icon)
+          (then
+            ;; The icon: 112px, the tile size.
+            (array.set $flats (local.get $arr) (local.get $pos)
+              (struct.new $flat
+                (i32.const 4) (i32.const 0) (i32.add (i32.const 100) (local.get $i))
+                (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 112) (i32.const 112)
+                (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0)
+                (i32.const 0)
+                (struct.get $entry $icon (local.get $e)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
+            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
+        (array.set $flats (local.get $arr) (local.get $pos)
+          (struct.new $flat
+            (i32.const 0) (i32.const 0) (i32.add (i32.const 100) (local.get $i))
+            (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
             (i32.const 0)
-            (ref.null $bytes) (ref.null $bytes) (local.get $r) (ref.null $opt-list) (i32.const 0)))
+            (struct.get $entry $label (local.get $e)) (ref.null $bytes) (local.get $has-icon) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-        (local.set $c (i32.const 0))
-        (block $cols
-          (loop $lp-cols
-            (br_if $cols (i32.ge_u (local.get $c) (i32.const 3)))
-            (local.set $i (i32.add (i32.mul (local.get $r) (i32.const 3)) (local.get $c)))
-            (br_if $cols (i32.ge_u (local.get $i) (local.get $n)))
-            (local.set $e (ref.cast (ref $entry) (array.get $entries (local.get $en) (local.get $i))))
-            (local.set $has-icon (i32.eqz (ref.is_null (struct.get $entry $icon (local.get $e)))))
-            (local.set $has-lang (i32.eqz (ref.is_null (struct.get $entry $lang (local.get $e)))))
-            ;; Tile 100+i: a double-clickable column; the selected one rings.
-            (array.set $flats (local.get $arr) (local.get $pos)
-              (struct.new $flat
-                (i32.const 2) (i32.add (i32.const 100) (local.get $i)) (i32.add (i32.const 12) (local.get $r))
-                (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
-                (i32.const 0) (i32.const 0)
-                (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                (i32.const 7) (i32.const 10) (i32.const 0) (i32.const 0)
-                (i32.const 0)
-                (if (result i32) (i32.eq (global.get $selected) (local.get $i))
-                  (then (i32.const 2))
-                  (else (i32.const 0)))
-                (i32.const 2) (i32.const 0)
-                (i32.const 1)
-                (i32.const 0)
-                (ref.null $bytes) (ref.null $bytes) (local.get $c) (ref.null $opt-list) (i32.const 0)))
-            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-            (if (local.get $has-icon)
-              (then
-                ;; The icon: 112px, the tile size.
-                (array.set $flats (local.get $arr) (local.get $pos)
-                  (struct.new $flat
-                    (i32.const 4) (i32.const 0) (i32.add (i32.const 100) (local.get $i))
-                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                    (i32.const 112) (i32.const 112)
-                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                    (i32.const 0)
-                    (i32.const 0)
-                    (struct.get $entry $icon (local.get $e)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
-                (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
+        (if (local.get $has-lang)
+          (then
             (array.set $flats (local.get $arr) (local.get $pos)
               (struct.new $flat
                 (i32.const 0) (i32.const 0) (i32.add (i32.const 100) (local.get $i))
-                (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
+                (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0)
                 (i32.const 0)
-                (struct.get $entry $label (local.get $e)) (ref.null $bytes) (local.get $has-icon) (ref.null $opt-list) (i32.const 0)))
-            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-            (if (local.get $has-lang)
-              (then
-                (array.set $flats (local.get $arr) (local.get $pos)
-                  (struct.new $flat
-                    (i32.const 0) (i32.const 0) (i32.add (i32.const 100) (local.get $i))
-                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                    (i32.const 0) (i32.const 0)
-                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                    (i32.const 0)
-                    (i32.const 0)
-                    (struct.get $entry $lang (local.get $e))
-                    (ref.null $bytes) (i32.add (local.get $has-icon) (i32.const 1)) (ref.null $opt-list) (i32.const 0)))
-                (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
-            (local.set $c (i32.add (local.get $c) (i32.const 1)))
-            (br $lp-cols)
-          ))
-        (local.set $r (i32.add (local.get $r) (i32.const 1)))
-        (br $lp-rows)
+                (struct.get $entry $lang (local.get $e))
+                (ref.null $bytes) (i32.add (local.get $has-icon) (i32.const 1)) (ref.null $opt-list) (i32.const 0)))
+            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $lp-tiles)
       ))
     ;; The open windows, in the order they were opened.
     (local.set $wins (global.get $wins))

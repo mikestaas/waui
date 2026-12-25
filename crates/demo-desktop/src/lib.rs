@@ -462,29 +462,20 @@ fn menubar(n_open: usize) -> Tree {
 
 /// The grid's area: it fills the space below the menu bar and centers the grid.
 fn grid_area(entries: &[EntryMeta]) -> Tree {
-    let rows: Vec<Tree> = entries
-        .chunks(COLS)
+    let tiles = entries
+        .iter()
         .enumerate()
-        .map(|(r, chunk)| {
-            let tiles = chunk
-                .iter()
-                .enumerate()
-                .map(|(c, e)| tile(e, r * COLS + c))
-                .collect();
-            Tree::row(tiles)
-                .id(12 + r as u32)
-                .align(Align::Center)
-                .gap(44)
-        })
+        .map(|(i, e)| tile(e, i))
         .collect();
-    // A `cross` stretch, not `main`: with `main` the column fills the area's
-    // height, and the contract has no main-axis placement token to center its
-    // width, so the grid packs top-left, under the first window.
-    let grid = Tree::column(rows)
+    // `cross` stretch fills the area's height on the hosts that express it;
+    // the web host sizes the grid to its content and the area's `align`
+    // centers it.
+    let grid = Tree::grid(tiles)
         .id(7)
         .align(Align::Center)
         .stretch(Stretch::Cross)
-        .gap(28);
+        .gap(28)
+        .columns(COLS as u32);
     Tree::row(vec![grid])
         .id(6)
         .align(Align::Center)

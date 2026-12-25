@@ -17,6 +17,7 @@ import {
   COLOR_NEUTRAL,
   CURSOR_DEFAULT,
   DIRECTION_COLUMN,
+  DIRECTION_GRID,
   DIRECTION_ROW,
   MUT_CHANGED,
   OVERFLOW_CLIP,
@@ -397,6 +398,14 @@ export function row(children: Widget[]): Widget {
 export function column(children: Widget[]): Widget {
   const w = new Widget(TAG_CONTAINER, '', children);
   w.direction = DIRECTION_COLUMN;
+  return w;
+}
+
+/// A grid container with its children already nested, in `columns` tracks per row.
+export function grid(children: Widget[], columns: i32): Widget {
+  const w = new Widget(TAG_CONTAINER, '', children);
+  w.direction = DIRECTION_GRID;
+  w._columns = columns;
   return w;
 }
 

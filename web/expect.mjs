@@ -372,7 +372,7 @@ export const desktop = {
     'container{id:1,parent:null,dir:column,align:start,gap:8,stretch:both}',
     ...titleLine(producer, 'desktop', 2, 5, { h: 34, z: 1000, border: 'line' }, menuExtras),
     'container{id:6,parent:1,dir:row,align:center,stretch:both}',
-    'container{id:7,parent:6,dir:column,align:center,gap:28,stretch:cross}',
+    'container{id:7,parent:6,dir:grid,align:center,gap:28,stretch:cross}',
   ],
   // The switcher dialog open (a click on the trigger, id 8): the menu bar and
   // grid unchanged, the dialog (id 30) and its title, its three pickers (each
@@ -381,7 +381,7 @@ export const desktop = {
     'container{id:1,parent:null,dir:column,align:start,gap:8,stretch:both}',
     ...titleLine(producer, 'desktop', 2, 5, { h: 34, z: 1000, border: 'line' }, menuExtras),
     'container{id:6,parent:1,dir:row,align:center,stretch:both}',
-    'container{id:7,parent:6,dir:column,align:center,gap:28,stretch:cross}',
+    'container{id:7,parent:6,dir:grid,align:center,gap:28,stretch:cross}',
     ...switcherDialog(producer, 3, sel),
   ],
 };

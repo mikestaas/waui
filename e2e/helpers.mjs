@@ -128,7 +128,11 @@ export async function domTree(page, { panelHandles = [] } = {}) {
         } else {
           // dir and align are always present; the other fields only when
           // non-default (web/selftest.mjs's node(), the same split).
-          const dir = c.contains('waui-column') ? 'column' : 'row';
+          const dir = c.contains('waui-column')
+            ? 'column'
+            : c.contains('waui-grid')
+              ? 'grid'
+              : 'row';
           const align = token(c, 'waui-align-', aligns, 'center');
           const d = el.dataset;
           const parts = [`id:${id}`, `parent:${parentId}`, `dir:${dir}`, `align:${align}`];

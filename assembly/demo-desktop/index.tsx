@@ -27,7 +27,7 @@
 // **The ids.** The root is 1, the menu bar 2 (its spacer 3, its count 4), the
 // grid area 6, the grid 7, the switcher trigger 8, the help trigger 9, the
 // help dialog 10 (its close button 11), the switcher dialog 30 (its pickers
-// 31-33, its close 34), the rows 12+r, and the tiles 100+i. A
+// 31-33, its close 34), and the tiles 100+i. A
 // window's nodes are derived from the host handle: the content slot is the
 // handle itself, and the chrome is offset by a wide stride (window +100000,
 // title bar +200000, spacer +300000, close +400000, grip +500000) so they
@@ -72,7 +72,7 @@ import { readUtf8, writeUtf8 } from '../abi/utf8';
 import { closeEntry, listEntries, openEntry, viewport } from '../abi/windowing';
 import { DEMOS, HOSTS, PRODUCERS, dialog as switcherDialog, trigger } from '../ui/switcher';
 import { title_line } from '../ui/title';
-import { button, column, dialog, diffOf, image, row, text, viewOf, Widget } from '../ui/tree';
+import { button, column, dialog, diffOf, grid, image, row, text, viewOf, Widget } from '../ui/tree';
 
 // The canonical-ABI post functions and the string allocator (../abi/arena).
 export { cabi_post_changes, cabi_post_view, cabi_realloc };
@@ -435,23 +435,11 @@ function menubar(nOpen: i32): Widget {
 
 /// The grid's area: it fills the space below the menu bar and centers the grid.
 function gridArea(entries: EntryMeta[]): Widget {
-  const rows: Widget[] = new Array<Widget>();
-  const nRows = (entries.length + COLS - 1) / COLS;
-  for (let r = 0; r < nRows; r++) {
-    const tiles: Widget[] = new Array<Widget>();
-    for (let c = 0; c < COLS; c++) {
-      const i = r * COLS + c;
-      if (i < entries.length) tiles.push(tile(entries[i], i));
-    }
-    rows.push(
-      row(tiles)
-        .id(12 + r)
-        .align(ALIGN_CENTER)
-        .gap(44),
-    );
-  }
-  const grid = column(rows).id(7).align(ALIGN_CENTER).stretch(STRETCH_CROSS).gap(28);
-  const area: Widget[] = [grid];
+  const tiles: Widget[] = new Array<Widget>();
+  for (let i = 0; i < entries.length; i++) tiles.push(tile(entries[i], i));
+  const area: Widget[] = [
+    grid(tiles, COLS).id(7).align(ALIGN_CENTER).stretch(STRETCH_CROSS).gap(28),
+  ];
   return row(area).id(6).align(ALIGN_CENTER).stretch(STRETCH_BOTH).overflow(OVERFLOW_CLIP);
 }
 
