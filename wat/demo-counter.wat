@@ -40,7 +40,7 @@
     (field $parent i32)        ;; 0 = none
     (field $color i32)         ;; the WIT color token
     (field $size i32)          ;; the WIT size token
-    (field $direction i32)     ;; containers and dialogs: 0 row, 1 column
+    (field $direction i32)     ;; containers and dialogs: 0 row, 1 column, 2 grid
     (field $align i32)         ;; containers and dialogs: 0 start, 1 center, 2 end
     (field $width i32)         ;; inputs: characters; images and containers: host units
     (field $height i32)        ;; images and containers: host units (0 = the host's default)
@@ -57,6 +57,7 @@
     (field $radius i32)        ;; containers: 0 none, 1 small, 2 large
     (field $shadow i32)        ;; containers: 0 none, 1 raised
     (field $cursor i32)        ;; containers: 0 default, 1 pointer, 2 grab, 3 grabbing, 4 resize
+    (field $columns i32)       ;; containers: grid columns per row (0 = the host's default)
     (field $label (ref null $bytes))
     (field $href (ref null $bytes))  ;; links: the URL the host opens (null = none)
     (field $index i32)         ;; position among the parent's children
@@ -603,10 +604,10 @@
     (i32.store (i32.add (local.get $rec) (i32.const 24)) (local.get $n))
   )
 
-  ;; The 60-byte node record for f at rec. Every byte a host reads is
+  ;; The 64-byte node record for f at rec. Every byte a host reads is
   ;; written: the tag, both option flags (0 = none), the id and parent words
-  ;; (when flagged), and the per-kind payload. A container's [20..59) is its
-  ;; 17 record fields; a dialog's [20]/[21] its direction and align; a
+  ;; (when flagged), and the per-kind payload. A container's [20..64) is its
+  ;; 18 record fields; a dialog's [20]/[21] its direction and align; a
   ;; picker's [20..28) its options descriptor, [28..32) its selected index,
   ;; [32]/[33] its style; an image's [28..36) its width and height; a
   ;; link's [28..36) its href, its style at [36]/[37].
@@ -662,6 +663,8 @@
           (struct.get $flat $shadow (local.get $f)))
          (i32.store8 (i32.add (local.get $rec) (i32.const 58))
           (struct.get $flat $cursor (local.get $f)))
+          (i32.store (i32.add (local.get $rec) (i32.const 60))
+          (struct.get $flat $columns (local.get $f)))
       )
       (else
         (if (i32.eq (local.get $kind) (i32.const 7))
@@ -723,17 +726,17 @@
       ))
   )
 
-  ;; A 68-byte `changed` mutation carrying f, at rec: the tag byte, the
-  ;; 60-byte node one word in, and the index after it. The tag and the index
+  ;; A 72-byte `changed` mutation carrying f, at rec: the tag byte, the
+  ;; 64-byte node one word in, and the index after it. The tag and the index
   ;; are the only bytes of this record a host reads besides the node's.
   (func $emit-changed (param $rec i32) (param $f (ref $flat))
      (i32.store8 (local.get $rec) (i32.const 0))
     (call $emit-node (i32.add (local.get $rec) (i32.const 4)) (local.get $f))
-     (i32.store (i32.add (local.get $rec) (i32.const 64))
+     (i32.store (i32.add (local.get $rec) (i32.const 68))
       (struct.get $flat $index (local.get $f)))
   )
 
-  ;; A 68-byte `removed` mutation for id, at rec: the tag byte and the id.
+  ;; A 72-byte `removed` mutation for id, at rec: the tag byte and the id.
   (func $emit-removed (param $rec i32) (param $id i32)
      (i32.store8 (local.get $rec) (i32.const 1))
      (i32.store (i32.add (local.get $rec) (i32.const 4)) (local.get $id))
@@ -1033,6 +1036,7 @@
               (i32.const 8) (i32.const 0) (i32.const 3) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
+              (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (i32.const 0)
               (ref.null $opt-list) (i32.const 0))
   )
@@ -1049,6 +1053,7 @@
                   (i32.const 12) (i32.const 16) (i32.const 1) (i32.const 0)
                   (i32.const 2) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
+                  (i32.const 0)
                   (ref.null $bytes) (ref.null $bytes) (i32.const 0)
                   (ref.null $opt-list) (i32.const 0))
         )
@@ -1061,6 +1066,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
+                  (i32.const 0)
                   (call $label (i32.const 65538) (i32.const 4)) (ref.null $bytes) (i32.const 0)
                   (ref.null $opt-list) (i32.const 0))
         )
@@ -1072,6 +1078,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
                   (i32.const 0)
                   (call $host-label (ref.cast (ref $bytes) (global.get $host-name))) (ref.null $bytes) (i32.const 1)
                   (ref.null $opt-list) (i32.const 0))
@@ -1091,6 +1098,7 @@
                       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                       (i32.const 1)
+                      (i32.const 0)
                       (ref.null $bytes) (ref.null $bytes) (i32.const 2)
                       (ref.null $opt-list) (i32.const 0))
             )
@@ -1104,6 +1112,7 @@
                       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                      (i32.const 0)
                       (i32.const 0)
                       (call $label (i32.const 65649) (i32.const 11)) (ref.null $bytes) (i32.const 0)
                       (ref.null $opt-list) (i32.const 0))
@@ -1119,6 +1128,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
                   (i32.const 0)
                   (call $label (i32.const 65542) (i32.const 6)) (call $label (i32.const 65548) (i32.const 33))
                   (i32.add (i32.const 2) (local.get $web))
@@ -1139,6 +1149,7 @@
               (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
+              (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (local.get $ht)
               (ref.null $opt-list) (i32.const 0))
   )
@@ -1151,6 +1162,7 @@
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0)
               (i32.const 0)
               (call $label (i32.const 65536) (i32.const 1)) (ref.null $bytes) (i32.add (local.get $ht) (i32.const 1))
               (ref.null $opt-list) (i32.const 0))
@@ -1165,6 +1177,7 @@
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
+              (i32.const 0)
               (call $itoa (local.get $v)) (ref.null $bytes) (i32.add (local.get $ht) (i32.const 2))
               (ref.null $opt-list) (i32.const 0))
   )
@@ -1178,6 +1191,7 @@
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
+              (i32.const 0)
               (call $label (i32.const 65537) (i32.const 1)) (ref.null $bytes) (i32.add (local.get $ht) (i32.const 3))
               (ref.null $opt-list) (i32.const 0))
   )
@@ -1190,6 +1204,7 @@
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+              (i32.const 0)
               (i32.const 0)
               (ref.null $bytes) (ref.null $bytes) (i32.add (local.get $ht) (i32.const 4))
               (ref.null $opt-list) (i32.const 0))
@@ -1209,6 +1224,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
+                  (i32.const 0)
                   (ref.null $bytes) (ref.null $bytes) (i32.add (i32.const 5) (local.get $ht))
                   (ref.null $opt-list) (i32.const 0))
         )
@@ -1223,6 +1239,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
+                  (i32.const 0)
                   (call $label (i32.const 65649) (i32.const 11)) (ref.null $bytes) (i32.const 0)
                   (ref.null $opt-list) (i32.const 0))
         )
@@ -1236,6 +1253,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
                   (i32.const 0)
                   (call $label (i32.const 65660) (i32.const 4)) (ref.null $bytes) (i32.const 1)
                   (ref.null $opt-list) (i32.const 0))
@@ -1255,6 +1273,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
+                  (i32.const 0)
                   (ref.null $bytes) (ref.null $bytes) (i32.const 2) (local.get $opts) (global.get $switcher-host))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
@@ -1267,6 +1286,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
                   (i32.const 0)
                   (call $label (i32.const 65664) (i32.const 8)) (ref.null $bytes) (i32.const 3)
                   (ref.null $opt-list) (i32.const 0))
@@ -1286,6 +1306,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
+                  (i32.const 0)
                   (ref.null $bytes) (ref.null $bytes) (i32.const 4) (local.get $opts) (global.get $switcher-producer))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
@@ -1298,6 +1319,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
                   (i32.const 0)
                   (call $label (i32.const 65672) (i32.const 4)) (ref.null $bytes) (i32.const 5)
                   (ref.null $opt-list) (i32.const 0))
@@ -1318,6 +1340,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
+                  (i32.const 0)
                   (ref.null $bytes) (ref.null $bytes) (i32.const 6) (local.get $opts) (global.get $switcher-demo))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
@@ -1330,6 +1353,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
                   (i32.const 0)
                   (call $label (i32.const 65676) (i32.const 5)) (ref.null $bytes) (i32.const 7)
                   (ref.null $opt-list) (i32.const 0))
@@ -1348,12 +1372,12 @@
     (local.set $arr (call $build))
     (global.set $last (local.get $arr))
     (local.set $n (array.len (local.get $arr)))
-    (local.set $buf (call $arena-alloc (i32.mul (local.get $n) (i32.const 60))))
+    (local.set $buf (call $arena-alloc (i32.mul (local.get $n) (i32.const 64))))
     (block $done
       (loop $lp
         (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
         (call $emit-node
-          (i32.add (local.get $buf) (i32.mul (local.get $i) (i32.const 60)))
+          (i32.add (local.get $buf) (i32.mul (local.get $i) (i32.const 64)))
           (ref.cast (ref $flat) (array.get $flats (local.get $arr) (local.get $i))))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $lp)
@@ -1380,7 +1404,7 @@
     (local.set $n (call $diff-count (local.get $arr) (local.get $last) (local.get $first)))
     (if (i32.eqz (local.get $n))
       (then (return (call $make-list (i32.const 0) (i32.const 0)))))
-    (local.set $buf (call $arena-alloc (i32.mul (local.get $n) (i32.const 68))))
+    (local.set $buf (call $arena-alloc (i32.mul (local.get $n) (i32.const 72))))
     ;; The changed nodes, in the new tree's pre-order.
     (block $done
       (loop $lp
@@ -1389,7 +1413,7 @@
         (if (call $nez (call $is-changed (local.get $f) (local.get $last) (local.get $first)))
           (then
             (call $emit-changed
-              (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 68)))
+              (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 72)))
               (local.get $f))
             (local.set $off (i32.add (local.get $off) (i32.const 1)))
           ))
@@ -1412,7 +1436,7 @@
                   (i32.eqz (call $present-in (local.get $arr) (local.get $id))))
               (then
                 (call $emit-removed
-                  (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 68)))
+                  (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 72)))
                   (local.get $id))
                 (local.set $off (i32.add (local.get $off) (i32.const 1)))
               ))

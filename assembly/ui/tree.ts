@@ -119,6 +119,9 @@ export class Widget {
   _radius: i32 = RADIUS_NONE;
   _shadow: i32 = SHADOW_NONE;
   _cursor: i32 = CURSOR_DEFAULT;
+  /// The grid's columns per row (`0` = the host's default). Inert on a row
+  /// or column. The storage is `_columns`, set with `.columns()`.
+  _columns: i32 = 0;
   /// The children, in the contract's depth-first pre-order.
   children: Widget[];
   /// The label's (or an image's `src`) UTF-16 source; materialized to the
@@ -292,6 +295,13 @@ export class Widget {
   /// Replace a container's cursor. Inert on a leaf.
   cursor(v: i32): this {
     this._cursor = v;
+    return this;
+  }
+
+  /// Replace a container's grid columns per row (`0` = the host's default).
+  /// Inert on a row or column.
+  columns(v: i32): this {
+    this._columns = v;
     return this;
   }
 }
@@ -681,6 +691,7 @@ class FlatRec {
   radius: i32 = RADIUS_NONE;
   shadow: i32 = SHADOW_NONE;
   cursor: i32 = CURSOR_DEFAULT;
+  columns: i32 = 0;
   label: string = ''; // the content, or an image's `src`
   href: string = ''; // a link's target
   options: string[] = []; // a picker's option labels
@@ -726,6 +737,7 @@ function flatten(w: Widget, parent: i32, out: FlatRec[]): void {
   r.radius = w._radius;
   r.shadow = w._shadow;
   r.cursor = w._cursor;
+  r.columns = w._columns;
   r.label = w.labelSrc;
   r.href = w.hrefSrc;
   r.options = w.optionsSrc;
@@ -780,7 +792,8 @@ function isChanged(w: Widget, parent: i32, first: i32, last: FlatRec[]): i32 {
       differs = differs || w._gap != r.gap || w._padding != r.padding;
       differs = differs || w._stretch != r.stretch || w._overflow != r.overflow;
       differs = differs || w._background != r.background || w._border != r.border;
-      differs = differs || w._radius != r.radius || w._shadow != r.shadow || w._cursor != r.cursor;
+      differs = differs || w._radius != r.radius || w._shadow != r.shadow;
+      differs = differs || w._cursor != r.cursor || w._columns != r.columns;
     } else if (w.kind == TAG_DIALOG) {
       // A dialog's record is its direction and align (no container chrome).
       differs = differs || w.direction != r.direction || w._align != r.align;
@@ -824,14 +837,14 @@ function countRemoved(last: FlatRec[], newRecs: FlatRec[]): i32 {
 }
 
 /// Emit one record for `w` at `buf + off * stride`. With `isMutation`, the
-/// record is a 68-byte `changed` mutation (the tag word, the 60-byte node,
+/// record is a 72-byte `changed` mutation (the tag word, the 64-byte node,
 /// and the index). Returns the next offset; stops at the arena's cap rather
 /// than walk into the label pool.
 function emitNode(w: Widget, parent: i32, index: i32, buf: i32, off: i32, isMutation: i32): i32 {
   // Computed first: AS (like JS) binds `<` tighter than `?:`, so an
-  // unparenthesized `buf + off * isMutation != 0 ? 68 : 60` would parse as
+  // unparenthesized `buf + off * isMutation != 0 ? 72 : 64` would parse as
   // a ternary *as* the comparison.
-  const stride = isMutation != 0 ? 68 : 60;
+  const stride = isMutation != 0 ? 72 : 64;
   const rec = buf + off * stride;
   if (rec + stride > RESULT_END) return off;
   materializeLabel(w);
@@ -841,7 +854,7 @@ function emitNode(w: Widget, parent: i32, index: i32, buf: i32, off: i32, isMuta
   if (isMutation != 0) store<i32>(rec, MUT_CHANGED);
   // A `changed` mutation carries the node one word in (after the tag word);
   // a plain node record *is* the record base. The emitters self-zero their
-  // 60 bytes, so the offset must be exactly right: a stray word spills into
+  // 64 bytes, so the offset must be exactly right: a stray word spills into
   // the neighbor record.
   const node = rec + (isMutation != 0 ? 4 : 0);
   const kind = w.kind;
@@ -881,11 +894,12 @@ function emitNode(w: Widget, parent: i32, index: i32, buf: i32, off: i32, isMuta
       w._radius,
       w._shadow,
       w._cursor,
+      w._columns,
     );
   }
   // The `changed` mutation's index (the node's 0-based position among its
-  // parent's children) sits after the 60-byte node; a plain node has none.
-  if (isMutation != 0) store<i32>(rec + 64, index);
+  // parent's children) sits after the 64-byte node; a plain node has none.
+  if (isMutation != 0) store<i32>(rec + 68, index);
   return off + 1;
 }
 
@@ -935,14 +949,14 @@ function lowerRemoved(last: FlatRec[], newRecs: FlatRec[], buf: i32, off: i32): 
     const id = last[i]._id;
     if (id == 0) continue; // id-less: never removed
     if (presentIn(newRecs, id) == 0) {
-      emitRemoved(buf + next * 68, id);
+      emitRemoved(buf + next * 72, id);
       next += 1;
     }
   }
   return next;
 }
 
-/// Project the whole tree as a `view()` result: every node as a 60-byte node
+/// Project the whole tree as a `view()` result: every node as a 64-byte node
 /// record in depth-first pre-order, behind a list descriptor, and the id of
 /// the node the component wants focused (`focus`; `0` = none). The WIT's
 /// `view` returns the tuple (the list, the focus `option<u32>`); it flattens
@@ -956,7 +970,7 @@ export function viewOf(root: Widget, focus: i32 = 0): i32 {
   flatten(root, 0, recs);
   lastExport = recs;
   const n = count(root);
-  const buf = arenaAlloc(n * 60);
+  const buf = arenaAlloc(n * 64);
   lower(root, 0, 0, buf, 0, 0);
   // The 16-byte return block: the list descriptor, then the focus option.
   // Zeroed first: the arena is reused, and a stale discriminant would read
@@ -992,7 +1006,7 @@ export function diffOf(root: Widget): i32 {
   lastExport = newRecs; // the new tree is the next reference
 
   if (n == 0) return makeList(0, 0); // an empty list's ptr is 0
-  const buf = arenaAlloc(n * 68);
+  const buf = arenaAlloc(n * 72);
   let off = lowerChanged(root, 0, 0, buf, 0, first, last);
   if (first == 0) {
     lowerRemoved(last, newRecs, buf, off);

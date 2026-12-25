@@ -215,11 +215,17 @@ interface widget {
     radius: radius,
     shadow: shadow,
     cursor: cursor,
+    /// The grid's columns per row (`0` = the host's default); inert on a row
+    /// or column.
+    columns: u32,
   }
 
   enum direction {
     row,
     column,
+    /// A 2D grid: children flow along the main axis and wrap to a new row,
+    /// `columns` per row.
+    grid,
   }
 
   /// How a container places its children, on both axes: the `direction` axis

@@ -464,7 +464,7 @@ fn is_actionable(style: &ContainerStyle) -> bool {
 fn is_grip(node: &Tree) -> bool {
     matches!(
         node,
-        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _)
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) | Tree::Grid(_, _, s, _)
             if s.positioned && s.cursor == WCursor::Resize
     )
 }
@@ -699,7 +699,9 @@ pub fn width_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
         // explicit width uses it (scaled); the rest size to their widest
         // child plus the two border columns and the padding (the component's
         // pixel padding scaled to cells).
-        Tree::Row(_, _, style, children) | Tree::Column(_, _, style, children)
+        Tree::Row(_, _, style, children)
+        | Tree::Column(_, _, style, children)
+        | Tree::Grid(_, _, style, children)
             if is_box(style, has_registry, in_window) =>
         {
             let in_window = in_window || style.positioned;
@@ -739,6 +741,24 @@ pub fn width_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
                 .max()
                 .unwrap_or(0)
         }
+        // In-flow grid: a positioned child (a window) is out of flow. The
+        // width is the widest row (its cells' widths and the gaps between
+        // them), or the grid overflows its parent and clips.
+        Tree::Grid(_, _, style, children) => {
+            let in_window = in_window || style.positioned;
+            let gap = (style.gap / CELL_W) as u16;
+            grid_rows(children, style)
+                .iter()
+                .map(|row| {
+                    let w = row
+                        .iter()
+                        .map(|&i| width_of(&children[i], has_registry, in_window))
+                        .sum::<u16>();
+                    w.saturating_add(gap.saturating_mul((row.len().saturating_sub(1)) as u16))
+                })
+                .max()
+                .unwrap_or(0)
+        }
     }
 }
 
@@ -758,7 +778,9 @@ pub fn height_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
         // explicit height uses it (scaled); the rest size to their tallest
         // child plus the two border rows and the padding (the component's
         // pixel padding scaled to cells).
-        Tree::Row(_, _, style, children) | Tree::Column(_, _, style, children)
+        Tree::Row(_, _, style, children)
+        | Tree::Column(_, _, style, children)
+        | Tree::Grid(_, _, style, children)
             if is_box(style, has_registry, in_window) =>
         {
             let in_window = in_window || style.positioned;
@@ -797,6 +819,23 @@ pub fn height_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
                 .sum::<u16>()
                 + ((style.gap / CELL_H) as u16)
                     .saturating_mul((in_flow.len().saturating_sub(1)) as u16)
+        }
+        // In-flow grid: a positioned child (a window) is out of flow. The
+        // height is the rows' heights and the gaps between them, or the grid
+        // overflows its parent.
+        Tree::Grid(_, _, style, children) => {
+            let in_window = in_window || style.positioned;
+            let gap = (style.gap / CELL_H) as u16;
+            let rows = grid_rows(children, style);
+            rows.iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|&i| height_of(&children[i], has_registry, in_window))
+                        .max()
+                        .unwrap_or(0)
+                })
+                .sum::<u16>()
+                + gap.saturating_mul((rows.len().saturating_sub(1)) as u16)
         }
     }
 }
@@ -855,7 +894,9 @@ fn main_offset(align: WAlign, extent: u16, occupied: u16) -> u16 {
 /// A node's stretch token (containers only; a leaf never stretches).
 fn stretch_of(node: &Tree) -> WStretch {
     match node {
-        Tree::Row(_, _, style, _) | Tree::Column(_, _, style, _) => style.stretch,
+        Tree::Row(_, _, style, _) | Tree::Column(_, _, style, _) | Tree::Grid(_, _, style, _) => {
+            style.stretch
+        }
         _ => WStretch::None,
     }
 }
@@ -864,14 +905,17 @@ fn stretch_of(node: &Tree) -> WStretch {
 fn is_positioned(node: &Tree) -> bool {
     matches!(
         node,
-        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) if s.positioned
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) | Tree::Grid(_, _, s, _)
+            if s.positioned
     )
 }
 
 /// A positioned container's origin in cells (its pixel position scaled).
 fn pos_x(node: &Tree) -> u16 {
     match node {
-        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) => (s.x / CELL_W) as u16,
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) | Tree::Grid(_, _, s, _) => {
+            (s.x / CELL_W) as u16
+        }
         _ => 0,
     }
 }
@@ -879,7 +923,9 @@ fn pos_x(node: &Tree) -> u16 {
 /// A positioned container's y in cells (its pixel position scaled).
 fn pos_y(node: &Tree) -> u16 {
     match node {
-        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) => (s.y / CELL_H) as u16,
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) | Tree::Grid(_, _, s, _) => {
+            (s.y / CELL_H) as u16
+        }
         _ => 0,
     }
 }
@@ -887,7 +933,7 @@ fn pos_y(node: &Tree) -> u16 {
 /// A node's stacking order (a positioned container's `z`; `0` for the rest).
 fn z_of(node: &Tree) -> u32 {
     match node {
-        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) => s.z,
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) | Tree::Grid(_, _, s, _) => s.z,
         _ => 0,
     }
 }
@@ -896,7 +942,7 @@ fn z_of(node: &Tree) -> u32 {
 /// for a dimension left to content, and for a leaf (which has no size).
 fn explicit_wh(node: &Tree) -> (u16, u16) {
     match node {
-        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) => {
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) | Tree::Grid(_, _, s, _) => {
             let w = if s.w > 0 {
                 (s.w / CELL_W).max(1) as u16
             } else {
@@ -941,6 +987,9 @@ fn orthogonal(node: &Tree, row: bool) -> bool {
     match node {
         Tree::Row(..) => !row,
         Tree::Column(..) => row,
+        // A grid's main axis is horizontal, so it is orthogonal to a column,
+        // as a row is.
+        Tree::Grid(..) => !row,
         _ => false,
     }
 }
@@ -978,6 +1027,17 @@ fn content_main_cross(node: &Tree, row: bool, has_registry: bool, in_window: boo
     } else {
         (h, w)
     }
+}
+
+/// A grid's rows: its in-flow children's indices, `columns` per row (`0` =
+/// the host's default of one). A positioned child (a window) is out of flow,
+/// so it takes no cell.
+fn grid_rows(children: &[Tree], style: &ContainerStyle) -> Vec<Vec<usize>> {
+    let in_flow: Vec<usize> = (0..children.len())
+        .filter(|&i| !is_positioned(&children[i]))
+        .collect();
+    let columns = style.columns.max(1) as usize;
+    in_flow.chunks(columns).map(|c| c.to_vec()).collect()
 }
 
 /// Each child's rect, in draw order: the in-flow children first (stacked in
@@ -1122,6 +1182,116 @@ fn child_rects(
     out
 }
 
+/// Each child's rect for a grid, in draw order: the in-flow children
+/// chunked into rows of `columns` (the container's `columns` token, `0` =
+/// the host's default of one), the rows stacked as a column with the
+/// container's `gap` between them, each row's cells laid out as a row with
+/// the container's `gap` between them, the whole placed per `align` on both
+/// axes, then the positioned children (at their `x`/`y`, scaled to cells)
+/// sorted by `z` — the later drawn wins, so a higher `z` sits on top. The
+/// container's `padding` insets the whole layout.
+///
+/// A cell's size: its explicit size when set, else its content size — a
+/// grid cell takes no share of a row's leftover space (the columns are the
+/// layout, not a stretch).
+fn grid_rects(
+    area: Rect,
+    align: WAlign,
+    style: &ContainerStyle,
+    children: &[Tree],
+    has_registry: bool,
+    in_window: bool,
+) -> Vec<(usize, Rect)> {
+    // The children's window context: a positioned container (a window) puts
+    // its children in a window, whatever the container's own context.
+    let in_window = in_window || style.positioned;
+    // The content area, inset by the container's padding (the component's
+    // pixel padding scaled to cells along each axis).
+    let pad_x = (style.padding / CELL_W) as u16;
+    let pad_y = (style.padding / CELL_H) as u16;
+    let inner = Rect::new(
+        area.x + pad_x,
+        area.y + pad_y,
+        area.width.saturating_sub(pad_x * 2),
+        area.height.saturating_sub(pad_y * 2),
+    );
+    let gap_x = (style.gap / CELL_W) as u16;
+    let gap_y = (style.gap / CELL_H) as u16;
+
+    let rows = grid_rows(children, style);
+    // A cell's size: its explicit size when set, else its content size.
+    let cell_size = |i: usize| -> (u16, u16) {
+        let (ex_w, ex_h) = explicit_wh(&children[i]);
+        let (w, h) = content_main_cross(&children[i], true, has_registry, in_window);
+        (
+            if ex_w > 0 { ex_w } else { w },
+            if ex_h > 0 { ex_h } else { h },
+        )
+    };
+    let sizes: Vec<Vec<(u16, u16)>> = rows
+        .iter()
+        .map(|row| row.iter().map(|&i| cell_size(i)).collect())
+        .collect();
+    // A row's extent: its cells and the gaps between them; the grid's: its
+    // widest row, its rows and the gaps between them.
+    let row_widths: Vec<u16> = sizes
+        .iter()
+        .map(|row| {
+            let w = row.iter().map(|&(cw, _)| cw).sum::<u16>();
+            w.saturating_add(gap_x.saturating_mul((row.len().saturating_sub(1)) as u16))
+        })
+        .collect();
+    let row_heights: Vec<u16> = sizes
+        .iter()
+        .map(|row| row.iter().map(|&(_, ch)| ch).max().unwrap_or(0))
+        .collect();
+    let total_w = row_widths.iter().copied().max().unwrap_or(0);
+    let total_h = row_heights.iter().sum::<u16>()
+        + gap_y.saturating_mul((row_heights.len().saturating_sub(1)) as u16);
+
+    // The block's place in the content area, per `align` on both axes (the
+    // token's start/center/end, as in `child_rects`).
+    let block_x = inner.x + main_offset(align, inner.width, total_w);
+    let block_y = inner.y + cross_offset(align, inner.height, total_h);
+
+    let mut out = Vec::with_capacity(children.len());
+    let mut y = block_y;
+    for (r, row) in rows.iter().enumerate() {
+        let row_h = row_heights[r];
+        let mut x = block_x;
+        for (c, &i) in row.iter().enumerate() {
+            if c > 0 {
+                x = x.saturating_add(gap_x);
+            }
+            let (w, h) = sizes[r][c];
+            out.push((i, Rect::new(x, y + cross_offset(align, row_h, h), w, h)));
+            x = x.saturating_add(w);
+        }
+        y = y.saturating_add(row_h);
+        if r + 1 < rows.len() {
+            y = y.saturating_add(gap_y);
+        }
+    }
+
+    // The positioned children, sorted by `z` (stable, so equal `z` keeps the
+    // component's order); the later drawn wins.
+    let mut positioned: Vec<usize> = (0..children.len())
+        .filter(|&i| is_positioned(&children[i]))
+        .collect();
+    positioned.sort_by_key(|&i| z_of(&children[i]));
+    for i in positioned {
+        let child = &children[i];
+        let (w, h) = (
+            width_of(child, has_registry, in_window),
+            height_of(child, has_registry, in_window),
+        );
+        let x = inner.x + pos_x(child).min(inner.width.saturating_sub(w.max(1)));
+        let y = inner.y + pos_y(child).min(inner.height.saturating_sub(h.max(1)));
+        out.push((i, Rect::new(x, y, w, h)));
+    }
+    out
+}
+
 /// Whether a node draws anything on an absolute buffer row: a leaf (and a
 /// box, whose border and clear span its whole rect) covers its rect; a plain
 /// container covers only what its children cover. A content slot (a seated
@@ -1146,7 +1316,9 @@ fn covers_row(
         | Tree::Picker(..) => true,
         // A dialog draws its panel as a modal overlay, not in flow.
         Tree::Dialog(..) => false,
-        Tree::Row(id, align, style, children) | Tree::Column(id, align, style, children) => {
+        Tree::Row(id, align, style, children)
+        | Tree::Column(id, align, style, children)
+        | Tree::Grid(id, align, style, children) => {
             if is_box(style, has_registry, in_window) {
                 return true;
             }
@@ -1156,16 +1328,20 @@ fn covers_row(
                     return true;
                 }
             }
-            let row_dir = matches!(node, Tree::Row(..));
-            let placed = child_rects(
-                rect,
-                *align,
-                row_dir,
-                style,
-                children,
-                has_registry,
-                in_window,
-            );
+            let placed = if matches!(node, Tree::Grid(..)) {
+                grid_rects(rect, *align, style, children, has_registry, in_window)
+            } else {
+                let row_dir = matches!(node, Tree::Row(..));
+                child_rects(
+                    rect,
+                    *align,
+                    row_dir,
+                    style,
+                    children,
+                    has_registry,
+                    in_window,
+                )
+            };
             placed
                 .iter()
                 .any(|(i, r)| covers_row(&children[*i], *r, row, has_registry, in_window, windows))
@@ -1235,7 +1411,7 @@ fn render(
     // slot is empty in the app's tree; the window's tree fills it, in a
     // window (its pointer containers are chrome, not tiles).
     if let Some(i) = match node {
-        Tree::Row(id, ..) | Tree::Column(id, ..) => *id,
+        Tree::Row(id, ..) | Tree::Column(id, ..) | Tree::Grid(id, ..) => *id,
         _ => None,
     } {
         if let Some(win) = windows.iter().find(|w| w.handle == i) {
@@ -1413,6 +1589,7 @@ fn render(
                 *align,
                 style,
                 true,
+                false,
                 children,
                 area,
                 focus,
@@ -1430,6 +1607,25 @@ fn render(
                 *align,
                 style,
                 false,
+                false,
+                children,
+                area,
+                focus,
+                has_registry,
+                in_window,
+                windows,
+                images,
+                pickers,
+            );
+        }
+        Tree::Grid(id, align, style, children) if is_box(style, has_registry, in_window) => {
+            render_box(
+                frame,
+                id,
+                *align,
+                style,
+                true,
+                true,
                 children,
                 area,
                 focus,
@@ -1498,6 +1694,26 @@ fn render(
                 );
             }
         }
+        Tree::Grid(id, align, style, children) => {
+            bar_bottom_line(frame, style, node, area, has_registry, in_window, windows);
+            if id.is_some() && *id == focus && is_actionable(style) {
+                render_chrome_ring(frame, area);
+            }
+            let placed = grid_rects(area, *align, style, children, has_registry, in_window);
+            for (i, child_area) in placed {
+                render(
+                    frame,
+                    &children[i],
+                    child_area,
+                    focus,
+                    has_registry,
+                    in_window,
+                    windows,
+                    images,
+                    pickers,
+                );
+            }
+        }
     }
 }
 
@@ -1512,6 +1728,7 @@ fn render_box(
     align: WAlign,
     style: &ContainerStyle,
     row: bool,
+    grid: bool,
     children: &[Tree],
     area: Rect,
     focus: Option<u32>,
@@ -1546,7 +1763,13 @@ fn render_box(
     // The children's window context: a positioned box (a window) puts its
     // children in a window, whatever the box's own context.
     let in_window = in_window || style.positioned;
-    let placed = child_rects(inner, align, row, style, children, has_registry, in_window);
+    // `grid` marks a grid box: it lays its children in a column of rows
+    // (`style.columns` per row, one at `0`), the rest on one axis.
+    let placed = if grid {
+        grid_rects(inner, align, style, children, has_registry, in_window)
+    } else {
+        child_rects(inner, align, row, style, children, has_registry, in_window)
+    };
     for (i, child_area) in placed {
         render(
             frame,
@@ -1618,8 +1841,8 @@ pub fn pointer_pixels(col: u16, row: u16, terminal: Rect) -> Option<(u32, u32)> 
 /// rest; a non-stretched root is centered at its content size.
 fn root_area(root: &Tree, area: Rect, has_registry: bool) -> Rect {
     let (w, h) = match root {
-        Tree::Row(_, _, style, _) => {
-            // A row: main = width, cross = height.
+        Tree::Row(_, _, style, _) | Tree::Grid(_, _, style, _) => {
+            // A row or a grid: main = width, cross = height.
             let w = match style.stretch {
                 WStretch::Main | WStretch::Both => area.width,
                 _ => width_of(root, has_registry, false).min(area.width),
@@ -1734,7 +1957,7 @@ fn find_dialog<'a>(
 ) -> Option<(&'a Tree, bool, u32)> {
     // A content slot seats the window's tree (in a window), as the walks do.
     if let Some(i) = match node {
-        Tree::Row(id, ..) | Tree::Column(id, ..) => *id,
+        Tree::Row(id, ..) | Tree::Column(id, ..) | Tree::Grid(id, ..) => *id,
         _ => None,
     } {
         if let Some(win) = windows.iter().find(|w| w.handle == i) {
@@ -1743,7 +1966,9 @@ fn find_dialog<'a>(
     }
     match node {
         Tree::Dialog(..) => Some((node, in_window, owner)),
-        Tree::Row(_, _, style, children) | Tree::Column(_, _, style, children) => {
+        Tree::Row(_, _, style, children)
+        | Tree::Column(_, _, style, children)
+        | Tree::Grid(_, _, style, children) => {
             let in_window = in_window || style.positioned;
             children
                 .iter()
@@ -1852,10 +2077,12 @@ fn render_dialog(
             .buffer_mut()
             .set_style(panel, Style::default().bg(Color::Rgb(0x1a, 0x1b, 0x26)));
         let style = ContainerStyle::default();
+        // A grid direction is row-like (a dialog has no `columns`, so its
+        // children flow on one axis without wrapping).
         let placed = child_rects(
             inner,
             *align,
-            *direction == WDirection::Row,
+            *direction != WDirection::Column,
             &style,
             children,
             has_registry,
@@ -1981,7 +2208,7 @@ fn node_rects(
     // slot's own rect is not pushed (the render draws the tree, not the
     // slot); the seated nodes are owned by the window.
     if let Some(i) = match node {
-        Tree::Row(id, ..) | Tree::Column(id, ..) => *id,
+        Tree::Row(id, ..) | Tree::Column(id, ..) | Tree::Grid(id, ..) => *id,
         _ => None,
     } {
         if let Some(win) = windows.iter().find(|w| w.handle == i) {
@@ -2024,11 +2251,13 @@ fn node_rects(
         // A dialog is a modal overlay, not in flow: it takes no rect here.
         // The hit-test appends its backdrop and panel after the tree walk.
         Tree::Dialog(..) => {}
-        Tree::Row(id, align, style, children) | Tree::Column(id, align, style, children) => {
+        Tree::Row(id, align, style, children)
+        | Tree::Column(id, align, style, children)
+        | Tree::Grid(id, align, style, children) => {
             if let Some(i) = id {
                 out.push((*i, owner, area));
             }
-            let row = matches!(node, Tree::Row(..));
+            let row = matches!(node, Tree::Row(..) | Tree::Grid(..));
             // A positioned box (a window) puts its children in a window.
             let in_window = in_window || style.positioned;
             // A box insets its border, like the render; a plain container
@@ -2041,7 +2270,11 @@ fn node_rects(
             } else {
                 area
             };
-            let placed = child_rects(inner, *align, row, style, children, has_registry, in_window);
+            let placed = if matches!(node, Tree::Grid(..)) {
+                grid_rects(inner, *align, style, children, has_registry, in_window)
+            } else {
+                child_rects(inner, *align, row, style, children, has_registry, in_window)
+            };
             for (i, mut child_area) in placed {
                 // A window's grip sits one cell short of the window's
                 // bottom-right corner (the border corner), so a press on the
@@ -2110,10 +2343,12 @@ pub fn hit_test(
                     vertical: 1,
                 });
                 let style = ContainerStyle::default();
+                // A grid direction is row-like (a dialog has no `columns`, so
+                // its children flow on one axis without wrapping).
                 let placed = child_rects(
                     inner,
                     align,
-                    direction == WDirection::Row,
+                    direction != WDirection::Column,
                     &style,
                     children,
                     has_registry,
@@ -2229,7 +2464,9 @@ pub struct FocusTarget {
 /// window).
 fn window_handle(node: &Tree, windows: &[Window]) -> Option<u32> {
     match node {
-        Tree::Row(id, _, _, children) | Tree::Column(id, _, _, children) => {
+        Tree::Row(id, _, _, children)
+        | Tree::Column(id, _, _, children)
+        | Tree::Grid(id, _, _, children) => {
             if let Some(i) = id {
                 if windows.iter().any(|w| w.handle == *i) {
                     return Some(*i);
@@ -2309,7 +2546,9 @@ fn focusables(
                 });
             }
         }
-        Tree::Row(id, _, style, children) | Tree::Column(id, _, style, children) => {
+        Tree::Row(id, _, style, children)
+        | Tree::Column(id, _, style, children)
+        | Tree::Grid(id, _, style, children) => {
             // A content slot (id = a window's handle): inline that window's
             // focusables in its place, owned by the window. The slot's ring
             // context carries over (its stops are the window's, not the main
@@ -2402,9 +2641,9 @@ fn focusables(
 pub fn input_content(node: &Tree, id: u32) -> Option<&str> {
     match node {
         Tree::Input(iid, content, _, _) if *iid == Some(id) => Some(content),
-        Tree::Row(_, _, _, children) | Tree::Column(_, _, _, children) => {
-            children.iter().find_map(|c| input_content(c, id))
-        }
+        Tree::Row(_, _, _, children)
+        | Tree::Column(_, _, _, children)
+        | Tree::Grid(_, _, _, children) => children.iter().find_map(|c| input_content(c, id)),
         _ => None,
     }
 }
@@ -2413,9 +2652,9 @@ pub fn input_content(node: &Tree, id: u32) -> Option<&str> {
 pub fn link_href(node: &Tree, id: u32) -> Option<&str> {
     match node {
         Tree::Link(iid, _, href, _) if *iid == Some(id) => Some(href),
-        Tree::Row(_, _, _, children) | Tree::Column(_, _, _, children) => {
-            children.iter().find_map(|c| link_href(c, id))
-        }
+        Tree::Row(_, _, _, children)
+        | Tree::Column(_, _, _, children)
+        | Tree::Grid(_, _, _, children) => children.iter().find_map(|c| link_href(c, id)),
         _ => None,
     }
 }
@@ -2430,6 +2669,7 @@ pub fn picker_state(node: &Tree, id: u32) -> Option<(&[String], u32)> {
         }
         Tree::Row(_, _, _, children)
         | Tree::Column(_, _, _, children)
+        | Tree::Grid(_, _, _, children)
         | Tree::Dialog(_, _, _, children) => children.iter().find_map(|c| picker_state(c, id)),
         _ => None,
     }
@@ -2820,7 +3060,9 @@ fn sgr_bg(c: Color) -> Option<String> {
 fn positioned_extent(node: &Tree) -> (u16, u16) {
     fn walk(node: &Tree, max_x: &mut u16, max_y: &mut u16) {
         match node {
-            Tree::Row(_, _, s, children) | Tree::Column(_, _, s, children) => {
+            Tree::Row(_, _, s, children)
+            | Tree::Column(_, _, s, children)
+            | Tree::Grid(_, _, s, children) => {
                 if s.positioned {
                     let x = (s.x / CELL_W) as u16;
                     let y = (s.y / CELL_H) as u16;

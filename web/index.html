@@ -89,6 +89,13 @@
         flex-direction: row;
         align-items: center;
       }
+      /* A grid overrides the base flex with a 2D grid of equal tracks; the
+         column count rides the `--waui-columns` custom property (set inline
+         from the node's `columns`, `1` for the host default). */
+      .waui-grid {
+        display: grid;
+        grid-template-columns: repeat(var(--waui-columns, 1), 1fr);
+      }
       /* The container's child placement (the contract's `align` token):
          start/center/end on both axes — `align-items` on the axis
          perpendicular to `direction`, `justify-content` on the `direction`

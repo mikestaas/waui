@@ -151,6 +151,7 @@ fn first_input(node: &Tree) -> Option<u32> {
         Tree::Input(id, _, _, _) => *id,
         Tree::Row(_, _, _, children)
         | Tree::Column(_, _, _, children)
+        | Tree::Grid(_, _, _, children)
         | Tree::Dialog(_, _, _, children) => children.iter().find_map(first_input),
         _ => None,
     }
@@ -212,6 +213,12 @@ fn render(node: &Tree, depth: usize, out: &mut String) {
         }
         Tree::Column(_, _, _, children) => {
             out.push_str(&format!("{indent}column:\n"));
+            for child in children {
+                render(child, depth + 1, out);
+            }
+        }
+        Tree::Grid(_, _, _, children) => {
+            out.push_str(&format!("{indent}grid:\n"));
             for child in children {
                 render(child, depth + 1, out);
             }

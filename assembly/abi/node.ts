@@ -2,7 +2,7 @@
 // the byte-level mirror of what `wit-bindgen` emits for the Rust
 // components, and of what the hosts' decoders (e.g. `web/glue.js`) read.
 //
-//   `node` (a variant; 60 bytes, the widest case — the container):
+//   `node` (a variant; 64 bytes, the widest case — the container):
 //     [0]       tag: 0 = text, 1 = button, 2 = container, 3 = input,
 //               4 = image, 5 = link, 6 = picker, 7 = dialog
 //     [4]       id option flag        [8..12)   id
@@ -18,17 +18,17 @@
 //                 [24..28) x, [28..32) y, [32..36) w, [36..40) h,
 //                 [40..44) z, [44..48) gap, [48..52) padding,
 //                 [52] stretch, [53] overflow, [54] background, [55] border,
-//                 [56] radius, [57] shadow, [58] cursor
+//                 [56] radius, [57] shadow, [58] cursor, [60..64) columns
 //     picker:     [20..24) options buffer pointer, [24..28) options count,
 //                 [28..32) selected, [32] style.color, [33] style.size
 //                 (the options buffer is a run of 8-byte {ptr, len} string
 //                 descriptors, one per option)
 //     dialog:     [20] direction, [21] align
 //
-//   `mutation` (a variant; 68 bytes):
+//   `mutation` (a variant; 72 bytes):
 //     [0..4)    tag: 0 = changed, 1 = removed
-//     [4..64)   changed: a 60-byte `node` | removed: the node's id (u32)
-//     [64..68)  changed: the node's index (u32) | removed: padding
+//     [4..68)   changed: a 64-byte `node` | removed: the node's id (u32)
+//     [68..72)  changed: the node's index (u32) | removed: padding
 //
 // Enum values are the WIT case order in `wit/widget.wit`. Records are
 // zeroed before their fields are written: the arena is reused, and a host
@@ -56,6 +56,7 @@ export const SIZE_MEDIUM = 1;
 export const SIZE_LARGE = 2;
 export const DIRECTION_ROW = 0;
 export const DIRECTION_COLUMN = 1;
+export const DIRECTION_GRID = 2;
 export const ALIGN_START = 0;
 export const ALIGN_CENTER = 1;
 export const ALIGN_END = 2;
@@ -103,7 +104,7 @@ function putId(rec: i32, id: i32, parent: i32): void {
   }
 }
 
-/// A `text` node record at `rec` (60 bytes).
+/// A `text` node record at `rec` (64 bytes).
 export function emitText(
   rec: i32,
   id: i32,
@@ -113,7 +114,7 @@ export function emitText(
   color: i32,
   size: i32,
 ): void {
-  zero(rec, 60);
+  zero(rec, 64);
   store<i8>(rec + 0, TAG_TEXT);
   putId(rec, id, parent);
   store<i32>(rec + 20, str);
@@ -122,7 +123,7 @@ export function emitText(
   store<i8>(rec + 29, size);
 }
 
-/// A `button` node record at `rec` (60 bytes).
+/// A `button` node record at `rec` (64 bytes).
 export function emitButton(
   rec: i32,
   id: i32,
@@ -132,7 +133,7 @@ export function emitButton(
   color: i32,
   size: i32,
 ): void {
-  zero(rec, 60);
+  zero(rec, 64);
   store<i8>(rec + 0, TAG_BUTTON);
   putId(rec, id, parent);
   store<i32>(rec + 20, str);
@@ -141,7 +142,7 @@ export function emitButton(
   store<i8>(rec + 29, size);
 }
 
-/// An `input` node record at `rec` (60 bytes). The width is in characters.
+/// An `input` node record at `rec` (64 bytes). The width is in characters.
 export function emitInput(
   rec: i32,
   id: i32,
@@ -152,7 +153,7 @@ export function emitInput(
   size: i32,
   width: i32,
 ): void {
-  zero(rec, 60);
+  zero(rec, 64);
   store<i8>(rec + 0, TAG_INPUT);
   putId(rec, id, parent);
   store<i32>(rec + 20, str);
@@ -162,7 +163,7 @@ export function emitInput(
   store<i32>(rec + 32, width);
 }
 
-/// An `image` node record at `rec` (60 bytes). An image carries no style:
+/// An `image` node record at `rec` (64 bytes). An image carries no style:
 /// its `[28..36)` is the width and the height, not the two style bytes.
 export function emitImage(
   rec: i32,
@@ -173,7 +174,7 @@ export function emitImage(
   width: i32,
   height: i32,
 ): void {
-  zero(rec, 60);
+  zero(rec, 64);
   store<i8>(rec + 0, TAG_IMAGE);
   putId(rec, id, parent);
   store<i32>(rec + 20, str);
@@ -182,7 +183,7 @@ export function emitImage(
   store<i32>(rec + 32, height);
 }
 
-/// A `link` node record at `rec` (60 bytes). Its `[28..36)` is the href,
+/// A `link` node record at `rec` (64 bytes). Its `[28..36)` is the href,
 /// not the two style bytes (as with an image); the style sits at `[36]` and
 /// `[37]`.
 export function emitLink(
@@ -196,7 +197,7 @@ export function emitLink(
   color: i32,
   size: i32,
 ): void {
-  zero(rec, 60);
+  zero(rec, 64);
   store<i8>(rec + 0, TAG_LINK);
   putId(rec, id, parent);
   store<i32>(rec + 20, labelPtr);
@@ -207,7 +208,7 @@ export function emitLink(
   store<i8>(rec + 37, size);
 }
 
-/// A `container` node record at `rec` (60 bytes). The 19 WIT fields, in the
+/// A `container` node record at `rec` (64 bytes). The 20 WIT fields, in the
 /// record's order: the two option ids, then direction, align, positioned,
 /// the x/y/w/h/z geometry, gap and padding, and the seven chrome tokens.
 export function emitContainer(
@@ -231,8 +232,9 @@ export function emitContainer(
   radius: i32,
   shadow: i32,
   cursor: i32,
+  columns: i32,
 ): void {
-  zero(rec, 60);
+  zero(rec, 64);
   store<i8>(rec + 0, TAG_CONTAINER);
   putId(rec, id, parent);
   store<i8>(rec + 20, direction);
@@ -252,9 +254,10 @@ export function emitContainer(
   store<i8>(rec + 56, radius);
   store<i8>(rec + 57, shadow);
   store<i8>(rec + 58, cursor);
+  store<i32>(rec + 60, columns);
 }
 
-/// A `picker` node record at `rec` (60 bytes). A leaf: the `options` buffer
+/// A `picker` node record at `rec` (64 bytes). A leaf: the `options` buffer
 /// (a run of 8-byte string descriptors) and its count, the `selected` index,
 /// and a style. The style sits at `[32]`/`[33]`, after the selected word.
 export function emitPicker(
@@ -267,7 +270,7 @@ export function emitPicker(
   color: i32,
   size: i32,
 ): void {
-  zero(rec, 60);
+  zero(rec, 64);
   store<i8>(rec + 0, TAG_PICKER);
   putId(rec, id, parent);
   store<i32>(rec + 20, optionsPtr);
@@ -277,11 +280,11 @@ export function emitPicker(
   store<i8>(rec + 33, size);
 }
 
-/// A `dialog` node record at `rec` (60 bytes). Child-bearing, like a
+/// A `dialog` node record at `rec` (64 bytes). Child-bearing, like a
 /// container, but chrome-less: only the `direction` axis and the cross-axis
 /// `align`. Its children are separate records linked by their parent id.
 export function emitDialog(rec: i32, id: i32, parent: i32, direction: i32, align: i32): void {
-  zero(rec, 60);
+  zero(rec, 64);
   store<i8>(rec + 0, TAG_DIALOG);
   putId(rec, id, parent);
   store<i8>(rec + 20, direction);
@@ -290,9 +293,9 @@ export function emitDialog(rec: i32, id: i32, parent: i32, direction: i32, align
 
 // The `changed` mutation's payload is a full node record at byte 4, so it
 // is written by the same node emitters, one word in. The index (the node's
-// 0-based position among its parent's children) sits after the 60-byte node.
+// 0-based position among its parent's children) sits after the 64-byte node.
 
-/// A `changed` mutation carrying a `text` node, at `rec` (68 bytes).
+/// A `changed` mutation carrying a `text` node, at `rec` (72 bytes).
 export function emitChangedText(
   rec: i32,
   id: i32,
@@ -303,13 +306,13 @@ export function emitChangedText(
   size: i32,
   index: i32,
 ): void {
-  zero(rec, 68);
+  zero(rec, 72);
   store<i32>(rec + 0, MUT_CHANGED);
   emitText(rec + 4, id, parent, str, len, color, size);
-  store<i32>(rec + 64, index);
+  store<i32>(rec + 68, index);
 }
 
-/// A `changed` mutation carrying a `button` node, at `rec` (68 bytes).
+/// A `changed` mutation carrying a `button` node, at `rec` (72 bytes).
 export function emitChangedButton(
   rec: i32,
   id: i32,
@@ -320,13 +323,13 @@ export function emitChangedButton(
   size: i32,
   index: i32,
 ): void {
-  zero(rec, 68);
+  zero(rec, 72);
   store<i32>(rec + 0, MUT_CHANGED);
   emitButton(rec + 4, id, parent, str, len, color, size);
-  store<i32>(rec + 64, index);
+  store<i32>(rec + 68, index);
 }
 
-/// A `changed` mutation carrying an `input` node, at `rec` (68 bytes).
+/// A `changed` mutation carrying an `input` node, at `rec` (72 bytes).
 export function emitChangedInput(
   rec: i32,
   id: i32,
@@ -338,13 +341,13 @@ export function emitChangedInput(
   width: i32,
   index: i32,
 ): void {
-  zero(rec, 68);
+  zero(rec, 72);
   store<i32>(rec + 0, MUT_CHANGED);
   emitInput(rec + 4, id, parent, str, len, color, size, width);
-  store<i32>(rec + 64, index);
+  store<i32>(rec + 68, index);
 }
 
-/// A `changed` mutation carrying an `image` node, at `rec` (68 bytes).
+/// A `changed` mutation carrying an `image` node, at `rec` (72 bytes).
 export function emitChangedImage(
   rec: i32,
   id: i32,
@@ -355,13 +358,13 @@ export function emitChangedImage(
   height: i32,
   index: i32,
 ): void {
-  zero(rec, 68);
+  zero(rec, 72);
   store<i32>(rec + 0, MUT_CHANGED);
   emitImage(rec + 4, id, parent, str, len, width, height);
-  store<i32>(rec + 64, index);
+  store<i32>(rec + 68, index);
 }
 
-/// A `changed` mutation carrying a `link` node, at `rec` (68 bytes).
+/// A `changed` mutation carrying a `link` node, at `rec` (72 bytes).
 export function emitChangedLink(
   rec: i32,
   id: i32,
@@ -374,13 +377,13 @@ export function emitChangedLink(
   size: i32,
   index: i32,
 ): void {
-  zero(rec, 68);
+  zero(rec, 72);
   store<i32>(rec + 0, MUT_CHANGED);
   emitLink(rec + 4, id, parent, labelPtr, labelLen, hrefPtr, hrefLen, color, size);
-  store<i32>(rec + 64, index);
+  store<i32>(rec + 68, index);
 }
 
-/// A `changed` mutation carrying a `container` node, at `rec` (68 bytes).
+/// A `changed` mutation carrying a `container` node, at `rec` (72 bytes).
 export function emitChangedContainer(
   rec: i32,
   id: i32,
@@ -404,7 +407,7 @@ export function emitChangedContainer(
   cursor: i32,
   index: i32,
 ): void {
-  zero(rec, 68);
+  zero(rec, 72);
   store<i32>(rec + 0, MUT_CHANGED);
   emitContainer(
     rec + 4,
@@ -428,10 +431,10 @@ export function emitChangedContainer(
     shadow,
     cursor,
   );
-  store<i32>(rec + 64, index);
+  store<i32>(rec + 68, index);
 }
 
-/// A `changed` mutation carrying a `picker` node, at `rec` (68 bytes).
+/// A `changed` mutation carrying a `picker` node, at `rec` (72 bytes).
 export function emitChangedPicker(
   rec: i32,
   id: i32,
@@ -443,13 +446,13 @@ export function emitChangedPicker(
   size: i32,
   index: i32,
 ): void {
-  zero(rec, 68);
+  zero(rec, 72);
   store<i32>(rec + 0, MUT_CHANGED);
   emitPicker(rec + 4, id, parent, optionsPtr, optionsLen, selected, color, size);
-  store<i32>(rec + 64, index);
+  store<i32>(rec + 68, index);
 }
 
-/// A `changed` mutation carrying a `dialog` node, at `rec` (68 bytes).
+/// A `changed` mutation carrying a `dialog` node, at `rec` (72 bytes).
 export function emitChangedDialog(
   rec: i32,
   id: i32,
@@ -458,15 +461,15 @@ export function emitChangedDialog(
   align: i32,
   index: i32,
 ): void {
-  zero(rec, 68);
+  zero(rec, 72);
   store<i32>(rec + 0, MUT_CHANGED);
   emitDialog(rec + 4, id, parent, direction, align);
-  store<i32>(rec + 64, index);
+  store<i32>(rec + 68, index);
 }
 
-/// A `removed` mutation (the node's id) at `rec` (68 bytes).
+/// A `removed` mutation (the node's id) at `rec` (72 bytes).
 export function emitRemoved(rec: i32, id: i32): void {
-  zero(rec, 68);
+  zero(rec, 72);
   store<i32>(rec + 0, MUT_REMOVED);
   store<i32>(rec + 4, id);
 }

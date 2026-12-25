@@ -86,6 +86,7 @@ pub struct Style {
 pub enum Direction {
     Row,
     Column,
+    Grid,
 }
 
 /// How a container places its children, on both axes (the `direction` axis
@@ -333,6 +334,9 @@ pub struct Container {
     pub radius: Radius,
     pub shadow: Shadow,
     pub cursor: Cursor,
+    /// The grid's columns per row; `0` = the host's default. Inert on a row
+    /// or column.
+    pub columns: u32,
     pub children: Vec<Tree>,
 }
 
@@ -449,6 +453,7 @@ impl Tree {
             radius: Radius::None,
             shadow: Shadow::None,
             cursor: Cursor::Default,
+            columns: 0,
             children,
         })
     }
@@ -475,6 +480,36 @@ impl Tree {
             radius: Radius::None,
             shadow: Shadow::None,
             cursor: Cursor::Default,
+            columns: 0,
+            children,
+        })
+    }
+
+    /// A 2D grid (id-less until [`id`](Self::id) is called; required if it has
+    /// children). Children flow along the main axis and wrap to a new row,
+    /// `columns` per row (`0` = the host's default, until
+    /// [`columns`](Self::columns)).
+    pub fn grid(children: Vec<Tree>) -> Self {
+        Self::Container(Container {
+            id: None,
+            direction: Direction::Grid,
+            align: Align::Center,
+            positioned: false,
+            x: 0,
+            y: 0,
+            w: 0,
+            h: 0,
+            z: 0,
+            gap: 0,
+            padding: 0,
+            stretch: Stretch::None,
+            overflow: Overflow::Clip,
+            background: Background::None,
+            border: Border::None,
+            radius: Radius::None,
+            shadow: Shadow::None,
+            cursor: Cursor::Default,
+            columns: 0,
             children,
         })
     }
@@ -501,6 +536,7 @@ impl Tree {
             radius: Radius::None,
             shadow: Shadow::None,
             cursor: Cursor::Default,
+            columns: 0,
             children,
         })
     }
@@ -591,6 +627,13 @@ impl Tree {
     /// A no-op on a leaf.
     pub fn gap(mut self, gap: u32) -> Self {
         self.set_gap(gap);
+        self
+    }
+
+    /// Replace a container's grid columns per row (`0` = the host's default).
+    /// A no-op on a leaf.
+    pub fn columns(mut self, columns: u32) -> Self {
+        self.set_columns(columns);
         self
     }
 
@@ -772,6 +815,13 @@ impl Tree {
         }
     }
 
+    /// Replace a container's grid columns per row (in place).
+    pub fn set_columns(&mut self, columns: u32) {
+        if let Self::Container(c) = self {
+            c.columns = columns;
+        }
+    }
+
     /// Replace a container's padding (in place).
     pub fn set_padding(&mut self, padding: u32) {
         if let Self::Container(c) = self {
@@ -908,6 +958,7 @@ pub enum Flat {
         radius: Radius,
         shadow: Shadow,
         cursor: Cursor,
+        columns: u32,
     },
     Picker {
         id: Option<u32>,
@@ -1077,6 +1128,7 @@ fn flat(node: &Tree, parent: Option<u32>) -> Flat {
             radius: c.radius,
             shadow: c.shadow,
             cursor: c.cursor,
+            columns: c.columns,
         },
         Tree::Picker(p) => Flat::Picker {
             id: p.id,
@@ -1253,6 +1305,7 @@ mod tests {
                 radius: c.radius,
                 shadow: c.shadow,
                 cursor: c.cursor,
+                columns: c.columns,
             },
             Tree::Picker(p) => Flat::Picker {
                 id: p.id,
@@ -1426,6 +1479,48 @@ mod tests {
         match &flat[1] {
             Flat::Container { align, .. } => assert_eq!(*align, Align::Center),
             _ => panic!("expected the inner container"),
+        }
+    }
+
+    #[test]
+    fn macro_builds_a_grid() {
+        // The `grid` tag presets `Direction::Grid`; `columns` is a container
+        // field (default `0` = the host's default), set through the builder.
+        let tree = ui! {
+            grid id = 1, {
+                text content = "x", id = 2, size = Size::Small,
+            }
+        };
+        let flat = lower(&tree, to_flat);
+        match &flat[0] {
+            Flat::Container {
+                direction, columns, ..
+            } => {
+                assert_eq!(*direction, Direction::Grid);
+                assert_eq!(*columns, 0);
+            }
+            _ => panic!("expected the grid container"),
+        }
+    }
+
+    #[test]
+    fn grid_constructor_and_columns_builder() {
+        // The `Tree::grid` constructor and the `.columns` builder: the
+        // columns count is a container field, carried in the flat record.
+        let tree = Tree::grid(vec![
+            Tree::text("x", style(Color::Neutral, Size::Small)).id(2)
+        ])
+        .id(1)
+        .columns(3);
+        let flat = lower(&tree, to_flat);
+        match &flat[0] {
+            Flat::Container {
+                direction, columns, ..
+            } => {
+                assert_eq!(*direction, Direction::Grid);
+                assert_eq!(*columns, 3);
+            }
+            _ => panic!("expected the grid container"),
         }
     }
 
@@ -1852,7 +1947,7 @@ pub fn kid(c: impl Into<Kid>) -> Vec<Tree> {
 /// ```
 ///
 /// Tags: `text` (`content`), `button` (`label`), `input` (`content`),
-/// `link` (`label` + `href`), `picker` (`options`), `row`, `column`,
+/// `link` (`label` + `href`), `picker` (`options`), `row`, `column`, `grid`,
 /// `container` (`direction`), `dialog` (`direction`).
 /// Attributes in any order: `id`, `color`, `size`, `style`; an unstated
 /// color or size is [`Color::Neutral`] / [`Size::Medium`]. Inputs also take
@@ -1983,6 +2078,9 @@ macro_rules! __ui_cmb {
     ( $ctx:tt $acc:tt column , { $( $c:tt )* } $( $r:tt )* ) => {
         $crate::__ui_cont!(column $ctx $acc ( some $crate::Direction::Column) () () () () , { $( $c )* } $( $r )* )
     };
+    ( $ctx:tt $acc:tt grid , { $( $c:tt )* } $( $r:tt )* ) => {
+        $crate::__ui_cont!(grid $ctx $acc ( some $crate::Direction::Grid) () () () () , { $( $c )* } $( $r )* )
+    };
     ( $ctx:tt $acc:tt container , { $( $c:tt )* } $( $r:tt )* ) => {
         $crate::__ui_cont!(container $ctx $acc () () () () () , { $( $c )* } $( $r )* )
     };
@@ -2020,6 +2118,9 @@ macro_rules! __ui_tag {
     };
     ( $ctx:tt $acc:tt column $t1:tt $( $r:tt )* ) => {
         $crate::__ui_cont!(column $ctx $acc ( some $crate::Direction::Column) () () () () $t1 $( $r )* )
+    };
+    ( $ctx:tt $acc:tt grid $t1:tt $( $r:tt )* ) => {
+        $crate::__ui_cont!(grid $ctx $acc ( some $crate::Direction::Grid) () () () () $t1 $( $r )* )
     };
     ( $ctx:tt $acc:tt container $t1:tt $( $r:tt )* ) => {
         $crate::__ui_cont!(container $ctx $acc () () () () () $t1 $( $r )* )
@@ -2204,10 +2305,11 @@ macro_rules! __ui_link {
     };
 }
 
-/// A container: `row` / `column` / `container`. Slot order: direction, id,
-/// align, stretch, gap. `row` / `column` preset the direction (a `direction`
-/// attribute is a compile error on them); `container` requires one. `align`,
-/// `stretch`, and `gap` are optional (they default to `center` / `none` / `0`).
+/// A container: `row` / `column` / `grid` / `container`. Slot order:
+/// direction, id, align, stretch, gap. `row` / `column` / `grid` preset the
+/// direction (a `direction` attribute is a compile error on them);
+/// `container` requires one. `align`, `stretch`, and `gap` are optional (they
+/// default to `center` / `none` / `0`).
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __ui_cont {
@@ -2262,6 +2364,9 @@ macro_rules! __ui_cont {
     };
     ( column $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt direction = $v:expr , $( $r:tt )* ) => {
         compile_error!("a `column` does not take a `direction` attribute (it is preset); use `container`")
+    };
+    ( grid $ctx:tt $acc:tt $d:tt $i:tt $al:tt $st:tt $gp:tt direction = $v:expr , $( $r:tt )* ) => {
+        compile_error!("a `grid` does not take a `direction` attribute (it is preset); use `container`")
     };
 }
 

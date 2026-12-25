@@ -121,10 +121,13 @@ function elFor(n, childrenOf, elements, inWindow = false) {
     // render never falls back on the stylesheet's default.
     el.style.gap = n.gap + 'px';
     if (n.padding > 0) el.style.padding = n.padding + 'px';
+    // A grid's column count rides as a CSS custom property (read by the
+    // `.waui-grid` rule); `0` means the host's default, rendered as 1.
+    if (n.direction === 'grid') el.style.setProperty('--waui-columns', n.columns || 1);
     // An explicit dimension wins on the same axis (the iced host's rule):
     // it disables the stretch on that axis (the token class stays — the
     // stylesheet's flex-grow would otherwise grow past the size).
-    const mainIsWidth = n.direction === 'row';
+    const mainIsWidth = n.direction === 'row' || n.direction === 'grid';
     if ((mainIsWidth ? n.w > 0 : n.h > 0) && (n.stretch === 'main' || n.stretch === 'both')) {
       el.style.flexGrow = '0';
     }

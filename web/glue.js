@@ -7,11 +7,11 @@
 //
 //   view() -> list<node>     : `view() -> i32`, a pointer to an 8-byte
 //                              little-endian {ptr, len} descriptor; the
-//                              items are a contiguous run of 60-byte
+//                              items are a contiguous run of 64-byte
 //                              nodes. The result is guest-allocated and
 //                              must be returned to the guest with
 //                              `cabi_post_view(desc)`.
-//   changes() -> list<mut.>  : same shape; the items are 68-byte
+//   changes() -> list<mut.>  : same shape; the items are 72-byte
 //                              mutations and the buffer is returned with
 //                              `cabi_post_changes(desc)`.
 //   on-click(id: u32)        : `on-click(i32)` — passes directly.
@@ -79,7 +79,7 @@
 //                              Delivered to the `onCloseWindow` hook; a
 //                              no-op without it (idempotent, per the WIT).
 //
-// The 60-byte node (all little-endian):
+// The 64-byte node (all little-endian):
 //   bytes [0]       variant tag: 0 = text, 1 = button, 2 = container,
 //                   3 = input, 4 = image, 5 = link, 6 = picker, 7 = dialog
 //                   (the WIT case order in waui:ui/widget)
@@ -90,7 +90,7 @@
 //   bytes [12]      parent option flag: 0 = none
 //   bytes [13..16]  padding
 //   bytes [16..20]  parent id: u32 (valid only when the flag is set)
-//   bytes [20]      container: direction (u8, 0 = row, 1 = column)
+//   bytes [20]      container: direction (u8, 0 = row, 1 = column, 2 = grid)
 //   bytes [21]      container: align (u8, 0 = start, 1 = center, 2 = end)
 //   bytes [22]      container: positioned (u8, 0 = in flow, 1 = at (x, y))
 //   bytes [23]      padding
@@ -112,6 +112,8 @@
 //   bytes [58]      container: cursor (u8: 0 = default, 1 = pointer,
 //                   2 = grab, 3 = grabbing, 4 = resize)
 //   bytes [59]      padding
+//   bytes [60..64]  container: columns (u32; grid: columns per row;
+//                   0 = the host's default; inert on a row or column)
 //   bytes [20..24]  text/button/input/image/link: string pointer (a link's
 //                   is its label)
 //   bytes [24..28]  text/button/input/image/link: string length (UTF-8 bytes)
@@ -137,14 +139,14 @@
 //   bytes [20]      dialog: direction (u8, 0 = row, 1 = column)
 //   bytes [21]      dialog: align (u8, 0 = start, 1 = center, 2 = end)
 //
-// The 68-byte mutation (a variant with a record- or u32-sized payload):
+// The 72-byte mutation (a variant with a record- or u32-sized payload):
 //   bytes [0]       tag: 0 = changed, 1 = removed (one byte, like the node
 //                   tag — the canonical ABI sizes a variant's discriminant
 //                   to the case count: u8 for 256 or fewer cases)
 //   bytes [1..4]    padding
-//   changed   : the 60-byte node above at byte 4, then the node's index
+//   changed   : the 64-byte node above at byte 4, then the node's index
 //               (a u32, its 0-based position among its parent's children)
-//               at byte 64
+//               at byte 68
 //   removed   : the node id, u32 at byte 4
 //
 // The tag is read as a single byte, not a word: the padding bytes are not
@@ -315,7 +317,7 @@ const RADII = ['none', 'small', 'large'];
 const SHADOWS = ['none', 'raised'];
 const CURSORS = ['default', 'pointer', 'grab', 'grabbing', 'resize'];
 
-// Decode one 60-byte node record at byte offset `o`.
+// Decode one 64-byte node record at byte offset `o`.
 function decodeNode(i32, u8, o) {
   const id = u8[o + 4] !== 0 ? i32[(o + 8) >> 2] : null;
   const parent = u8[o + 12] !== 0 ? i32[(o + 16) >> 2] : null;
@@ -325,7 +327,7 @@ function decodeNode(i32, u8, o) {
       kind: 'container',
       id,
       parent,
-      direction: u8[o + 20] === 1 ? 'column' : 'row',
+      direction: u8[o + 20] === 1 ? 'column' : u8[o + 20] === 2 ? 'grid' : 'row',
       align: ALIGNS[u8[o + 21]] ?? 'center',
       positioned: u8[o + 22] !== 0,
       x: i32[(o + 24) >> 2],
@@ -342,6 +344,7 @@ function decodeNode(i32, u8, o) {
       radius: RADII[u8[o + 56]] ?? 'none',
       shadow: SHADOWS[u8[o + 57]] ?? 'none',
       cursor: CURSORS[u8[o + 58]] ?? 'default',
+      columns: i32[(o + 60) >> 2],
     };
   }
   // A picker's [20..28) is its options list descriptor, not a string: a
@@ -453,12 +456,12 @@ function makeAppApi(ex) {
 
   return {
     /// Decode `view()`'s result into a flat list of node objects.
-    view: () => readList(mem, ex.view, ex.cabi_post_view, 60, decodeNode),
+    view: () => readList(mem, ex.view, ex.cabi_post_view, 64, decodeNode),
 
     /// Decode `changes()`'s result into a list of mutation objects:
     /// { kind: 'changed', node, index } or { kind: 'removed', id }.
     changes: () =>
-      readList(mem, ex.changes, ex.cabi_post_changes, 68, (i32, u8, o) => {
+      readList(mem, ex.changes, ex.cabi_post_changes, 72, (i32, u8, o) => {
         // The tag is one byte (see the layout note above); the padding after
         // it is unwritten, so it must not be read as part of the tag.
         return u8[o] === 1
@@ -466,7 +469,7 @@ function makeAppApi(ex) {
           : {
               kind: 'changed',
               node: decodeNode(i32, u8, o + 4),
-              index: i32[(o + 64) >> 2],
+              index: i32[(o + 68) >> 2],
             };
       }),
 

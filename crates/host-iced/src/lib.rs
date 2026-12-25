@@ -657,7 +657,9 @@ struct FocusStop {
 /// window).
 fn window_handle(node: &Tree, panels: &[(u32, &Tree)]) -> Option<u32> {
     match node {
-        Tree::Row(id, _, _, children) | Tree::Column(id, _, _, children) => {
+        Tree::Row(id, _, _, children)
+        | Tree::Column(id, _, _, children)
+        | Tree::Grid(id, _, _, children) => {
             if let Some(i) = id {
                 if panels.iter().any(|(h, _)| *h == *i) {
                     return Some(*i);
@@ -723,7 +725,9 @@ fn focus_stops(
                 });
             }
         }
-        Tree::Row(id, _, style, children) | Tree::Column(id, _, style, children) => {
+        Tree::Row(id, _, style, children)
+        | Tree::Column(id, _, style, children)
+        | Tree::Grid(id, _, style, children) => {
             // A content slot (id = an opened entry's handle): inline that
             // panel's stops in its place, owned by the panel. A panel runs a
             // demo, not a multi-component app, so its tree seats no panels.
@@ -879,9 +883,9 @@ fn picker_iced_id(surface: Surface, id: u32) -> iced::widget::Id {
 fn link_href_in(node: &Tree, id: u32) -> Option<&str> {
     match node {
         Tree::Link(lid, _, href, _) if *lid == Some(id) => Some(href.as_str()),
-        Tree::Row(_, _, _, children) | Tree::Column(_, _, _, children) => {
-            children.iter().find_map(|c| link_href_in(c, id))
-        }
+        Tree::Row(_, _, _, children)
+        | Tree::Column(_, _, _, children)
+        | Tree::Grid(_, _, _, children) => children.iter().find_map(|c| link_href_in(c, id)),
         _ => None,
     }
 }
@@ -1095,14 +1099,15 @@ fn reseat_after_close(state: &mut State, before: usize, task: &mut iced::Task<Me
 fn is_positioned(node: &Tree) -> bool {
     matches!(
         node,
-        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) if s.positioned
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) | Tree::Grid(_, _, s, _)
+            if s.positioned
     )
 }
 
 /// A node's stacking order (a positioned container's `z`; `0` for the rest).
 fn z_of(node: &Tree) -> u32 {
     match node {
-        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) => s.z,
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) | Tree::Grid(_, _, s, _) => s.z,
         _ => 0,
     }
 }
@@ -1907,7 +1912,9 @@ pub fn update(state: &mut State, message: Message) -> iced::Task<Message> {
 /// the app gave the id): the panel seats there when it does.
 fn slot_in_tree(node: &Tree, handle: u32) -> bool {
     match node {
-        Tree::Row(id, _, _, children) | Tree::Column(id, _, _, children) => {
+        Tree::Row(id, _, _, children)
+        | Tree::Column(id, _, _, children)
+        | Tree::Grid(id, _, _, children) => {
             *id == Some(handle) || children.iter().any(|c| slot_in_tree(c, handle))
         }
         _ => false,
@@ -3250,7 +3257,7 @@ fn row_align(a: WAlign) -> iced::alignment::Vertical {
 /// slot seats the panel its id names) through to the container.
 fn id_of(node: &Tree) -> Option<u32> {
     match node {
-        Tree::Row(id, _, _, _) | Tree::Column(id, _, _, _) => *id,
+        Tree::Row(id, _, _, _) | Tree::Column(id, _, _, _) | Tree::Grid(id, _, _, _) => *id,
         _ => None,
     }
 }
@@ -3270,7 +3277,9 @@ fn container_lengths(node: &Tree) -> (iced::Length, iced::Length) {
     let (row, style) = match node {
         Tree::Row(_, _, s, _) => (true, *s),
         Tree::Column(_, _, s, _) => (false, *s),
-        _ => unreachable!("a container is a row or a column"),
+        // A grid's main axis is horizontal, so its stretch maps as a row's.
+        Tree::Grid(_, _, s, _) => (true, *s),
+        _ => unreachable!("a container is a row, a column, or a grid"),
     };
     let mut w = iced::Length::Shrink;
     let mut h = iced::Length::Shrink;
@@ -3302,7 +3311,7 @@ fn container_lengths(node: &Tree) -> (iced::Length, iced::Length) {
 /// Only a container can fill; a leaf is always content-sized.
 fn child_fills(node: &Tree, width: bool) -> bool {
     let (w, h) = match node {
-        Tree::Row(..) | Tree::Column(..) => container_lengths(node),
+        Tree::Row(..) | Tree::Column(..) | Tree::Grid(..) => container_lengths(node),
         _ => return false,
     };
     let len = if width { w } else { h };
@@ -4019,6 +4028,239 @@ fn map_container<'a>(
     widget::stack(layers).into()
 }
 
+/// A grid as the web host's box: its children chunked into rows of
+/// `columns` (`0` = the host's default of one), the rows a column with the
+/// grid's `gap` between them, each row a row with the grid's `gap` between
+/// its cells, the `align` token on both axes, and the same chrome, ring,
+/// press, and positioned children as a row or column.
+///
+/// The grid is a box of boxes: its rows are row boxes (the grid's `gap` and
+/// `align`, no chrome of their own), the grid is a column box of the rows
+/// (its own `gap`, `align`, size, and chrome). A cell with a `Fill` axis
+/// takes its row's space on that axis, the rest keep their natural size —
+/// the box's flex, per axis.
+fn map_grid<'a>(
+    node: &'a Tree,
+    surface: Surface,
+    has_registry: bool,
+    panels: &'a [Panel],
+    assets: &'a BTreeMap<String, Vec<u8>>,
+    focus: Option<(u32, Surface)>,
+    in_grab: bool,
+    top_radius: WRadius,
+) -> iced::Element<'a, Message> {
+    use iced::widget;
+    let (align, style, children) = match node {
+        Tree::Grid(_, align, style, children) => (*align, *style, children),
+        _ => unreachable!("a grid is a grid"),
+    };
+
+    // The content slot (a container the app gave an opened entry's handle as
+    // its id): the entry's tree seats there, in the slot's place. The
+    // keyboard ring reaches in with it (only the owning panel draws it).
+    let slot = id_of(node).and_then(|id| panels.iter().find(|p| p.handle == id));
+
+    // Whether the children are inside a title bar (a `grab` container): a
+    // pointer child that is (the close marker) rings in the foreground, not
+    // the accent, so the ring is visible on the accent-filled bar.
+    let in_grab_for_children = in_grab || style.cursor == WCursor::Grab;
+
+    // The radius a child title bar rounds its top corners to: a window
+    // (positioned) passes its own, so the bar matches its rounded top; any
+    // other container passes none (its children are not a title bar).
+    let top_radius_for_children = if style.positioned {
+        style.radius
+    } else {
+        WRadius::None
+    };
+
+    // The in-flow children, in order (the positioned ones — a window's grip —
+    // stack on top, below). The nodes are kept for the rows' per-cell fill
+    // detection.
+    let (in_flow, in_flow_nodes) = if let Some(panel) = slot {
+        (
+            vec![map_tree(
+                &panel.tree,
+                Surface::Panel(panel.handle),
+                false,
+                &EMPTY_PANELS,
+                assets,
+                focus,
+                in_grab_for_children,
+                WRadius::None,
+            )],
+            vec![&panel.tree],
+        )
+    } else {
+        let nodes: Vec<&Tree> = children.iter().filter(|c| !is_positioned(c)).collect();
+        let els = nodes
+            .iter()
+            .map(|c| {
+                map_tree(
+                    c,
+                    surface,
+                    has_registry,
+                    panels,
+                    assets,
+                    focus,
+                    in_grab_for_children,
+                    top_radius_for_children,
+                )
+            })
+            .collect();
+        (els, nodes)
+    };
+    let spacing = style.gap as f32;
+    let padding = if style.padding > 0 {
+        style.padding as f32
+    } else {
+        0.0
+    };
+    // The grid's size (see [`container_lengths`]) and its `align` token on
+    // both axes.
+    let (w_len, h_len) = container_lengths(node);
+
+    // The chrome, with the keyboard ring over it: a focused actionable
+    // container (a tile, or a window's title bar, its close marker, its grip)
+    // takes a ring in place of its own border. The window's chrome (the title
+    // bar, the close marker in it) rings in the foreground, not the accent:
+    // a front window's title bar is filled with the accent, so an accent ring
+    // would be invisible on it. A tile or a grip keeps the accent. The ring
+    // only ever sits on a stop, so the match is the whole gate.
+    let mut iced_style = container_style(&style);
+    if is_actionable(&style) && id_of(node).is_some_and(|id| focused_here(focus, surface, id)) {
+        let color =
+            if style.cursor == WCursor::Grab || (style.cursor == WCursor::Pointer && in_grab) {
+                iced::Color::from_rgb8(0xc0, 0xca, 0xf5)
+            } else {
+                iced::Color::from_rgb8(0x7a, 0xa2, 0xf7)
+            };
+        iced_style.border = iced::Border {
+            color,
+            width: 2.0,
+            radius: iced_radius(style.radius),
+        };
+    }
+    // The title bar (a `grab` container) is a window's top child. Iced clips
+    // a container's children to a rectangle, so the bar's square top corners
+    // would overhang the window's rounded ones; round the bar's own top
+    // corners to the window's radius instead (the web host's `overflow:
+    // hidden` does the clipping there).
+    if style.cursor == WCursor::Grab && top_radius != WRadius::None {
+        iced_style.border.radius = iced::border::top(iced_radius(top_radius).top_left);
+    }
+
+    // The cells' rows, `columns` per row (`0` = one). A row takes no chrome
+    // of its own (the grid's is the box's) and sizes to its cells; the box
+    // sizes per the grid's tokens. A row that holds a cell filling an axis is
+    // marked filling on it, so the box gives it the axis's space (a filling
+    // cell takes it) instead of an unbounded limit.
+    let columns = style.columns.max(1) as usize;
+    let mut rows: Vec<iced::Element<'a, Message>> = Vec::new();
+    let mut row_fills: Vec<(bool, bool)> = Vec::new();
+    let (mut els, mut nodes) = (in_flow.into_iter(), in_flow_nodes.into_iter());
+    while let (Some(first_el), Some(first_node)) = (els.next(), nodes.next()) {
+        let mut row_els = vec![first_el];
+        let mut row_nodes = vec![first_node];
+        for _ in 0..columns.saturating_sub(1) {
+            match (els.next(), nodes.next()) {
+                (Some(el), Some(node)) => {
+                    row_els.push(el);
+                    row_nodes.push(node);
+                }
+                _ => break,
+            }
+        }
+        let fills = row_nodes
+            .iter()
+            .map(|c| (child_fills(c, true), child_fills(c, false)))
+            .collect::<Vec<_>>();
+        row_fills.push((fills.iter().any(|(w, _)| *w), fills.iter().any(|(_, h)| *h)));
+        rows.push(iced::Element::new(Box {
+            row: true,
+            children: row_els,
+            fills,
+            gap: spacing,
+            padding: 0.0,
+            width: iced::Length::Shrink,
+            height: iced::Length::Shrink,
+            align_x: column_align(align),
+            align_y: row_align(align),
+            style: iced::widget::container::Style::default(),
+        }));
+    }
+
+    let mut base: iced::Element<'_, Message> = iced::Element::new(Box {
+        row: false,
+        children: rows,
+        fills: row_fills,
+        gap: spacing,
+        padding,
+        width: w_len,
+        height: h_len,
+        align_x: column_align(align),
+        align_y: row_align(align),
+        style: iced_style,
+    });
+
+    // A node with an id is addressable: a press over it is reported
+    // (`on-pointer-down`, the component raises a window and starts a drag or
+    // resize), a release ends the press (and, near the press, is a click),
+    // and a tile (`cursor: pointer`) is double-clickable. The cursor token
+    // sets the shape.
+    if let Some(id) = id_of(node) {
+        let mut area = widget::MouseArea::new(base)
+            .on_press(Message::PointerDown(surface, id))
+            .on_release(Message::PointerUp);
+        if has_registry && is_tile(&style) {
+            area = area.on_double_click(Message::DoubleClick(id));
+        }
+        if let Some(cursor) = iced_cursor(style.cursor) {
+            area = area.interaction(cursor);
+        }
+        base = area.into();
+    }
+
+    // The resize affordance: a `cursor: resize` container is the component's
+    // chrome-less grip node; the host draws the marker (as it draws the
+    // focus ring). The marker is transparent to the mouse (its program
+    // reports no interaction), so the node's cursor and press events are
+    // untouched.
+    if style.cursor == WCursor::Resize {
+        base = widget::stack(vec![base, grip_marker(style.w as f32, style.h as f32)]).into();
+    }
+
+    // The positioned children (a window, a grip): stacked on top at their
+    // `(x, y)`. The stack sizes to its base layer (the grid, already sized),
+    // so the positioned children place without resizing it.
+    let positioned: Vec<&Tree> = children.iter().filter(|c| is_positioned(c)).collect();
+    if positioned.is_empty() {
+        return base;
+    }
+    let mut layers = vec![base];
+    let mut pos: Vec<(u32, &Tree)> = positioned.iter().map(|c| (z_of(c), *c)).collect();
+    pos.sort_by_key(|&(z, _)| z);
+    for (_, c) in pos {
+        // A positioned container is a window: opaque to the mouse, as the
+        // web host's div is. Iced's stack passes a `None` layer to the
+        // layers below, so without this a window with no cursor token (its
+        // body) would leak the tile's pointer through it.
+        // A positioned child is a window or a grip, never a title bar, so it
+        // takes no top radius.
+        layers.push(widget::opaque(map_tree(
+            c,
+            surface,
+            has_registry,
+            panels,
+            assets,
+            focus,
+            in_grab_for_children,
+            WRadius::None,
+        )));
+    }
+    widget::stack(layers).into()
+}
+
 /// A positioned container (a window): its content (its base and its own
 /// positioned children) at its `(x, y)`, clamped to the canvas — the host's
 /// fixed-position widget, reused for the component's own windows.
@@ -4032,11 +4274,25 @@ fn positioned_element<'a>(
     in_grab: bool,
 ) -> iced::Element<'a, Message> {
     let (x, y) = match node {
-        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) => (s.x as f32, s.y as f32),
+        Tree::Row(_, _, s, _) | Tree::Column(_, _, s, _) | Tree::Grid(_, _, s, _) => {
+            (s.x as f32, s.y as f32)
+        }
         _ => (0.0, 0.0),
     };
-    iced::Element::new(PanelWidget {
-        content: map_container(
+    // A positioned container is a window or a grip, never a title bar.
+    let content = if matches!(node, Tree::Grid(..)) {
+        map_grid(
+            node,
+            surface,
+            has_registry,
+            panels,
+            assets,
+            focus,
+            in_grab,
+            WRadius::None,
+        )
+    } else {
+        map_container(
             node,
             surface,
             has_registry,
@@ -4045,12 +4301,10 @@ fn positioned_element<'a>(
             assets,
             focus,
             in_grab,
-            // A positioned container is a window or a grip, never a title bar.
             WRadius::None,
-        ),
-        x,
-        y,
-    })
+        )
+    };
+    iced::Element::new(PanelWidget { content, x, y })
 }
 
 /// No panel: a panel's tree seats nothing (a panel runs a demo, not a
@@ -4294,9 +4548,20 @@ fn map_tree<'a>(
         // A container: its in-flow children, its chrome, and its positioned
         // children (see `map_container`). A positioned one (a window) is the
         // host's fixed-position widget at its `(x, y)`.
-        Tree::Row(..) | Tree::Column(..) => {
+        Tree::Row(..) | Tree::Column(..) | Tree::Grid(..) => {
             if is_positioned(node) {
                 positioned_element(node, surface, has_registry, panels, assets, focus, in_grab)
+            } else if matches!(node, Tree::Grid(..)) {
+                map_grid(
+                    node,
+                    surface,
+                    has_registry,
+                    panels,
+                    assets,
+                    focus,
+                    in_grab,
+                    top_radius,
+                )
             } else {
                 map_container(
                     node,

@@ -71,6 +71,7 @@ pub fn to_node(input: TokenStream) -> TokenStream {
                     direction: match c.direction {{
                         component_ui::Direction::Row => {wit}::Direction::Row,
                         component_ui::Direction::Column => {wit}::Direction::Column,
+                        component_ui::Direction::Grid => {wit}::Direction::Grid,
                     }},
                     align: match c.align {{
                         component_ui::Align::Start => {wit}::Align::Start,
@@ -122,6 +123,7 @@ pub fn to_node(input: TokenStream) -> TokenStream {
                         component_ui::Cursor::Grabbing => {wit}::Cursor::Grabbing,
                         component_ui::Cursor::Resize => {wit}::Cursor::Resize,
                     }},
+                    columns: c.columns,
                 }}),
                 component_ui::Tree::Picker(p) => {wit}::Node::Picker({wit}::Picker {{
                     id: p.id,
@@ -136,6 +138,7 @@ pub fn to_node(input: TokenStream) -> TokenStream {
                     direction: match d.direction {{
                         component_ui::Direction::Row => {wit}::Direction::Row,
                         component_ui::Direction::Column => {wit}::Direction::Column,
+                        component_ui::Direction::Grid => {wit}::Direction::Grid,
                     }},
                     align: match d.align {{
                         component_ui::Align::Start => {wit}::Align::Start,

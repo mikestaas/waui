@@ -210,7 +210,7 @@ returns the region to its base.
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `arena.ts`  | the page-0 bump arena (capped at `RESULT_END`) + the world's `cabi_post_view`/`cabi_post_changes` (both reset it) + `cabi_realloc` (a bump allocator over the top-4 KiB scratch region) |
 | `utf8.ts`   | `writeUtf8` (surrogate pairs; stops at a whole character at the `end` bound), `readUtf8` (a UTF-8 byte run into an AS string; stops at a whole character), and `writeInt32`/`writeInt64` (a number that would not fit whole is not written) |
-| `node.ts`   | emitters for the ABI encodings: the 60-byte `node` record (text/button/input/image/link/container), the 68-byte `mutation` record, the `{ptr,len}` list descriptor (`makeList`) |
+| `node.ts`   | emitters for the ABI encodings: the 64-byte `node` record (text/button/input/image/link/container), the 72-byte `mutation` record, the `{ptr,len}` list descriptor (`makeList`) |
 | `root.ts`   | the world's import side: `now` and `schedule` as `@external('$root', ...)`                                                                        |
 
 AS strings are UTF-16; the ABI's are UTF-8 bytes, converted at write time.

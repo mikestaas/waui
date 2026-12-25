@@ -87,7 +87,7 @@
     (field $parent i32)        ;; 0 = none
     (field $color i32)         ;; the WIT color token
     (field $size i32)          ;; the WIT size token
-    (field $direction i32)     ;; containers and dialogs: 0 row, 1 column
+    (field $direction i32)     ;; containers and dialogs: 0 row, 1 column, 2 grid
     (field $align i32)         ;; containers and dialogs: 0 start, 1 center, 2 end
     (field $width i32)         ;; inputs: characters; images and containers: host units
     (field $height i32)        ;; images and containers: host units (0 = the host's default)
@@ -104,6 +104,7 @@
     (field $radius i32)        ;; containers: 0 none, 1 small, 2 large
     (field $shadow i32)        ;; containers: 0 none, 1 raised
     (field $cursor i32)        ;; containers: 0 default, 1 pointer, 2 grab, 3 grabbing, 4 resize
+    (field $columns i32)       ;; containers: grid columns per row (0 = the host's default)
     (field $label (ref null $bytes))
     (field $href (ref null $bytes))  ;; links: the URL the host opens (null = none)
     (field $index i32)         ;; position among the parent's children
@@ -580,10 +581,10 @@
 
   ;; =========================================================== the records
 
-  ;; The 60-byte node record for f at rec. Every byte a host reads is
+  ;; The 64-byte node record for f at rec. Every byte a host reads is
   ;; written: the tag, both option flags (0 = none), the id and parent words
-  ;; (when flagged), and the per-kind payload. A container's [20..59) is its
-  ;; 17 record fields; a dialog's [20]/[21] its direction and align; a
+  ;; (when flagged), and the per-kind payload. A container's [20..64) is its
+  ;; 18 record fields; a dialog's [20]/[21] its direction and align; a
   ;; picker's [20..28) its options descriptor, [28..32) its selected index,
   ;; [32]/[33] its style; an image's [28..36) its width and height; a
   ;; link's [28..36) its href, its style at [36]/[37].
@@ -639,6 +640,8 @@
           (struct.get $flat $shadow (local.get $f)))
          (i32.store8 (i32.add (local.get $rec) (i32.const 58))
           (struct.get $flat $cursor (local.get $f)))
+          (i32.store (i32.add (local.get $rec) (i32.const 60))
+          (struct.get $flat $columns (local.get $f)))
       )
       (else
         (if (i32.eq (local.get $kind) (i32.const 7))
@@ -700,17 +703,17 @@
       ))
   )
 
-  ;; A 68-byte `changed` mutation carrying f, at rec: the tag byte, the
-  ;; 60-byte node one word in, and the index after it. The tag and the index
+  ;; A 72-byte `changed` mutation carrying f, at rec: the tag byte, the
+  ;; 64-byte node one word in, and the index after it. The tag and the index
   ;; are the only bytes of this record a host reads besides the node's.
   (func $emit-changed (param $rec i32) (param $f (ref $flat))
      (i32.store8 (local.get $rec) (i32.const 0))
     (call $emit-node (i32.add (local.get $rec) (i32.const 4)) (local.get $f))
-     (i32.store (i32.add (local.get $rec) (i32.const 64))
+     (i32.store (i32.add (local.get $rec) (i32.const 68))
       (struct.get $flat $index (local.get $f)))
   )
 
-  ;; A 68-byte `removed` mutation for id, at rec: the tag byte and the id.
+  ;; A 72-byte `removed` mutation for id, at rec: the tag byte and the id.
   (func $emit-removed (param $rec i32) (param $id i32)
      (i32.store8 (local.get $rec) (i32.const 1))
      (i32.store (i32.add (local.get $rec) (i32.const 4)) (local.get $id))
@@ -1243,6 +1246,7 @@
         (i32.const 8) (i32.const 0) (i32.const 3) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
+        (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
     ;; The menu bar (2): the "waui" word, the combined host/producer label,
     ;; the switcher's trigger (8, on a host with a page), the help trigger (9),
@@ -1256,6 +1260,7 @@
         (i32.const 12) (i32.const 16) (i32.const 1) (i32.const 0)
         (i32.const 2) (i32.const 1) (i32.const 0) (i32.const 0)
         (i32.const 0)
+        (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
     (array.set $flats (local.get $arr) (i32.const 2)
       (struct.new $flat
@@ -1266,6 +1271,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
+        (i32.const 0)
         (call $label (i32.const 65536) (i32.const 4)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
     (array.set $flats (local.get $arr) (i32.const 3)
       (struct.new $flat
@@ -1275,6 +1281,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+        (i32.const 0)
         (i32.const 0)
         (call $host-label (ref.cast (ref $bytes) (global.get $host-name))) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
     ;; Past the host label, the menu bar's remaining children use a running
@@ -1295,6 +1302,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 1)
+            (i32.const 0)
             (ref.null $bytes) (ref.null $bytes) (i32.const 2) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The trigger's label: an id-less text, the container's only child.
@@ -1306,6 +1314,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65885) (i32.const 11)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
@@ -1322,6 +1331,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 1)
+        (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 3) (ref.null $opt-list) (i32.const 0)))
     (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
     ;; The help trigger's glyph: an id-less text, the container's only child.
@@ -1334,6 +1344,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
+        (i32.const 0)
         (call $label (i32.const 65718) (i32.const 1)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
     (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
     (array.set $flats (local.get $arr) (local.get $pos)
@@ -1344,6 +1355,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+        (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 4) (ref.null $opt-list) (i32.const 0)))
     (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1356,6 +1368,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
+        (i32.const 0)
         (call $count-label (global.get $win-len)) (ref.null $bytes) (i32.const 5) (ref.null $opt-list) (i32.const 0)))
     (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
     (array.set $flats (local.get $arr) (local.get $pos)
@@ -1366,6 +1379,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+        (i32.const 0)
         (i32.const 0)
         (call $label (i32.const 65643) (i32.const 6)) (call $label (i32.const 65649) (i32.const 33)) (i32.const 6) (ref.null $opt-list) (i32.const 0)))
     (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1379,6 +1393,7 @@
         (i32.const 0) (i32.const 0) (i32.const 3) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 0)
+        (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
     (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
     (array.set $flats (local.get $arr) (local.get $pos)
@@ -1389,6 +1404,7 @@
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
         (i32.const 28) (i32.const 0) (i32.const 2) (i32.const 0)
         (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+        (i32.const 0)
         (i32.const 0)
         (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
     (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1404,6 +1420,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 44) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
             (i32.const 0)
             (ref.null $bytes) (ref.null $bytes) (local.get $r) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1430,6 +1447,7 @@
                   (else (i32.const 0)))
                 (i32.const 2) (i32.const 0)
                 (i32.const 1)
+                (i32.const 0)
                 (ref.null $bytes) (ref.null $bytes) (local.get $c) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
             (if (local.get $has-icon)
@@ -1444,6 +1462,7 @@
                     (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                     (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                     (i32.const 0)
+                    (i32.const 0)
                     (struct.get $entry $icon (local.get $e)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
                 (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
             (array.set $flats (local.get $arr) (local.get $pos)
@@ -1454,6 +1473,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0)
                 (i32.const 0)
                 (struct.get $entry $label (local.get $e)) (ref.null $bytes) (local.get $has-icon) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1467,6 +1487,7 @@
                     (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                     (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                     (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                    (i32.const 0)
                     (i32.const 0)
                     (struct.get $entry $lang (local.get $e))
                     (ref.null $bytes) (i32.add (local.get $has-icon) (i32.const 1)) (ref.null $opt-list) (i32.const 0)))
@@ -1500,6 +1521,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 1) (i32.const 1) (i32.const 2) (i32.const 1)
                 (i32.const 0)
+                (i32.const 0)
                 (ref.null $bytes) (ref.null $bytes) (i32.add (i32.const 2) (local.get $wi)) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
             ;; The title bar (handle + 200000): the drag handle.
@@ -1515,6 +1537,7 @@
                   (else (i32.const 2)))
                 (i32.const 1) (i32.const 0) (i32.const 0)
                 (i32.const 2)
+                (i32.const 0)
                 (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
             ;; Left padding for the icon: the contract's padding is uniform
@@ -1528,6 +1551,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0)
                 (i32.const 0)
                 (ref.null $bytes) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1543,6 +1567,7 @@
                     (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                     (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                     (i32.const 0)
+                    (i32.const 0)
                     (struct.get $win $icon (local.get $w)) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
                 (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
             (array.set $flats (local.get $arr) (local.get $pos)
@@ -1553,6 +1578,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0)
                 (i32.const 0)
                 (struct.get $win $label (local.get $w)) (ref.null $bytes)
                 (i32.add (local.get $has-icon) (i32.const 1)) (ref.null $opt-list) (i32.const 0)))
@@ -1565,6 +1591,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0)
                 (i32.const 0)
                 (ref.null $bytes) (ref.null $bytes) (i32.add (local.get $has-icon) (i32.const 2)) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1582,6 +1609,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 1)
+                (i32.const 0)
                 (ref.null $bytes) (ref.null $bytes) (i32.add (local.get $has-icon) (i32.const 3)) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
             (array.set $flats (local.get $arr) (local.get $pos)
@@ -1592,6 +1620,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0)
                 (i32.const 0)
                 (call $label (i32.const 65591) (i32.const 3))
                 (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
@@ -1606,6 +1635,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 3) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                (i32.const 0)
                 (i32.const 0)
                 (ref.null $bytes) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1622,6 +1652,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 4)
+                (i32.const 0)
                 (ref.null $bytes) (ref.null $bytes) (i32.const 2) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
             (local.set $wi (i32.add (local.get $wi) (i32.const 1)))
@@ -1640,6 +1671,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
+            (i32.const 0)
             (ref.null $bytes) (ref.null $bytes) (i32.add (i32.const 2) (global.get $win-len)) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The wordmark (accent, large).
@@ -1652,6 +1684,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
+            (i32.const 0)
             (call $label (i32.const 65536) (i32.const 4)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The tagline (dim, small).
@@ -1663,6 +1696,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65719) (i32.const 35)) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1677,6 +1711,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65607) (i32.const 36)) (ref.null $bytes) (i32.const 2) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1694,6 +1729,7 @@
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                 (i32.const 0)
+                (i32.const 0)
                 (call $label (i32.const 65786) (i32.const 31)) (ref.null $bytes) (i32.const 3) (ref.null $opt-list) (i32.const 0)))
             (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
         ;; The double-click hint (dim, small).
@@ -1706,6 +1742,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
+            (i32.const 0)
             (call $label (i32.const 65754) (i32.const 27)) (ref.null $bytes) (i32.add (i32.const 3) (call $is-tui-host)) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The close button (neutral, medium).
@@ -1717,6 +1754,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65781) (i32.const 5)) (ref.null $bytes) (i32.add (i32.const 4) (call $is-tui-host)) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
@@ -1734,6 +1772,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
+            (i32.const 0)
             (ref.null $bytes) (ref.null $bytes) (i32.add (i32.add (i32.const 2) (global.get $win-len)) (global.get $help-open)) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The title (accent, large).
@@ -1746,6 +1785,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
+            (i32.const 0)
             (call $label (i32.const 65885) (i32.const 11)) (ref.null $bytes) (i32.const 0) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The host picker's label (dim, small).
@@ -1757,6 +1797,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65896) (i32.const 4)) (ref.null $bytes) (i32.const 1) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1774,6 +1815,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
+            (i32.const 0)
             (ref.null $bytes) (ref.null $bytes) (i32.const 2) (local.get $opts) (global.get $switcher-host)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The producer picker's label (dim, small).
@@ -1785,6 +1827,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65900) (i32.const 8)) (ref.null $bytes) (i32.const 3) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1802,6 +1845,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
+            (i32.const 0)
             (ref.null $bytes) (ref.null $bytes) (i32.const 4) (local.get $opts) (global.get $switcher-producer)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The demo picker's label (dim, small).
@@ -1813,6 +1857,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65908) (i32.const 4)) (ref.null $bytes) (i32.const 5) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
@@ -1831,6 +1876,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
+            (i32.const 0)
             (ref.null $bytes) (ref.null $bytes) (i32.const 6) (local.get $opts) (global.get $switcher-demo)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
         ;; The close button (34): neutral, medium.
@@ -1842,6 +1888,7 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65781) (i32.const 5)) (ref.null $bytes) (i32.const 7) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
@@ -2633,12 +2680,12 @@
     (local.set $arr (call $build))
     (global.set $last (ref.cast (ref null $flats) (local.get $arr)))
     (local.set $n (array.len (local.get $arr)))
-    (local.set $buf (call $arena-alloc (i32.mul (local.get $n) (i32.const 60))))
+    (local.set $buf (call $arena-alloc (i32.mul (local.get $n) (i32.const 64))))
     (block $done
       (loop $lp
         (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
         (call $emit-node
-          (i32.add (local.get $buf) (i32.mul (local.get $i) (i32.const 60)))
+          (i32.add (local.get $buf) (i32.mul (local.get $i) (i32.const 64)))
           (ref.cast (ref $flat) (array.get $flats (local.get $arr) (local.get $i))))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $lp)
@@ -2665,7 +2712,7 @@
     (local.set $n (call $diff-count (local.get $arr) (local.get $last) (local.get $first)))
     (if (i32.eqz (local.get $n))
       (then (return (call $make-list (i32.const 0) (i32.const 0)))))
-    (local.set $buf (call $arena-alloc (i32.mul (local.get $n) (i32.const 68))))
+    (local.set $buf (call $arena-alloc (i32.mul (local.get $n) (i32.const 72))))
     ;; The changed nodes, in the new tree's pre-order.
     (block $done
       (loop $lp
@@ -2674,7 +2721,7 @@
         (if (call $nez (call $is-changed (local.get $f) (local.get $last) (local.get $first)))
           (then
             (call $emit-changed
-              (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 68)))
+              (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 72)))
               (local.get $f))
             (local.set $off (i32.add (local.get $off) (i32.const 1)))
           ))
@@ -2697,7 +2744,7 @@
                   (i32.eqz (call $present-in (local.get $arr) (local.get $id))))
               (then
                 (call $emit-removed
-                  (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 68)))
+                  (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 72)))
                   (local.get $id))
                 (local.set $off (i32.add (local.get $off) (i32.const 1)))
               ))

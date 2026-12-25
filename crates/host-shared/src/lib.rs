@@ -220,6 +220,9 @@ pub struct ContainerStyle {
     pub radius: Radius,
     pub shadow: Shadow,
     pub cursor: Cursor,
+    /// The grid's columns per row; `0` = the host's default. Inert on a row
+    /// or column.
+    pub columns: u32,
 }
 
 impl ContainerStyle {
@@ -242,6 +245,7 @@ impl ContainerStyle {
             radius: Radius::None,
             shadow: Shadow::None,
             cursor: Cursor::Default,
+            columns: 0,
         }
     }
 
@@ -262,6 +266,7 @@ impl ContainerStyle {
             radius: c.radius,
             shadow: c.shadow,
             cursor: c.cursor,
+            columns: c.columns,
         }
     }
 }
@@ -290,6 +295,9 @@ pub enum Tree {
     /// (widget id — `None` for a container a component did not give an id,
     /// the cross-axis alignment, the chrome and geometry, the children)
     Column(Option<u32>, Align, ContainerStyle, Vec<Tree>),
+    /// A 2D grid: children flow along the main axis and wrap to a new row,
+    /// `columns` per row. Same shape as `Row` / `Column`.
+    Grid(Option<u32>, Align, ContainerStyle, Vec<Tree>),
     /// (widget id — `None` for a picker a component did not give an id, the
     /// option labels, the selected index, style)
     Picker(Option<u32>, Vec<String>, u32, Style),
@@ -335,7 +343,9 @@ fn to_tree(node: &Node) -> Tree {
         Node::Link(l) => Tree::Link(l.id, l.label.clone(), l.href.clone(), l.style),
         Node::Container(c) => {
             let style = ContainerStyle::from_node(c);
-            if c.direction == Direction::Row {
+            if c.direction == Direction::Grid {
+                Tree::Grid(c.id, c.align, style, Vec::new())
+            } else if c.direction == Direction::Row {
                 Tree::Row(c.id, c.align, style, Vec::new())
             } else {
                 Tree::Column(c.id, c.align, style, Vec::new())
@@ -390,6 +400,7 @@ pub fn build_tree(nodes: &[Node]) -> Tree {
             Some(
                 Tree::Row(_, _, _, children)
                 | Tree::Column(_, _, _, children)
+                | Tree::Grid(_, _, _, children)
                 | Tree::Dialog(_, _, _, children),
             ) => {
                 for k in kids {
@@ -544,6 +555,7 @@ mod tests {
             radius: Radius::None,
             shadow: Shadow::None,
             cursor: Cursor::Default,
+            columns: 0,
         }
     }
 
@@ -670,6 +682,34 @@ mod tests {
                 _ => panic!("the wrapper should keep its start align"),
             },
             _ => panic!("expected the centered root column"),
+        }
+    }
+
+    #[test]
+    fn rebuild_carries_a_grid() {
+        // A grid is a container: its children link in, and its `columns`
+        // rides in the style, like a row or column.
+        let tree = build_tree(&[
+            cont(1, None),
+            Node::Container(Container {
+                id: Some(3),
+                parent: Some(1),
+                direction: Direction::Grid,
+                align: Align::Start,
+                columns: 2,
+                ..container_defaults()
+            }),
+            text(4, Some(3), "a"),
+        ]);
+        match &tree {
+            Tree::Column(_, Align::Center, _, children) => match &children[0] {
+                Tree::Grid(_, Align::Start, style, kids) => {
+                    assert_eq!(kids.len(), 1);
+                    assert_eq!(style.columns, 2);
+                }
+                other => panic!("the wrapper should be a grid: {other:?}"),
+            },
+            other => panic!("expected the centered root column: {other:?}"),
         }
     }
 

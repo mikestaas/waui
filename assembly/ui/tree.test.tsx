@@ -210,7 +210,7 @@ class Mut {
   index: i32 = -1; // sibling index (`changed` only)
 }
 
-/// Decode one 60-byte node record at `n` (the payload of a `changed`
+/// Decode one 64-byte node record at `n` (the payload of a `changed`
 /// mutation, or a `view` node). Fills `m`'s node fields.
 function decodeNodeFields(n: i32, m: Mut): void {
   m.kind = load<i8>(n + 0);
@@ -263,7 +263,7 @@ function decodeNodeFields(n: i32, m: Mut): void {
   }
 }
 
-/// Decode one 68-byte mutation record at `rec`.
+/// Decode one 72-byte mutation record at `rec`.
 function decodeMut(rec: i32): Mut {
   const m = new Mut();
   m.tag = load<i32>(rec + 0);
@@ -273,16 +273,16 @@ function decodeMut(rec: i32): Mut {
   }
   // A `changed` mutation carries the node one word in (after the tag word).
   decodeNodeFields(rec + 4, m);
-  // The index sits after the 60-byte node.
-  m.index = load<i32>(rec + 64);
+  // The index sits after the 64-byte node.
+  m.index = load<i32>(rec + 68);
   return m;
 }
 
-/// Decode one `view` node (a 60-byte record) at `ptr + i * 60`.
+/// Decode one `view` node (a 64-byte record) at `ptr + i * 64`.
 function decodeViewNode(ptr: i32, i: i32): Mut {
   const m = new Mut();
   m.tag = MUT_CHANGED; // a view node is not a mutation; the tag is unused
-  decodeNodeFields(ptr + i * 60, m);
+  decodeNodeFields(ptr + i * 64, m);
   return m;
 }
 
@@ -292,7 +292,7 @@ function decodeList(desc: i32): Mut[] {
   const ptr = load<i32>(desc + 0);
   const len = load<i32>(desc + 4);
   for (let i = 0; i < len; i++) {
-    out.push(decodeMut(ptr + i * 68));
+    out.push(decodeMut(ptr + i * 72));
   }
   return out;
 }
