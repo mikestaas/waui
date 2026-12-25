@@ -389,8 +389,9 @@ the site chrome, the demos, and the contract gaps.
   page's assets in the browser. A component that supplies the image's bytes
   over the ABI — a `resource` — is not implemented. Substantial ABI work,
   worst on the hand-rolled AS side.
-- [ ] **Grid layout.** The contract's containers are rows and columns (one
-  axis each); a grid — placing children on two axes at once — has no token.
+- [x] **Grid layout.** A container's `direction` is `row`, `column`, or
+  `grid`; a grid places its children on two axes at once, `columns` tracks
+  per row. The desktop's 3×3 app grid is one.
 - [ ] **Sibling size ratios.** `align` places children on both axes, and a
   child's `stretch` fills the space the container gives it (filling siblings
   share it equally), but the contract has no per-child weight; a host that
