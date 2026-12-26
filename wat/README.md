@@ -1,9 +1,10 @@
 # WAT components
 
-The three demos in hand-rolled WAT: the same components as
+The four demos in hand-rolled WAT: the same components as
 [`crates/demo-counter`](../crates/demo-counter/),
-[`crates/demo-stopwatch`](../crates/demo-stopwatch/), and
-[`crates/demo-todo`](../crates/demo-todo/), the same
+[`crates/demo-stopwatch`](../crates/demo-stopwatch/),
+[`crates/demo-todo`](../crates/demo-todo/), and
+[`crates/demo-desktop`](../crates/demo-desktop/), the same
 [`waui:ui/app`](../wit/app.wit) world, the same four hosts.
 
 There is no WAT compiler for a higher-level language to lower into, so the
@@ -15,6 +16,9 @@ file is the only shared spec.
 
 ```
 wat/<demo>.wat
+  │  wat/splice.mjs    (inline the shared fragments at each @@INCLUDE marker)
+  ▼
+target/wat/<demo>.spliced.wat
   │  wasm-tools parse
   ▼
 target/wat/<demo>.wasm              (the web host runs this one)
@@ -26,15 +30,22 @@ target/wat/<demo>-wat.embedded.wasm
 target/components/<demo>-wat.component.wasm
 ```
 
-`make components-wat` runs all of it. Needs `wasm-tools` on the PATH. (wabt
-cannot be the tool: its WAT parser predates the final GC proposal and
-rejects `struct`/`array` types outright.)
+`make components-wat` runs all of it. Needs `wasm-tools` and `node` (the
+splice) on the PATH. (wabt cannot be the tool: its WAT parser predates the
+final GC proposal and rejects `struct`/`array` types outright.)
 
 ## The modules
 
-One self-contained file per demo — no imports of shared WAT, no build
-magic; the scaffolding (the records, the diff, the canonical-ABI glue) is
-duplicated per file, as the demos are self-contained demos.
+One self-contained file per demo. The scaffolding they share lives in six
+category fragments in [`lib/`](lib/): the contract types, the session
+globals, the arena, the export builder and diff, the switcher, and the
+single-page handlers. Each demo carries a `;; @@INCLUDE lib/<name>.wat @@`
+marker per fragment it uses; `wat/splice.mjs` inlines each at its marker
+before `wasm-tools parse`, so the result is one standard, self-contained
+module. The fragments are not modules on their own (they reach the demo's
+`$build` and `$sw-arena-string`), so inlining is the WAT `#include`, not a
+link step. The single-page demos splice all six; the desktop splices the
+five core fragments (it keeps its windowing handlers).
 
 - **State is on the GC heap.** The export is a flat, pre-ordered node list
   (the contract's tree) in a struct array; the todo's list is a struct array

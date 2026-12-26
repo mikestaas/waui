@@ -43,25 +43,30 @@
   ;; The world's `embedded`, in raw canonical-ABI form: a single i32 (the
   ;; canonical-ABI bool), no memory involved.
   (import "$root" "embedded" (func $embedded (result i32)))
-
   ;; The world's `has-page`: a single i32 (the canonical-ABI bool). True on
   ;; the web host and on iced/tui under wasm32, false on native hosts.
   (import "$root" "has-page" (func $has-page (result i32)))
-
   ;; The world's `navigate(host, demo, producer)`: three (ptr, len) strings in
   ;; the guest's memory; the host navigates (the web host and the iced/tui
   ;; hosts, under wasm32, reload the page; native hosts ignore it).
   (import "$root" "navigate"
     (func $navigate (param i32) (param i32) (param i32)
       (param i32) (param i32) (param i32)))
-
   (memory (export "memory") 2)
-
   ;; A label, as UTF-8 bytes on the GC heap. Each byte is held as an i32
   ;; (zero-extended): array.get returns an i32 for i32.store8, and the element
   ;; is mutable so array.set can fill it.
-  (type $bytes (array (mut i32)))
+  ;; The shared scaffolding (wat/lib/) is inlined here at build time
+  ;; (wat/splice.mjs): the contract types, the session globals, the arena,
+  ;; the export builder and diff, the switcher, and the single-page handlers.
+  ;; @@INCLUDE lib/types.wat @@
+  ;; @@INCLUDE lib/session.wat @@
+  ;; @@INCLUDE lib/arena.wat @@
+  ;; @@INCLUDE lib/export.wat @@
+  ;; @@INCLUDE lib/switcher.wat @@
+  ;; @@INCLUDE lib/single-page.wat @@
 
+  ;; ======================================================== the types
   ;; One todo: its creation index (the source of its node ids, never reused),
   ;; its label, and the column it sits in.
   (type $todo (struct
@@ -71,45 +76,7 @@
   ))
   (type $todos (array (mut (ref null $todo))))
 
-  ;; A picker's option labels, as retained GC byte arrays (one per option).
-  (type $opt-list (array (mut (ref null $bytes))))
-
-  ;; One node of the export, as the contract's flat record plus its label:
-  ;; the scalars mirror the ABI record's fields, the label is a GC byte
-  ;; array (null = none). The contract's tree is a flat, pre-ordered list,
-  ;; so the list is the tree.
-  (type $flat (struct
-    (field $kind i32)          ;; 0 text, 1 button, 2 container, 3 input, 4 image, 5 link, 6 picker, 7 dialog
-    (field $id i32)            ;; 0 = none
-    (field $parent i32)        ;; 0 = none
-    (field $color i32)         ;; the WIT color token
-    (field $size i32)          ;; the WIT size token
-    (field $direction i32)     ;; containers and dialogs: 0 row, 1 column, 2 grid
-    (field $align i32)         ;; containers and dialogs: 0 start, 1 center, 2 end
-    (field $width i32)         ;; inputs: characters; images and containers: host units
-    (field $height i32)        ;; images and containers: host units (0 = the host's default)
-    (field $positioned i32)    ;; containers: 1 = the x/y are relative to the parent
-    (field $x i32)             ;; containers: the host's units
-    (field $y i32)             ;; containers: the host's units
-    (field $z i32)             ;; containers: the stacking order (0 = none)
-    (field $gap i32)           ;; containers: the child gap (0 = no gap)
-    (field $padding i32)       ;; containers: the host's units
-    (field $stretch i32)       ;; containers: 0 none, 1 main, 2 cross, 3 both
-    (field $overflow i32)      ;; containers: 0 clip, 1 scroll
-    (field $background i32)    ;; containers: 0 none, 1 panel, 2 bar, 3 accent
-    (field $border i32)        ;; containers: 0 none, 1 line, 2 ring
-    (field $radius i32)        ;; containers: 0 none, 1 small, 2 large
-    (field $shadow i32)        ;; containers: 0 none, 1 raised
-    (field $cursor i32)        ;; containers: 0 default, 1 pointer, 2 grab, 3 grabbing, 4 resize
-    (field $columns i32)       ;; containers: grid columns per row (0 = the host's default)
-    (field $label (ref null $bytes))
-    (field $href (ref null $bytes))  ;; links: the URL the host opens (null = none)
-    (field $index i32)         ;; position among the parent's children
-    (field $options (ref null $opt-list))  ;; pickers: the option labels (null = none)
-    (field $selected i32)      ;; pickers: the 0-based index of the chosen option
-  ))
-  (type $flats (array (mut (ref null $flat))))
-
+  ;; ======================================================== the state
   ;; State: the two lists (newest first), the input's text (null = empty),
   ;; the next creation index and preset (the seed consumed the first three),
   ;; the seed flag, and the last export (the diff's reference).
@@ -119,26 +86,9 @@
   (global $next-idx (mut i32) (i32.const 3))
   (global $preset-idx (mut i32) (i32.const 3))
   (global $inited (mut i32) (i32.const 0))
-  (global $last (mut (ref null $flats)) (ref.null $flats))
-  (global $host-name (mut (ref null $bytes)) (ref.null $bytes))
-  ;; The world's `embedded`, fetched once, constant for the session; -1 = not
-  ;; yet fetched, the sentinel a real answer 0/1 never takes.
-  (global $embedded (mut i32) (i32.const -1))
-  ;; The switcher dialog's state: whether it is open, and the three picker
-  ;; selections. The host selection is initialized once from the host name;
-  ;; the producer and demo are static (the WAT build is always "wat", and the
-  ;; demo starts on "todo").
-  (global $switcher-open (mut i32) (i32.const 0))
-  (global $switcher-host (mut i32) (i32.const 0))
-  (global $switcher-producer (mut i32) (i32.const 2)) ;; wat
   (global $switcher-demo (mut i32) (i32.const 2))
-  (global $switcher-inited (mut i32) (i32.const 0))
 
-  ;; The result arena's cursor (8-aligned by construction).
-  (global $arena (mut i32) (i32.const 0))
-  ;; The host scratch region's cursor (the top 4 KiB of page 0).
-  (global $scratch (mut i32) (i32.const 61440))
-
+  ;; ======================================================== the strings
   ;; The string literals, from page 1.
   (data $header (i32.const 65536) "todos")
   (data $circle (i32.const 65541) "○")
@@ -179,220 +129,7 @@
   (data $sw-close (i32.const 65770) "close")
   (data $sw-escape (i32.const 65775) "Escape")
 
-  ;; ================================================================ the ABI
-
-  ;; Bump-allocate n bytes, 8-aligned, from the result arena.
-  (func $arena-alloc (param $n i32) (result i32)
-    (local $p i32)
-    (local.set $p (global.get $arena))
-    (global.set $arena
-      (i32.and
-        (i32.add (i32.add (global.get $arena) (local.get $n)) (i32.const 7))
-        (i32.const -8)))
-    (local.get $p)
-  )
-
-  ;; The canonical-ABI post functions: the host calls one after consuming a
-  ;; list result. Every byte of a result comes from the arena, so one reset
-  ;; of the cursor is the whole free.
-  (func (export "cabi_post_view") (param $desc i32)
-    (global.set $arena (i32.const 0))
-  )
-  (func (export "cabi_post_changes") (param $desc i32)
-    (global.set $arena (i32.const 0))
-  )
-
-  ;; Round n up to a (power-of-two) alignment.
-  (func $round-up (param $n i32) (param $a i32) (result i32)
-    (local $m i32)
-    (local.set $m (i32.sub (local.get $a) (i32.const 1)))
-    (i32.and (i32.add (local.get $n) (local.get $m)) (i32.xor (local.get $m) (i32.const -1)))
-  )
-
-  ;; x != 0. A binary compare: some wasm-tools WAT parsers lack the unary form.
-  (func $nez (param $x i32) (result i32)
-    (i32.ne (local.get $x) (i32.const 0)))
-
-  ;; The canonical ABI's cabi_realloc: a buffer in the module's own memory,
-  ;; for a string parameter. The parameter order is the canonical ABI's:
-  ;; (old_ptr, old_len, align, new_len) — the align comes before the new
-  ;; length (a fresh alloc is (0, 0, align, len); a free is (ptr, len,
-  ;; align, 0)); the hosts call it in that order. A bump over the scratch
-  ;; region: one buffer is live at a time (the host allocates, the callee
-  ;; frees), so a free returns the region to its base. A buffer past the
-  ;; region traps.
-  (func $cabi-realloc (export "cabi_realloc")
-    (param $old-ptr i32) (param $old-len i32) (param $align i32) (param $new-len i32)
-    (result i32)
-    (local $a i32)
-    (local $p i32)
-    (local $sz i32)
-    (local $base i32)
-    (local $end i32)
-    (local.set $base (i32.const 61440))
-    (local.set $end (i32.const 65536))
-    (local.set $a (if (result i32) (i32.gt_s (local.get $align) (i32.const 0))
-      (then (local.get $align))
-      (else (i32.const 1))))
-    (if (i32.le_s (local.get $new-len) (i32.const 0))
-      (then
-        (global.set $scratch (local.get $base))
-        (return (i32.const 0))
-      ))
-    (if (i32.and
-          (i32.ge_s (local.get $old-ptr) (local.get $base))
-          (i32.and
-            (i32.lt_s (local.get $old-ptr) (local.get $end))
-            (i32.eq
-              (i32.add (local.get $old-ptr) (call $round-up (local.get $old-len) (local.get $a)))
-              (global.get $scratch))))
-      (then
-        (local.set $sz (call $round-up (local.get $new-len) (local.get $a)))
-        (if (i32.gt_s (i32.add (local.get $old-ptr) (local.get $sz)) (local.get $end))
-          (then (unreachable)))
-        (global.set $scratch (i32.add (local.get $old-ptr) (local.get $sz)))
-        (return (local.get $old-ptr))
-      ))
-    (local.set $p (call $round-up (global.get $scratch) (local.get $a)))
-    (local.set $sz (call $round-up (local.get $new-len) (local.get $a)))
-    (if (i32.gt_s (i32.add (local.get $p) (local.get $sz)) (local.get $end))
-      (then (unreachable)))
-    (global.set $scratch (i32.add (local.get $p) (local.get $sz)))
-    (local.get $p)
-  )
-
-  ;; A list result in the canonical ABI: a pointer to an 8-byte {ptr, len}
-  ;; descriptor in the module's memory.
-  (func $make-list (param $buf i32) (param $n i32) (result i32)
-    (local $d i32)
-    (local.set $d (call $arena-alloc (i32.const 8)))
-     (i32.store (local.get $d) (local.get $buf))
-     (i32.store (i32.add (local.get $d) (i32.const 4)) (local.get $n))
-    (local.get $d)
-  )
-
-  ;; The view's return block in the canonical ABI: a pointer to a 16-byte
-  ;; block, the 8-byte list descriptor then the focus option (a discriminant
-  ;; byte, padding, the id). The tuple's flat form is four words, above the
-  ;; ABI's one-result limit, so the whole result is a return pointer.
-  (func $make-view (param $buf i32) (param $n i32) (param $focus i32) (result i32)
-    (local $d i32)
-    (local.set $d (call $arena-alloc (i32.const 16)))
-     (i32.store (local.get $d) (local.get $buf))
-     (i32.store (i32.add (local.get $d) (i32.const 4)) (local.get $n))
-     ;; Zeroed first: the arena is reused, and a stale discriminant would read
-     ;; as a focus the host applies.
-     (i32.store (i32.add (local.get $d) (i32.const 8)) (i32.const 0))
-     (i32.store (i32.add (local.get $d) (i32.const 12)) (i32.const 0))
-    (if (call $nez (local.get $focus))
-      (then
-        (i32.store8 (i32.add (local.get $d) (i32.const 8)) (i32.const 1))
-        (i32.store (i32.add (local.get $d) (i32.const 12)) (local.get $focus))
-      ))
-    (local.get $d)
-  )
-
-  ;; Whether the (ptr, len) string in memory equals the literal at (off,
-  ;; litlen) in the data segment.
-  (func $key-eq (param $ptr i32) (param $len i32) (param $off i32) (param $litlen i32) (result i32)
-    (local $i i32)
-    (if (i32.ne (local.get $len) (local.get $litlen))
-      (then (return (i32.const 0))))
-    (block $same
-      (loop $lp
-        (br_if $same (i32.ge_u (local.get $i) (local.get $len)))
-        (if (i32.ne
-              (i32.load8_u (i32.add (local.get $ptr) (local.get $i)))
-              (i32.load8_u (i32.add (local.get $off) (local.get $i))))
-          (then (return (i32.const 0))))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp)
-      ))
-    (i32.const 1)
-  )
-
-  ;; ======================================================== labels and text
-
-  ;; A run of bytes in linear memory (a static literal, or the host's scratch
-  ;; region), as a fresh GC byte array.
-  (func $label (param $d i32) (param $len i32) (result (ref $bytes))
-    (local $a (ref $bytes))
-    (local $i i32)
-    (local.set $a (array.new_default $bytes (local.get $len)))
-    (block $done
-      (loop $lp
-        (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
-        (array.set $bytes (local.get $a) (local.get $i)
-          (i32.load8_u (i32.add (local.get $d) (local.get $i))))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp)
-      ))
-    (local.get $a)
-  )
-  ;; The host's name, fetched once from `host-name` and retained: the guest
-  ;; passes an 8-byte descriptor (from the result arena); the host allocates
-  ;; the name in the guest's scratch (through `cabi_realloc`), writes the
-  ;; bytes, and stores the {ptr, len} descriptor. The guest copies the name
-  ;; into a GC byte array and frees the scratch (a free returns it to base).
-  (func $fetch-host-name (result (ref $bytes))
-    (local $desc i32)
-    (local $ptr i32)
-    (local $len i32)
-    (local $name (ref $bytes))
-    (local.set $desc (call $arena-alloc (i32.const 8)))
-    (call $host-name (local.get $desc))
-    (local.set $ptr (i32.load (local.get $desc)))
-    (local.set $len (i32.load (i32.add (local.get $desc) (i32.const 4))))
-    (local.set $name (call $label (local.get $ptr) (local.get $len)))
-    (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
-    (local.get $name)
-  )
-
-  ;; The world's `embedded`, fetched once and retained: a single i32, so no
-  ;; memory is involved. The -1 sentinel stands for "not yet fetched"; the
-  ;; host's answer (0 or 1) is constant for the session.
-  (func $fetch-embedded (result i32)
-    (if (i32.eq (global.get $embedded) (i32.const -1))
-      (then (global.set $embedded (call $embedded))))
-    (global.get $embedded)
-  )
-
-  ;; The switcher's host selection, from the cached host name: web 0, tui 1,
-  ;; iced 2, else 0. The host is constant for the session.
-  (func $host-index (result i32)
-    (local $name (ref $bytes))
-    (local $h i32)
-    (if (ref.is_null (global.get $host-name))
-      (then (return (i32.const 0))))
-    (local.set $name (ref.cast (ref $bytes) (global.get $host-name)))
-    (local.set $h (array.len (local.get $name)))
-    (if (i32.eq (local.get $h) (i32.const 3))
-      (then
-        (if (i32.and
-              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 119)) ;; 'w'
-              (i32.and
-                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 101)) ;; 'e'
-                (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 98)))) ;; 'b'
-          (then (return (i32.const 0))))
-        (if (i32.and
-              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 116)) ;; 't'
-              (i32.and
-                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 117)) ;; 'u'
-                (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 105)))) ;; 'i'
-          (then (return (i32.const 1))))))
-    (if (i32.eq (local.get $h) (i32.const 4))
-      (then
-        (if (i32.and
-              (i32.eq (array.get $bytes (local.get $name) (i32.const 0)) (i32.const 105)) ;; 'i'
-              (i32.and
-                (i32.eq (array.get $bytes (local.get $name) (i32.const 1)) (i32.const 99)) ;; 'c'
-                (i32.and
-                  (i32.eq (array.get $bytes (local.get $name) (i32.const 2)) (i32.const 101)) ;; 'e'
-                  (i32.eq (array.get $bytes (local.get $name) (i32.const 3)) (i32.const 100))))) ;; 'd'
-          (then (return (i32.const 2))))))
-    (i32.const 0)
-  )
-
+  ;; ======================================================== the functions
   ;; The title line's dim label, assembled into a fresh GC byte array: the
   ;; "host: " prefix, the host name (the only variable part), and the
   ;; " - todo (wat)" suffix.
@@ -432,7 +169,6 @@
       ))
     (local.get $a)
   )
-
   ;; The preset with index i (0-5), as a fresh GC byte array.
   (func $preset (param $i i32) (result (ref $bytes))
     (local $o i32)
@@ -469,7 +205,6 @@
       ))
     (call $label (local.get $o) (local.get $l))
   )
-
   ;; v as decimal ASCII, in a fresh GC byte array. The magnitude is an
   ;; unsigned bit pattern: for the most negative value the negation wraps to
   ;; its correct magnitude, so no special case is needed.
@@ -515,7 +250,6 @@
       ))
     (local.get $arr)
   )
-
   ;; "N left", for the active count: the digits, then the suffix.
   (func $count-label (param $n i32) (result (ref $bytes))
     (local $d (ref $bytes))
@@ -546,89 +280,6 @@
       ))
     (local.get $arr)
   )
-
-  ;; Copy the node's label bytes into the arena; store the (ptr, len) at the
-  ;; record's string slot (+20/+24). A null or empty label stores (0, 0).
-  (func $emit-label (param $rec i32) (param $label (ref null $bytes))
-    (local $a (ref $bytes))
-    (local $len i32)
-    (local $i i32)
-    (local $dst i32)
-    (if (ref.is_null (local.get $label))
-      (then)
-      (else
-        (local.set $a (ref.cast (ref $bytes) (local.get $label)))
-        (local.set $len (array.len (local.get $a)))
-        (if (i32.eqz (local.get $len))
-          (then)
-          (else
-            (local.set $dst (call $arena-alloc (local.get $len)))
-            (block $done
-              (loop $lp
-                (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
-                 (i32.store8 (i32.add (local.get $dst) (local.get $i))
-                  (array.get $bytes (local.get $a) (local.get $i)))
-                (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                (br $lp)
-              ))
-          ))
-      ))
-     (i32.store (i32.add (local.get $rec) (i32.const 20)) (local.get $dst))
-     (i32.store (i32.add (local.get $rec) (i32.const 24)) (local.get $len))
-  )
-
-  ;; Copy a link's href bytes into the arena; store the (ptr, len) at the
-  ;; record's href slot (+28/+32). A twin of $emit-label, whose slot is
-  ;; +20/+24. A null or empty href stores (0, 0).
-  (func $emit-href (param $rec i32) (param $href (ref null $bytes))
-    (local $a (ref $bytes))
-    (local $len i32)
-    (local $i i32)
-    (local $dst i32)
-    (local.set $dst (i32.const 0))
-    (local.set $len (i32.const 0))
-    (if (ref.is_null (local.get $href))
-      (then)
-      (else
-        (local.set $a (ref.cast (ref $bytes) (local.get $href)))
-        (local.set $len (array.len (local.get $a)))
-        (if (i32.eqz (local.get $len))
-          (then)
-          (else
-            (local.set $dst (call $arena-alloc (local.get $len)))
-            (block $done
-              (loop $lp
-                (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
-                (i32.store8 (i32.add (local.get $dst) (local.get $i))
-                  (array.get $bytes (local.get $a) (local.get $i)))
-                (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                (br $lp)
-              ))
-          ))
-      ))
-    (i32.store (i32.add (local.get $rec) (i32.const 28)) (local.get $dst))
-    (i32.store (i32.add (local.get $rec) (i32.const 32)) (local.get $len))
-  )
-
-  ;; A static literal, copied from the data segment into the result arena:
-  ;; returns the arena (ptr, len). The arena dies with the next post, so the
-  ;; copy is the whole free.
-  (func $sw-copy (param $d i32) (param $len i32) (result i32 i32)
-    (local $p i32)
-    (local $i i32)
-    (local.set $p (call $arena-alloc (local.get $len)))
-    (block $done
-      (loop $lp
-        (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
-        (i32.store8 (i32.add (local.get $p) (local.get $i))
-          (i32.load8_u (i32.add (local.get $d) (local.get $i))))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp)
-      ))
-    (local.get $p)
-    (local.get $len)
-  )
-
   ;; One of the switcher's chosen option strings, in the arena: the arena
   ;; (ptr, len). picker: 0 host, 1 producer, 2 demo; idx: the 0-based option.
   (func $sw-arena-string (param $picker i32) (param $idx i32) (result i32 i32)
@@ -654,467 +305,6 @@
       (then (return (call $sw-copy (i32.const 65732) (i32.const 4))))) ;; todo
     (return (call $sw-copy (i32.const 65736) (i32.const 7))) ;; desktop
   )
-
-  ;; The switcher's navigate: the three chosen strings into the arena, then the
-  ;; world's `navigate(host, demo, producer)` (the WIT's order).
-  (func $navigate-switcher
-    (call $navigate
-      (call $sw-arena-string (i32.const 0) (global.get $switcher-host))
-      (call $sw-arena-string (i32.const 2) (global.get $switcher-demo))
-      (call $sw-arena-string (i32.const 1) (global.get $switcher-producer)))
-  )
-
-  ;; =========================================================== the records
-
-  ;; A picker's options list, in the canonical ABI: a pointer to a run of
-  ;; 8-byte {ptr, len} string descriptors plus a count, at the record's
-  ;; +20/+24. Each option's label bytes are copied into the arena after the
-  ;; run, and its descriptor points at the copy. A null list (or a null
-  ;; option) writes 0/0.
-  (func $emit-options (param $rec i32) (param $opts (ref null $opt-list))
-    (local $a (ref $opt-list))
-    (local $n i32)
-    (local $i i32)
-    (local $j i32)
-    (local $dst i32)
-    (local $s (ref null $bytes))
-    (local $b (ref $bytes))
-    (local $len i32)
-    (local $sp i32)
-    (local.set $dst (i32.const 0))
-    (local.set $n (i32.const 0))
-    (if (ref.is_null (local.get $opts))
-      (then)
-      (else
-        (local.set $a (ref.cast (ref $opt-list) (local.get $opts)))
-        (local.set $n (array.len (local.get $a)))
-        (if (i32.eqz (local.get $n))
-          (then)
-          (else
-            (local.set $dst (call $arena-alloc (i32.mul (local.get $n) (i32.const 8))))
-            (block $done
-              (loop $lp
-                (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
-                (local.set $s (array.get $opt-list (local.get $a) (local.get $i)))
-                (local.set $len (i32.const 0))
-                (local.set $sp (i32.const 0))
-                (if (ref.is_null (local.get $s))
-                  (then)
-                  (else
-                    (local.set $b (ref.cast (ref $bytes) (local.get $s)))
-                    (local.set $len (array.len (local.get $b)))
-                    (if (i32.eqz (local.get $len))
-                      (then)
-                      (else
-                        (local.set $sp (call $arena-alloc (local.get $len)))
-                        (local.set $j (i32.const 0))
-                        (block $copy
-                          (loop $lp2
-                            (br_if $copy (i32.ge_u (local.get $j) (local.get $len)))
-                            (i32.store8 (i32.add (local.get $sp) (local.get $j))
-                              (array.get $bytes (local.get $b) (local.get $j)))
-                            (local.set $j (i32.add (local.get $j) (i32.const 1)))
-                            (br $lp2)
-                          ))
-                      ))
-                  ))
-                (i32.store (i32.add (local.get $dst) (i32.mul (local.get $i) (i32.const 8)))
-                  (local.get $sp))
-                (i32.store (i32.add (i32.add (local.get $dst) (i32.mul (local.get $i) (i32.const 8))) (i32.const 4))
-                  (local.get $len))
-                (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                (br $lp)
-              ))
-          ))
-      ))
-    (i32.store (i32.add (local.get $rec) (i32.const 20)) (local.get $dst))
-    (i32.store (i32.add (local.get $rec) (i32.const 24)) (local.get $n))
-  )
-
-  ;; The 64-byte node record for f at rec. Every byte a host reads is
-  ;; written: the tag, both option flags (0 = none), the id and parent words
-  ;; (when flagged), and the per-kind payload. A container's [20..64) is its
-  ;; 18 record fields; a dialog's [20]/[21] its direction and align; a
-  ;; picker's [20..28) its options descriptor, [28..32) its selected index,
-  ;; [32]/[33] its style; an image's [28..36) its width and height; a
-  ;; link's [28..36) its href, its style at [36]/[37].
-  ;; The canonical ABI's padding is never written and never read (see
-  ;; web/glue.js), so no zero-fill.
-  (func $emit-node (param $rec i32) (param $f (ref $flat))
-    (local $kind i32)
-    (local $id i32)
-    (local $parent i32)
-    (local.set $kind (struct.get $flat $kind (local.get $f)))
-     (i32.store8 (local.get $rec) (local.get $kind))
-    (local.set $id (struct.get $flat $id (local.get $f)))
-    (i32.store8 (i32.add (local.get $rec) (i32.const 4)) (call $nez (local.get $id)))
-    (if (i32.ne (local.get $id) (i32.const 0))
-      (then (i32.store (i32.add (local.get $rec) (i32.const 8)) (local.get $id))))
-    (local.set $parent (struct.get $flat $parent (local.get $f)))
-    (i32.store8 (i32.add (local.get $rec) (i32.const 12)) (call $nez (local.get $parent)))
-    (if (i32.ne (local.get $parent) (i32.const 0))
-      (then (i32.store (i32.add (local.get $rec) (i32.const 16)) (local.get $parent))))
-    (if (i32.eq (local.get $kind) (i32.const 2))
-      (then
-         (i32.store8 (i32.add (local.get $rec) (i32.const 20))
-          (struct.get $flat $direction (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 21))
-          (struct.get $flat $align (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 22))
-          (struct.get $flat $positioned (local.get $f)))
-         (i32.store (i32.add (local.get $rec) (i32.const 24))
-          (struct.get $flat $x (local.get $f)))
-         (i32.store (i32.add (local.get $rec) (i32.const 28))
-          (struct.get $flat $y (local.get $f)))
-         (i32.store (i32.add (local.get $rec) (i32.const 32))
-          (struct.get $flat $width (local.get $f)))
-         (i32.store (i32.add (local.get $rec) (i32.const 36))
-          (struct.get $flat $height (local.get $f)))
-         (i32.store (i32.add (local.get $rec) (i32.const 40))
-          (struct.get $flat $z (local.get $f)))
-         (i32.store (i32.add (local.get $rec) (i32.const 44))
-          (struct.get $flat $gap (local.get $f)))
-         (i32.store (i32.add (local.get $rec) (i32.const 48))
-          (struct.get $flat $padding (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 52))
-          (struct.get $flat $stretch (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 53))
-          (struct.get $flat $overflow (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 54))
-          (struct.get $flat $background (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 55))
-          (struct.get $flat $border (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 56))
-          (struct.get $flat $radius (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 57))
-          (struct.get $flat $shadow (local.get $f)))
-         (i32.store8 (i32.add (local.get $rec) (i32.const 58))
-          (struct.get $flat $cursor (local.get $f)))
-          (i32.store (i32.add (local.get $rec) (i32.const 60))
-          (struct.get $flat $columns (local.get $f)))
-      )
-      (else
-        (if (i32.eq (local.get $kind) (i32.const 7))
-          (then
-            ;; A dialog: direction and align at +20/+21, not a string.
-            (i32.store8 (i32.add (local.get $rec) (i32.const 20))
-              (struct.get $flat $direction (local.get $f)))
-            (i32.store8 (i32.add (local.get $rec) (i32.const 21))
-              (struct.get $flat $align (local.get $f)))
-          )
-          (else
-            (if (i32.eq (local.get $kind) (i32.const 6))
-              (then
-                ;; A picker: the options run at +20/+24, the selected index
-                ;; at +28, the style at +32/+33 (not a label).
-                (call $emit-options (local.get $rec) (struct.get $flat $options (local.get $f)))
-                (i32.store (i32.add (local.get $rec) (i32.const 28))
-                  (struct.get $flat $selected (local.get $f)))
-                (i32.store8 (i32.add (local.get $rec) (i32.const 32))
-                  (struct.get $flat $color (local.get $f)))
-                (i32.store8 (i32.add (local.get $rec) (i32.const 33))
-                  (struct.get $flat $size (local.get $f)))
-              )
-              (else
-                (call $emit-label (local.get $rec) (struct.get $flat $label (local.get $f)))
-                (if (i32.eq (local.get $kind) (i32.const 4))
-                  (then
-                    ;; An image: the width and the height, not the style bytes.
-                    (i32.store (i32.add (local.get $rec) (i32.const 28))
-                      (struct.get $flat $width (local.get $f)))
-                    (i32.store (i32.add (local.get $rec) (i32.const 32))
-                      (struct.get $flat $height (local.get $f)))
-                  )
-                  (else
-                    (if (i32.eq (local.get $kind) (i32.const 5))
-                      (then
-                        ;; A link: the href at +28/+32 (not the style bytes),
-                        ;; the style at +36/+37.
-                        (call $emit-href (local.get $rec) (struct.get $flat $href (local.get $f)))
-                        (i32.store8 (i32.add (local.get $rec) (i32.const 36))
-                          (struct.get $flat $color (local.get $f)))
-                        (i32.store8 (i32.add (local.get $rec) (i32.const 37))
-                          (struct.get $flat $size (local.get $f)))
-                      )
-                      (else
-                        (i32.store8 (i32.add (local.get $rec) (i32.const 28))
-                          (struct.get $flat $color (local.get $f)))
-                        (i32.store8 (i32.add (local.get $rec) (i32.const 29))
-                          (struct.get $flat $size (local.get $f)))
-                        (if (i32.eq (local.get $kind) (i32.const 3))
-                          (then
-                            (i32.store (i32.add (local.get $rec) (i32.const 32))
-                              (struct.get $flat $width (local.get $f)))
-                          ))
-                      ))
-                  ))
-              ))
-          ))
-      ))
-  )
-
-  ;; A 72-byte `changed` mutation carrying f, at rec: the tag byte, the
-  ;; 64-byte node one word in, and the index after it. The tag and the index
-  ;; are the only bytes of this record a host reads besides the node's.
-  (func $emit-changed (param $rec i32) (param $f (ref $flat))
-     (i32.store8 (local.get $rec) (i32.const 0))
-    (call $emit-node (i32.add (local.get $rec) (i32.const 4)) (local.get $f))
-     (i32.store (i32.add (local.get $rec) (i32.const 68))
-      (struct.get $flat $index (local.get $f)))
-  )
-
-  ;; A 72-byte `removed` mutation for id, at rec: the tag byte and the id.
-  (func $emit-removed (param $rec i32) (param $id i32)
-     (i32.store8 (local.get $rec) (i32.const 1))
-     (i32.store (i32.add (local.get $rec) (i32.const 4)) (local.get $id))
-  )
-
-  ;; ================================================================ the diff
-
-  ;; Whether two labels (null = empty) differ in content.
-  (func $labels-differ (param $a (ref null $bytes)) (param $b (ref null $bytes)) (result i32)
-    (local $na i32)
-    (local $nb i32)
-    (local $i i32)
-    (if (ref.eq (local.get $a) (local.get $b))
-      (then (return (i32.const 0))))
-    (if (ref.is_null (local.get $a))
-      (then (local.set $na (i32.const 0)))
-      (else (local.set $na (array.len (ref.cast (ref $bytes) (local.get $a))))))
-    (if (ref.is_null (local.get $b))
-      (then (local.set $nb (i32.const 0)))
-      (else (local.set $nb (array.len (ref.cast (ref $bytes) (local.get $b))))))
-    (if (i32.ne (local.get $na) (local.get $nb))
-      (then (return (i32.const 1))))
-    (if (i32.eqz (local.get $na))
-      (then (return (i32.const 0))))
-    ;; Past here both labels are non-null and equal-length.
-    (block $same
-      (loop $lp
-        (br_if $same (i32.ge_u (local.get $i) (local.get $na)))
-        (if (i32.ne
-              (array.get $bytes (ref.cast (ref $bytes) (local.get $a)) (local.get $i))
-              (array.get $bytes (ref.cast (ref $bytes) (local.get $b)) (local.get $i)))
-          (then (return (i32.const 1))))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp)
-      ))
-    (i32.const 0)
-  )
-
-  ;; Whether two picker option lists differ in content: the same reference
-  ;; (or both null) is equal, a null against a list differs, a length
-  ;; difference differs, and otherwise the options are compared one by one.
-  (func $options-differ (param $a (ref null $opt-list)) (param $b (ref null $opt-list)) (result i32)
-    (local $la (ref null $opt-list))
-    (local $lb (ref null $opt-list))
-    (local $na i32)
-    (local $nb i32)
-    (local $i i32)
-    (local.set $la (local.get $a))
-    (local.set $lb (local.get $b))
-    (if (ref.eq (local.get $la) (local.get $lb))
-      (then (return (i32.const 0))))
-    (if (ref.is_null (local.get $la))
-      (then (local.set $na (i32.const 0)))
-      (else
-        (local.set $na (array.len (ref.cast (ref $opt-list) (local.get $la))))))
-    (if (ref.is_null (local.get $lb))
-      (then (local.set $nb (i32.const 0)))
-      (else
-        (local.set $nb (array.len (ref.cast (ref $opt-list) (local.get $lb))))))
-    (if (i32.ne (local.get $na) (local.get $nb))
-      (then (return (i32.const 1))))
-    (block $same
-      (loop $lp
-        (br_if $same (i32.ge_u (local.get $i) (local.get $na)))
-        (if (call $labels-differ
-              (array.get $opt-list (ref.cast (ref $opt-list) (local.get $la)) (local.get $i))
-              (array.get $opt-list (ref.cast (ref $opt-list) (local.get $lb)) (local.get $i)))
-          (then (return (i32.const 1))))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp)
-      ))
-    (i32.const 0)
-  )
-
-  ;; Whether f's record differs from the one with the same id in last.
-  ;; Every field is compared uniformly: the fields a kind does not use
-  ;; are zero (a container's color/size, a leaf's geometry and chrome
-  ;; tokens, an image's direction/align), so the same test holds across
-  ;; kinds; the label, a link's href, and a picker's options are compared
-  ;; after the scalars.
-  (func $fields-differ (param $f (ref $flat)) (param $r (ref $flat)) (result i32)
-    (local $d i32)
-    (local.set $d
-      (i32.or
-        (i32.or
-          (i32.or
-            (i32.or
-              (i32.ne (struct.get $flat $kind (local.get $f)) (struct.get $flat $kind (local.get $r)))
-              (i32.ne (struct.get $flat $parent (local.get $f)) (struct.get $flat $parent (local.get $r)))
-            )
-            (i32.or
-              (i32.ne (struct.get $flat $color (local.get $f)) (struct.get $flat $color (local.get $r)))
-              (i32.or
-                (i32.ne (struct.get $flat $size (local.get $f)) (struct.get $flat $size (local.get $r)))
-                (i32.ne (struct.get $flat $direction (local.get $f)) (struct.get $flat $direction (local.get $r)))
-              )
-            )
-          )
-          (i32.or
-            (i32.or
-              (i32.ne (struct.get $flat $align (local.get $f)) (struct.get $flat $align (local.get $r)))
-              (i32.ne (struct.get $flat $width (local.get $f)) (struct.get $flat $width (local.get $r)))
-            )
-            (i32.or
-              (i32.ne (struct.get $flat $height (local.get $f)) (struct.get $flat $height (local.get $r)))
-              (i32.or
-                (i32.ne (struct.get $flat $positioned (local.get $f)) (struct.get $flat $positioned (local.get $r)))
-                (i32.ne (struct.get $flat $x (local.get $f)) (struct.get $flat $x (local.get $r)))
-              )
-            )
-          )
-        )
-        (i32.or
-          (i32.or
-            (i32.or
-              (i32.ne (struct.get $flat $y (local.get $f)) (struct.get $flat $y (local.get $r)))
-              (i32.ne (struct.get $flat $z (local.get $f)) (struct.get $flat $z (local.get $r)))
-            )
-            (i32.or
-              (i32.ne (struct.get $flat $gap (local.get $f)) (struct.get $flat $gap (local.get $r)))
-              (i32.or
-                (i32.ne (struct.get $flat $padding (local.get $f)) (struct.get $flat $padding (local.get $r)))
-                (i32.ne (struct.get $flat $stretch (local.get $f)) (struct.get $flat $stretch (local.get $r)))
-              )
-            )
-          )
-          (i32.or
-            (i32.or
-              (i32.ne (struct.get $flat $overflow (local.get $f)) (struct.get $flat $overflow (local.get $r)))
-              (i32.or
-                (i32.ne (struct.get $flat $background (local.get $f)) (struct.get $flat $background (local.get $r)))
-                (i32.ne (struct.get $flat $border (local.get $f)) (struct.get $flat $border (local.get $r)))
-              )
-            )
-            (i32.or
-              (i32.ne (struct.get $flat $radius (local.get $f)) (struct.get $flat $radius (local.get $r)))
-              (i32.or
-                (i32.ne (struct.get $flat $shadow (local.get $f)) (struct.get $flat $shadow (local.get $r)))
-                ;; A picker's selection: the options are fixed literals, so
-                ;; only the index can differ.
-                (i32.or
-                  (i32.ne (struct.get $flat $cursor (local.get $f)) (struct.get $flat $cursor (local.get $r)))
-                  (i32.ne (struct.get $flat $selected (local.get $f)) (struct.get $flat $selected (local.get $r)))
-                )
-              )
-            )
-          )
-        )
-      ))
-    (if (call $nez (local.get $d))
-      (then (return (i32.const 1))))
-    (if (call $labels-differ
-          (struct.get $flat $label (local.get $f))
-          (struct.get $flat $label (local.get $r)))
-      (then (return (i32.const 1))))
-    ;; A link's href is its record's second string; the other kinds carry null.
-    (if (call $labels-differ
-          (struct.get $flat $href (local.get $f))
-          (struct.get $flat $href (local.get $r)))
-      (then (return (i32.const 1))))
-    ;; A picker's options are its string list; the other kinds carry null.
-    (if (call $options-differ
-          (struct.get $flat $options (local.get $f))
-          (struct.get $flat $options (local.get $r)))
-      (then (return (i32.const 1))))
-    (i32.const 0)
-  )
-
-  ;; Whether f is reported `changed`: id'd and, in bootstrap, any;
-  ;; otherwise its record differs from the last export's, or its id is new.
-  (func $is-changed (param $f (ref $flat)) (param $last (ref null $flats)) (param $first i32) (result i32)
-    (local $id i32)
-    (local $i i32)
-    (local $last-arr (ref $flats))
-    (local.set $id (struct.get $flat $id (local.get $f)))
-    (if (i32.eqz (local.get $id))
-      (then (return (i32.const 0))))
-    (if (local.get $first)
-      (then (return (i32.const 1))))
-    (local.set $last-arr (ref.cast (ref $flats) (local.get $last)))
-    (block $found
-      (loop $lp
-        (br_if $found (i32.ge_u (local.get $i) (array.len (local.get $last-arr))))
-        (if (i32.eq
-              (struct.get $flat $id (array.get $flats (local.get $last-arr) (local.get $i)))
-              (local.get $id))
-          (then
-            (return (call $fields-differ (local.get $f)
-              (ref.cast (ref $flat) (array.get $flats (local.get $last-arr) (local.get $i))))))
-          )
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp)
-      ))
-    (i32.const 1)
-  )
-
-  ;; Whether id is among the ids of arr.
-  (func $present-in (param $arr (ref $flats)) (param $id i32) (result i32)
-    (local $i i32)
-    (block $found
-      (loop $lp
-        (br_if $found (i32.ge_u (local.get $i) (array.len (local.get $arr))))
-        (if (i32.eq
-              (struct.get $flat $id (array.get $flats (local.get $arr) (local.get $i)))
-              (local.get $id))
-          (then (return (i32.const 1))))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp)
-      ))
-    (i32.const 0)
-  )
-
-  ;; The diff's size: the changed nodes plus the removed ids.
-  (func $diff-count (param $arr (ref $flats)) (param $last (ref null $flats)) (param $first i32) (result i32)
-    (local $i i32)
-    (local $n i32)
-    (local $last-arr (ref $flats))
-    (local $id i32)
-    (block $done
-      (loop $lp
-        (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $arr))))
-        (if (call $nez
-              (call $is-changed
-                (ref.cast (ref $flat) (array.get $flats (local.get $arr) (local.get $i)))
-                (local.get $last)
-                (local.get $first)))
-          (then (local.set $n (i32.add (local.get $n) (i32.const 1)))))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp)
-      ))
-    (if (i32.eqz (local.get $first))
-      (then
-        (local.set $last-arr (ref.cast (ref $flats) (local.get $last)))
-        (local.set $i (i32.const 0))
-        (block $done
-          (loop $lp
-            (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $last-arr))))
-            (local.set $id (struct.get $flat $id (array.get $flats (local.get $last-arr) (local.get $i))))
-            (if (i32.and
-                  (call $nez (local.get $id))
-                  (i32.eqz (call $present-in (local.get $arr) (local.get $id))))
-              (then (local.set $n (i32.add (local.get $n) (i32.const 1)))))
-            (local.set $i (i32.add (local.get $i) (i32.const 1)))
-            (br $lp)
-          ))
-      ))
-    (local.get $n)
-  )
-
-  ;; ================================================================ the lists
-
   ;; The position of the todo with idx in arr, or -1.
   (func $find (param $arr (ref $todos)) (param $idx i32) (result i32)
     (local $i i32)
@@ -1130,7 +320,6 @@
       ))
     (i32.const -1)
   )
-
   ;; Copy len todos from src at src-off into dst at dst-off. A loop: this
   ;; wasm-tools WAT parser has no array.copy.
   (func $copy-range (param $dst (ref $todos)) (param $dst-off i32)
@@ -1145,7 +334,6 @@
         (br $lp)
       ))
   )
-
   ;; arr with t at the front: a fresh array (the GC heap owns the old one).
   (func $push-front (param $arr (ref $todos)) (param $t (ref $todo)) (result (ref $todos))
     (local $n i32)
@@ -1160,7 +348,6 @@
       ))
     (local.get $out)
   )
-
   ;; arr without its element at pos (a fresh array). pos is in range.
   (func $remove-at (param $arr (ref $todos)) (param $pos i32) (result (ref $todos))
     (local $n i32)
@@ -1178,7 +365,6 @@
       (i32.sub (local.get $n) (i32.add (local.get $pos) (i32.const 1))))
     (local.get $out)
   )
-
   ;; The todo with idx, in whichever list holds it: toggled to the other
   ;; column's front, or removed. A stale idx (gone or deleted) is a no-op.
   (func $move (param $idx i32) (param $remove i32)
@@ -1219,7 +405,6 @@
       )
     )
   )
-
   ;; Seed the lists once: the first three presets, the last one done, in
   ;; index order (so the newest, 1, sits at the front of the active list).
   (func $seed
@@ -1239,7 +424,6 @@
     (global.set $active (local.get $a))
     (global.set $done (local.get $d))
   )
-
   ;; One todo's four nodes: the row (its id changes with the column) and the
   ;; checkbox, label, and delete (their ids do not), at c in arr.
   (func $emit-row (param $arr (ref $flats)) (param $c i32) (param $index i32)
@@ -1301,9 +485,6 @@
               (ref.null $opt-list) (i32.const 0))
   )
   )
-
-  ;; ================================================================ the tree
-
   ;; The todo list's whole export, as a flat, pre-ordered list: the column
   ;; (1), the shared title line (omitted when the host reports `embedded` —
   ;; the window's title bar takes its place), a spacer, the header (2), the
@@ -1796,9 +977,6 @@
         (local.set $s (i32.add (local.get $s) (i32.const 1)))))
     (local.get $arr)
   )
-
-  ;; ================================================================ the world
-
   (func (export "view") (result i32)
     (local $arr (ref $flats))
     (local $n i32)
@@ -1820,68 +998,6 @@
     ;; Directs no focus (the host seeds its own ring).
     (call $make-view (local.get $buf) (local.get $n) (i32.const 0))
   )
-
-  (func (export "changes") (result i32)
-    (local $arr (ref $flats))
-    (local $last (ref null $flats))
-    (local $last-arr (ref $flats))
-    (local $first i32)
-    (local $n i32)
-    (local $buf i32)
-    (local $off i32)
-    (local $i i32)
-    (local $id i32)
-    (local $f (ref $flat))
-    (local.set $arr (call $build))
-    (local.set $last (global.get $last))
-    (local.set $first (call $nez (ref.is_null (local.get $last))))
-    (global.set $last (local.get $arr))
-    (local.set $n (call $diff-count (local.get $arr) (local.get $last) (local.get $first)))
-    (if (i32.eqz (local.get $n))
-      (then (return (call $make-list (i32.const 0) (i32.const 0)))))
-    (local.set $buf (call $arena-alloc (i32.mul (local.get $n) (i32.const 72))))
-    ;; The changed nodes, in the new tree's pre-order.
-    (block $done
-      (loop $lp
-        (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $arr))))
-        (local.set $f (ref.cast (ref $flat) (array.get $flats (local.get $arr) (local.get $i))))
-        (if (call $nez (call $is-changed (local.get $f) (local.get $last) (local.get $first)))
-          (then
-            (call $emit-changed
-              (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 72)))
-              (local.get $f))
-            (local.set $off (i32.add (local.get $off) (i32.const 1)))
-          ))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $lp)
-      ))
-    ;; The removed ids, in the last export's pre-order. The changed loop
-    ;; left $i at the new tree's length; the last tree can be a different
-    ;; size, so start over.
-    (if (i32.eqz (local.get $first))
-      (then
-        (local.set $last-arr (ref.cast (ref $flats) (local.get $last)))
-        (local.set $i (i32.const 0))
-        (block $done
-          (loop $lp
-            (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $last-arr))))
-            (local.set $id (struct.get $flat $id (array.get $flats (local.get $last-arr) (local.get $i))))
-            (if (i32.and
-                  (call $nez (local.get $id))
-                  (i32.eqz (call $present-in (local.get $arr) (local.get $id))))
-              (then
-                (call $emit-removed
-                  (i32.add (local.get $buf) (i32.mul (local.get $off) (i32.const 72)))
-                  (local.get $id))
-                (local.set $off (i32.add (local.get $off) (i32.const 1)))
-              ))
-            (local.set $i (i32.add (local.get $i) (i32.const 1)))
-            (br $lp)
-          ))
-      ))
-    (call $make-list (local.get $buf) (local.get $n))
-  )
-
   ;; The add button: the input's text if the user typed any, else the next
   ;; preset; newest first.
   (func $add
@@ -1917,7 +1033,6 @@
     (global.set $active
       (call $push-front (ref.cast (ref $todos) (global.get $active)) (local.get $t)))
   )
-
   ;; A single click: the switcher's trigger (8) opens the dialog; the dialog
   ;; (30) and its close button (34) close it. The ids are distinct, so the
   ;; branches are independent (the todos are untouched by them).
@@ -1951,7 +1066,6 @@
               (i32.const 1))))
       ))
   )
-
   ;; The input (13): the component stores the buffer; the input node's content
   ;; re-derives from it. The buffer is the host's to give and the callee's to
   ;; free.
@@ -1973,7 +1087,6 @@
       ))
     (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
   )
-
   ;; The input (13) was submitted (the user pressed enter in it): the same
   ;; add the button runs.
   (func (export "on-input-submit") (param $id i32)
@@ -1981,45 +1094,6 @@
     (if (i32.eq (local.get $id) (i32.const 13))
       (then (call $add)))
   )
-
-  ;; A picker selection: the switcher's three pickers (31 host, 32 producer,
-  ;; 33 demo) each update their selection, then the world's `navigate` (with
-  ;; all three current values, the WIT's host/demo/producer order).
-  (func (export "on-select") (param $id i32) (param $index i32)
-    (if (i32.eq (local.get $id) (i32.const 31))
-      (then
-        (global.set $switcher-host (local.get $index))
-        (call $navigate-switcher)
-        (return)))
-    (if (i32.eq (local.get $id) (i32.const 32))
-      (then
-        (global.set $switcher-producer (local.get $index))
-        (call $navigate-switcher)
-        (return)))
-    (if (i32.eq (local.get $id) (i32.const 33))
-      (then
-        (global.set $switcher-demo (local.get $index))
-        (call $navigate-switcher)
-        (return)))
-  )
-
-  (func (export "on-tick"))
-
-  ;; A double-click on the switcher trigger (8) opens its dialog, as a single
-  ;; click does (the web host synthesizes a double-click for enter and space on
-  ;; the trigger).
-  (func (export "on-double-click") (param $id i32)
-    (if (i32.eq (local.get $id) (i32.const 8))
-      (then (global.set $switcher-open (i32.const 1))))
-  )
-  ;; The demo opens no windows, so a window close is ignored.
-  (func (export "on-window-close") (param $window i32))
-
-  ;; The pointer events (the `app` world): this demo manages no
-  ;; pointer-driven UI, so all three are ignored.
-  (func (export "on-pointer-down") (param $id i32) (param $x i32) (param $y i32))
-  (func (export "on-pointer-move") (param $x i32) (param $y i32))
-  (func (export "on-pointer-up") (param $x i32) (param $y i32))
   ;; A key: while the switcher dialog is open, Escape closes it. The key name
   ;; is a string in the module's memory (the host allocates it), so it is
   ;; freed.
@@ -2030,4 +1104,5 @@
           (then (global.set $switcher-open (i32.const 0))))))
     (drop (call $cabi-realloc (local.get $ptr) (local.get $len) (i32.const 1) (i32.const 0)))
   )
+
 )

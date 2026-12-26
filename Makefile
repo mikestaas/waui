@@ -84,25 +84,34 @@ components-as:
 		--output target/components/demo-desktop-as.component.wasm || exit 1
 	@echo "wrote target/components/*-as.component.wasm (core modules in target/assembly/)"
 
-# Build the hand-rolled WAT demos and lift them. One self-contained .wat
-# file per demo (wat/): the WASM GC holds the state, and the canonical ABI
-# is written by hand. The pipeline is wasm-tools parse (WAT -> core wasm),
-# then the same component embed (the WIT) / component new lift as the AS
-# demos. Needs wasm-tools on the PATH.
+# Build the hand-rolled WAT demos and lift them. Each demo's .wat (wat/) is
+# the WASM GC state plus the canonical ABI, written by hand; the scaffolding
+# they share lives in six category fragments (wat/lib/: the contract types,
+# the session globals, the arena, the export builder and diff, the switcher,
+# and the single-page handlers) and is spliced in at each demo's @@INCLUDE
+# markers (wat/splice.mjs) before wasm-tools parse, so each demo still builds
+# to one standard, self-contained module. Then the same component embed (the
+# WIT) / component new lift as the AS demos. Needs wasm-tools and node
+# (the splice) on the PATH.
 components-wat:
 	@command -v wasm-tools >/dev/null 2>&1 || { echo "components-wat needs wasm-tools on the PATH"; exit 1; }
+	@command -v node >/dev/null 2>&1 || { echo "components-wat needs node (the splice) on the PATH"; exit 1; }
 	@mkdir -p target/wat target/components
 	@for c in $(WAT_COMPONENTS); do \
 		echo "==> building $$c (wat)"; \
-		wasm-tools parse wat/$$c.wat --output target/wat/$$c.wasm || exit 1; \
+		node wat/splice.mjs wat/$$c.wat target/wat/$$c.spliced.wat || exit 1; \
+		wasm-tools parse target/wat/$$c.spliced.wat --output target/wat/$$c.wasm || exit 1; \
 		wasm-tools component embed wit/ target/wat/$$c.wasm \
 			--world app --output target/wat/$$c-wat.embedded.wasm || exit 1; \
 		wasm-tools component new target/wat/$$c-wat.embedded.wasm \
 			--output target/components/$$c-wat.component.wasm || exit 1; \
 	done
-	# The desktop, the same pipeline (see the components target).
+	# The desktop, the same pipeline (see the components target). It splices
+	# the five core fragments (not single-page.wat; it keeps its windowing
+	# handlers and scratch-based host-name fetch) and parses the spliced file.
 	@echo "==> building demo-desktop (wat)"
-	@wasm-tools parse wat/demo-desktop.wat --output target/wat/demo-desktop.wasm || exit 1
+	@node wat/splice.mjs wat/demo-desktop.wat target/wat/demo-desktop.spliced.wat || exit 1
+	@wasm-tools parse target/wat/demo-desktop.spliced.wat --output target/wat/demo-desktop.wasm || exit 1
 	@wasm-tools component embed wit/ target/wat/demo-desktop.wasm \
 		--world app --output target/wat/demo-desktop-wat.embedded.wasm || exit 1
 	@wasm-tools component new target/wat/demo-desktop-wat.embedded.wasm \

@@ -96,13 +96,17 @@ pub fn as_toolchain_available() -> bool {
             .is_ok_and(|o| o.status.success())
 }
 
-// The WAT build needs wasm-tools on the PATH (parse + the lifts); without
-// it the WAT tests skip rather than fail.
+// The WAT build needs wasm-tools (parse + the lifts) and node (the splice);
+// without them the WAT tests skip rather than fail.
 pub fn wat_toolchain_available() -> bool {
     Command::new("wasm-tools")
         .arg("--version")
         .output()
         .is_ok_and(|o| o.status.success())
+        && Command::new("node")
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
 }
 
 // Serialize the Rust build+load window per artifact file (see the crate docs).
@@ -228,8 +232,8 @@ pub fn build_component_as(demo: &str) {
 }
 
 /// Build the WAT component and lift it:
-/// wasm-tools parse (WAT -> core wasm) -> component embed (the WIT)
-/// -> component new.
+/// splice (inline the shared lib/ fragments) -> wasm-tools parse (WAT ->
+/// core wasm) -> component embed (the WIT) -> component new.
 /// (Callers hold [`WAT_BUILD_LOCK`] across the build *and* the load, so a
 /// sibling test cannot lift over the file while we read it.)
 pub fn build_component_wat(demo: &str) {
@@ -239,6 +243,7 @@ pub fn build_component_wat(demo: &str) {
         .expect("failed to create target/components");
 
     let src = format!("wat/{demo}.wat");
+    let spliced = root.join("target/wat").join(format!("{demo}.spliced.wat"));
     let core = root.join("target/wat").join(format!("{demo}.wasm"));
     let embedded = root
         .join("target/wat")
@@ -247,8 +252,18 @@ pub fn build_component_wat(demo: &str) {
 
     let mut steps: Vec<Command> = Vec::new();
     {
+        let mut c = Command::new("node");
+        c.args(["wat/splice.mjs", src.as_str(), spliced.to_str().unwrap()]);
+        steps.push(c);
+    }
+    {
         let mut c = Command::new("wasm-tools");
-        c.args(["parse", src.as_str(), "--output", core.to_str().unwrap()]);
+        c.args([
+            "parse",
+            spliced.to_str().unwrap(),
+            "--output",
+            core.to_str().unwrap(),
+        ]);
         steps.push(c);
     }
     {
