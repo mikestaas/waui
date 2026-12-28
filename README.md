@@ -393,7 +393,7 @@ the site chrome, the demos, and the contract gaps.
 - [ ] the subtle text in the title bar is unreadable in the dark theme on the desktop demo - perhaps an a11y audit on the theme contrast
 - [ ] the line on the title bar in tui should be under the contents not above them
 - [ ] demo switcher should have a CTA button to apply the selections, not just switch on individual picker selection
-- [ ] demo switcher pickers and their labels should be arranged in a grid
+- [x] demo switcher pickers and their labels should be arranged in a grid
 - [ ] dialogs should have a space between content and action buttons
 - [ ] dialob background in iced is transparent - it should match web
 - [ ] perhaps dialogs should have an [x] button top right rather than a [close] button - thoughts?
