@@ -387,7 +387,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] **Grid layout.** A container's `direction` is `row`, `column`, or
   `grid`; a grid places its children on two axes at once, `columns` tracks
   per row. The desktop's 3×3 app grid is one.
-- [ ] todos items and their buttons should be layed out in a grid
+- [x] todos items and their buttons should be layed out in a grid
 - [ ] single-page demos shouldn't have padding around the title bar / main contents
 - [ ] single-page demos' title bar contents should stretch to fill the full width
 - [ ] the subtle text in the title bar is unreadable in the dark theme on the desktop demo - perhaps an a11y audit on the theme contrast
