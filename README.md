@@ -384,18 +384,34 @@ the site chrome, the demos, and the contract gaps.
   node to focus, or none) alongside the tree, and the host moves its keyboard
   ring there (a change in the id re-seats the ring; the host still owns
   user-driven focus). The counter directs it to its `+` button.
+- [x] **Grid layout.** A container's `direction` is `row`, `column`, or
+  `grid`; a grid places its children on two axes at once, `columns` tracks
+  per row. The desktop's 3×3 app grid is one.
+- [ ] todos items and their buttons should be layed out in a grid
+- [ ] single-page demos shouldn't have padding around the title bar / main contents
+- [ ] single-page demos' title bar contents should stretch to fill the full width
+- [ ] the subtle text in the title bar is unreadable in the dark theme on the desktop demo - perhaps an a11y audit on the theme contrast
+- [ ] the line on the title bar in tui should be under the contents not above them
+- [ ] demo switcher should have a CTA button to apply the selections, not just switch on individual picker selection
+- [ ] demo switcher pickers and their labels should be arranged in a grid
+- [ ] dialogs should have a space between content and action buttons
+- [ ] dialob background in iced is transparent - it should match web
+- [ ] perhaps dialogs should have an [x] button top right rather than a [close] button - thoughts?
+- [ ] in tui the borders on the dialog don't draw over the sixels that should be behind them
+- [ ] shift+arrow doesn't do the larger move / resize on tui
+- [ ] demo switcher isn't actionable on single-page tui demos
+- [ ] demo switcher and help "buttons" on tui should probably have link appearance - making them actionable based on cursor style is a smell perhaps button could have a subtle / link appearance - or link could have onclick as well as (optional) href?
+- [ ] the makefile is getting unweildy - perhaps a local crate / cargo binary could do the grunt-work. also some kind of interactive menu would be nice - it's hard to remember all the targets
+- [ ] test expectations should probably be JSON rather than "node strings"
+- [ ] **Sibling size ratios.** `align` places children on both axes, and a
+  child's `stretch` fills the space the container gives it (filling siblings
+  share it equally), but the contract has no per-child weight; a host that
+  weights siblings differently is applying its own layout, not the contract's.
 - [ ] **Images, as a WIT `resource`.** The contract's `image` node carries a
   `src`: a path the host resolves to a file natively, or a key into the
   page's assets in the browser. A component that supplies the image's bytes
   over the ABI — a `resource` — is not implemented. Substantial ABI work,
   worst on the hand-rolled AS side.
-- [x] **Grid layout.** A container's `direction` is `row`, `column`, or
-  `grid`; a grid places its children on two axes at once, `columns` tracks
-  per row. The desktop's 3×3 app grid is one.
-- [ ] **Sibling size ratios.** `align` places children on both axes, and a
-  child's `stretch` fills the space the container gives it (filling siblings
-  share it equally), but the contract has no per-child weight; a host that
-  weights siblings differently is applying its own layout, not the contract's.
 
 ## Known limitations
 
