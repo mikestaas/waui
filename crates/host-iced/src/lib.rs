@@ -2850,7 +2850,6 @@ where
                 align: self.align,
                 id: self.id,
                 on_click: &self.on_click,
-                panel_bounds: iced_core::Rectangle::default(),
             },
         )))
     }
@@ -2867,7 +2866,32 @@ struct DialogOverlay<'a, 'b, Message> {
     align: WAlign,
     id: Option<u32>,
     on_click: &'b (dyn Fn(u32) -> Message + 'a),
-    panel_bounds: iced_core::Rectangle,
+}
+
+impl<Message> DialogOverlay<'_, '_, Message> {
+    /// The panel's bounds: the laid-out children's bounding box, inset by the
+    /// padding. Recomputed here rather than read from a field because iced
+    /// runs `layout` and `draw`/`update` on separate overlay instances, so a
+    /// field set in `layout` never reaches them.
+    fn panel_bounds(layout: &iced_core::Layout<'_>) -> iced_core::Rectangle {
+        let pad = 16.0f32;
+        let (mut min_x, mut min_y) = (f32::INFINITY, f32::INFINITY);
+        let (mut max_x, mut max_y) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        for child in layout.children() {
+            let b = child.bounds();
+            min_x = min_x.min(b.x);
+            min_y = min_y.min(b.y);
+            max_x = max_x.max(b.x + b.width);
+            max_y = max_y.max(b.y + b.height);
+        }
+        if min_x >= max_x || min_y >= max_y {
+            return iced_core::Rectangle::default();
+        }
+        iced_core::Rectangle::new(
+            iced_core::Point::new(min_x - pad, min_y - pad),
+            iced_core::Size::new((max_x - min_x) + 2.0 * pad, (max_y - min_y) + 2.0 * pad),
+        )
+    }
 }
 
 impl<Message> iced_core::Overlay<Message, iced::Theme, iced::Renderer>
@@ -2915,10 +2939,6 @@ where
         // Center the panel in the viewport.
         let cx = ((bounds.width - panel_w) / 2.0).max(0.0);
         let cy = ((bounds.height - panel_h) / 2.0).max(0.0);
-        self.panel_bounds = iced_core::Rectangle::new(
-            iced_core::Point::new(cx, cy),
-            iced_core::Size::new(panel_w, panel_h),
-        );
         // Position each child: the panel origin + cross-axis align + offset.
         let mut positioned = Vec::new();
         let mut offset = 0.0f32;
@@ -2973,7 +2993,7 @@ where
         // The panel chrome.
         renderer.fill_quad(
             iced_core::renderer::Quad {
-                bounds: self.panel_bounds,
+                bounds: Self::panel_bounds(&layout),
                 border: iced::Border {
                     color: iced::Color::from_rgb8(0x41, 0x48, 0x68),
                     width: 1.0,
@@ -3017,7 +3037,7 @@ where
                 iced_core::mouse::Button::Left,
             )) => {
                 if let Some(pos) = cursor.position() {
-                    if !self.panel_bounds.contains(pos) {
+                    if !Self::panel_bounds(&layout).contains(pos) {
                         // Backdrop click: close the dialog.
                         if let Some(id) = self.id {
                             shell.publish((self.on_click)(id));
@@ -3035,7 +3055,7 @@ where
             // Forward other mouse events to the panel's children.
             iced_core::Event::Mouse(_) => {
                 if let Some(pos) = cursor.position() {
-                    if self.panel_bounds.contains(pos) {
+                    if Self::panel_bounds(&layout).contains(pos) {
                         self.forward_children(
                             event, pos, layout, cursor, renderer, clipboard, shell, bounds,
                         );
@@ -4792,6 +4812,18 @@ mod cursor_tests {
             m > 60
         });
         assert!(saw_panel, "expected the panel's border or text to render");
+        // The panel is opaque: a point in its padding band (inside the panel,
+        // outside the children) is the panel background (#1a1b26), not the dim
+        // backdrop. A transparent panel would show the dimmed backdrop here.
+        let interior = px(275, 240);
+        let near_bg = (interior[0] as i32 - 26).abs()
+            + (interior[1] as i32 - 27).abs()
+            + (interior[2] as i32 - 38).abs()
+            < 12;
+        assert!(
+            near_bg,
+            "expected the panel background (#1a1b26) at the interior, got {interior:?}"
+        );
     }
 
     #[test]
