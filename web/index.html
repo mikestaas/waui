@@ -316,6 +316,9 @@
         border: 1px solid #414868;
         border-radius: 8px;
         padding: 16px;
+        /* The contract's dialog carries no gap; the host defaults it so the
+           action button clears the content (matches the iced host's 8px). */
+        gap: 8px;
       }
       /* The backdrop behind the panel: a fixed full-viewport dim layer.
          `z-index: -1` puts it behind the panel (the element's `position:

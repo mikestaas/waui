@@ -2076,7 +2076,13 @@ fn render_dialog(
         frame
             .buffer_mut()
             .set_style(panel, Style::default().bg(Color::Rgb(0x1a, 0x1b, 0x26)));
-        let style = ContainerStyle::default();
+        // The contract's dialog carries no gap; the host defaults it (one
+        // line) so the action button clears the content. `CELL_H` because a
+        // sub-cell gap (the web/iced 8px) would round to zero cells.
+        let style = ContainerStyle {
+            gap: CELL_H,
+            ..ContainerStyle::default()
+        };
         // A grid direction is row-like (a dialog has no `columns`, so its
         // children flow on one axis without wrapping).
         let placed = child_rects(
