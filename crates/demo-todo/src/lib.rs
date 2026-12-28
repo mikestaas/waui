@@ -8,15 +8,15 @@
 //! each edit (`on-text`).
 //!
 //! The layout: a centered column with the "todos" header, a left-align
-//! wrapper holding the active and done columns, and a footer (the count, the
-//! input, the add button, the clear button). The wrapper and the lists are
-//! left-align, so every row shares a left edge while the wrapper, the header,
-//! and the footer stay centered. Each todo row is a row with a checkbox, a
-//! label, and a delete button.
+//! wrapper holding the active and done grids (two columns each), and a
+//! footer (the count, the input, the add button, the clear button). The
+//! wrapper and the lists are left-align; the wrapper, the header, and the
+//! footer stay centered. Each todo row is a row with a checkbox, a label,
+//! and a delete button.
 //!
 //! **The ids.** A todo created i-th gets its row 100+4i while active and
 //! 500+4i while done; its checkbox, label, and delete keep 101+4i, 102+4i,
-//! and 103+4i in both columns. The row's id changes with the column, because
+//! and 103+4i in both lists. The row's id changes with the list, because
 //! a container move is a subtree removal + re-add (see `wit/`); the
 //! children's ids do not, so a move re-parents them. The static structure is
 //! 1 (the outer column), 2 (the header), 3 (the left-align wrapper), 4 and 5
@@ -24,7 +24,7 @@
 //! are 7, 13, 9, and 10 (13, not 8: the switcher's trigger takes 8). The
 //! shared title line (a bar row) is 12, its repo link 11.
 //!
-//! **The order.** Both columns are newest-first (a new or moved node lands at
+//! **The order.** Both lists are newest-first (a new or moved node lands at
 //! its index among the parent's children, per `wit/`), so `view()` and the
 //! retained list agree.
 //!
@@ -106,8 +106,8 @@ fn switcher_selections() -> (u32, u32, u32) {
 }
 
 /// One todo. `idx` is its creation index, the source of its node ids (never
-/// reused); `label` is the typed text or a preset; `done` picks its column
-/// and its row's style.
+/// reused); `label` is the typed text or a preset; `done` picks its list and
+/// its row's style.
 #[derive(Clone)]
 struct Todo {
     idx: u32,
@@ -182,7 +182,7 @@ fn snapshot() -> (Vec<Todo>, Vec<Todo>, String) {
 }
 
 /// One todo's row: the checkbox, the label, and the delete button. The row's
-/// id changes with the column (100+4i / 500+4i); the children's do not.
+/// id changes with the list (100+4i / 500+4i); the children's do not.
 fn row(t: &Todo) -> Tree {
     let base = t.idx * 4;
     ui! {
@@ -238,11 +238,10 @@ fn footer(left: usize, input: &str) -> Tree {
     }
 }
 
-/// The todo list's whole UI, nested. The two lists sit in a left-align
-/// wrapper column, so their rows share a left edge while the wrapper (and
-/// the header and footer) stay centered by the outer column. The columns'
-/// rows are spliced into the columns' children (a list child, not one child
-/// per row).
+/// The todo list's whole UI, nested. The two lists (two-column grids,
+/// start-align) sit in a left-align wrapper column, while the wrapper, the
+/// header, and the footer stay centered by the outer column. The `ui!` grid
+/// tag takes no `columns` attribute, so the lists are builder expressions.
 fn tree(active: &[Todo], done: &[Todo], input: &str) -> Tree {
     let title: Vec<Tree> = if embedded_cached() {
         Vec::new()
@@ -274,8 +273,8 @@ fn tree(active: &[Todo], done: &[Todo], input: &str) -> Tree {
             Tree::row(Vec::new()).stretch(Stretch::Cross),
             text content = "todos", id = 2, color = Color::Accent, size = Size::Large,
             column id = 3, align = Align::Start, gap = 8, {
-                column id = 4, align = Align::Start, gap = 8, { active.iter().map(row) }
-                column id = 5, align = Align::Start, gap = 8, { done.iter().map(row) }
+                Tree::grid(active.iter().map(row).collect()).id(4).align(Align::Start).gap(8).columns(2),
+                Tree::grid(done.iter().map(row).collect()).id(5).align(Align::Start).gap(8).columns(2),
             }
             footer(active.len(), input),
             Tree::row(Vec::new()).stretch(Stretch::Cross),
@@ -340,7 +339,7 @@ impl Guest for TodoList {
         let mut done = DONE.lock().unwrap();
         seed(&mut active, &mut done);
         match id {
-            // The clear button: the done column empties.
+            // The clear button: the done list empties.
             10 => done.clear(),
             // The input (13) is not a row child: a no-op.
             13 => {}
@@ -373,7 +372,7 @@ impl Guest for TodoList {
                     None
                 };
                 if let Some(t) = moved {
-                    // Newest first in the column it joins.
+                    // Newest first in the list it joins.
                     if t.done {
                         done.insert(0, t);
                     } else {

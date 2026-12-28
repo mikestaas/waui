@@ -13,17 +13,17 @@
 ;;
 ;; **The ids.** A todo created i-th gets its row 100+4i while active and
 ;; 500+4i while done; its checkbox, label, and delete keep 101+4i, 102+4i,
-;; and 103+4i in both columns. The row's id changes with the column, because
+;; and 103+4i in both lists. The row's id changes with the list, because
 ;; a container move is a subtree removal + re-add; the children's ids do not,
 ;; so a move re-parents them. The static structure is 1 (the outer column),
 ;; 2 (the header), 3 (the left-align wrapper), 4 and 5 (the lists), and 6
 ;; (the footer); the footer's count, input, add, and clear are 7, 13, 9, and
 ;; 10 (13, not 8: the switcher's trigger takes 8).
 ;;
-;; **The order.** Both columns are newest-first, so `view()` and the
+;; **The order.** Both lists are newest-first, so `view()` and the
 ;; retained list agree.
 ;;
-;;   on-click: 9 adds, 10 clears the done column, 101+4i toggles, 103+4i
+;;   on-click: 9 adds, 10 clears the done grid, 101+4i toggles, 103+4i
 ;;             deletes; 8 opens the switcher dialog, 30/34 close it
 ;;   on-select: 31/32/33 set a switcher selection and navigate
 ;;   on-key:   Escape closes the open dialog
@@ -68,7 +68,7 @@
 
   ;; ======================================================== the types
   ;; One todo: its creation index (the source of its node ids, never reused),
-  ;; its label, and the column it sits in.
+  ;; its label, and the list it sits in.
   (type $todo (struct
     (field $idx i32)
     (field $label (ref $bytes))
@@ -366,7 +366,7 @@
     (local.get $out)
   )
   ;; The todo with idx, in whichever list holds it: toggled to the other
-  ;; column's front, or removed. A stale idx (gone or deleted) is a no-op.
+  ;; list's front, or removed. A stale idx (gone or deleted) is a no-op.
   (func $move (param $idx i32) (param $remove i32)
     (local $active (ref $todos))
     (local $done (ref $todos))
@@ -424,7 +424,7 @@
     (global.set $active (local.get $a))
     (global.set $done (local.get $d))
   )
-  ;; One todo's four nodes: the row (its id changes with the column) and the
+  ;; One todo's four nodes: the row (its id changes with the list) and the
   ;; checkbox, label, and delete (their ids do not), at c in arr.
   (func $emit-row (param $arr (ref $flats)) (param $c i32) (param $index i32)
     (param $t (ref $todo)) (param $col i32) (param $row-base i32)
@@ -488,7 +488,7 @@
   ;; The todo list's whole export, as a flat, pre-ordered list: the column
   ;; (1), the shared title line (omitted when the host reports `embedded` —
   ;; the window's title bar takes its place), a spacer, the header (2), the
-  ;; wrapper (3) with the active column (4) and its rows and the done column
+  ;; wrapper (3) with the active grid (4) and its rows and the done grid
   ;; (5) and its rows, the footer (6) with the count, the input, the add
   ;; button, and the clear button, and a trailing spacer.
   (func $build (result (ref $flats))
@@ -693,13 +693,13 @@
     (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 2) (i32.const 4) (i32.const 3)
-              (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 0)
               (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 8) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (i32.const 0)
+              (i32.const 2)
               (ref.null $bytes) (ref.null $bytes) (i32.const 0)
               (ref.null $opt-list) (i32.const 0))
   )
@@ -718,13 +718,13 @@
     (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat
               (i32.const 2) (i32.const 5) (i32.const 3)
-              (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
+              (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 0)
               (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 8) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
               (i32.const 0)
-              (i32.const 0)
+              (i32.const 2)
               (ref.null $bytes) (ref.null $bytes) (i32.const 1)
               (ref.null $opt-list) (i32.const 0))
   )

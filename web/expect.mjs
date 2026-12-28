@@ -140,13 +140,13 @@ export const stopwatch = {
 // The todo list (crates/demo-todo, assembly/demo-todo). The states follow
 // the selftest's sequence: seed, type, add, toggle, remove, clear done.
 // Each is the same content (the "todos" heading, the active and done
-// columns, the input row) with different rows and count; the root, the
+// grids, the input row) with different rows and count; the root, the
 // title line, and the spacers are added by the views.
 const todoContent = {
   seeded: [
     'text{id:2,parent:1,content:"todos",style:accent:large}',
     'container{id:3,parent:1,dir:column,align:start,gap:8}',
-    'container{id:4,parent:3,dir:column,align:start,gap:8}',
+    'container{id:4,parent:3,dir:grid,align:start,gap:8}',
     'container{id:104,parent:4,dir:row,align:center,gap:8}',
     'button{id:105,parent:104,label:"○",style:neutral:medium}',
     'text{id:106,parent:104,content:"walk the dog",style:neutral:medium}',
@@ -155,7 +155,7 @@ const todoContent = {
     'button{id:101,parent:100,label:"○",style:neutral:medium}',
     'text{id:102,parent:100,content:"buy milk",style:neutral:medium}',
     'button{id:103,parent:100,label:"✕",style:negative:medium}',
-    'container{id:5,parent:3,dir:column,align:start,gap:8}',
+    'container{id:5,parent:3,dir:grid,align:start,gap:8}',
     'container{id:508,parent:5,dir:row,align:center,gap:8}',
     'button{id:109,parent:508,label:"✓",style:positive:medium}',
     'text{id:110,parent:508,content:"water plants",style:warning:medium}',
@@ -169,7 +169,7 @@ const todoContent = {
   added: [
     'text{id:2,parent:1,content:"todos",style:accent:large}',
     'container{id:3,parent:1,dir:column,align:start,gap:8}',
-    'container{id:4,parent:3,dir:column,align:start,gap:8}',
+    'container{id:4,parent:3,dir:grid,align:start,gap:8}',
     'container{id:112,parent:4,dir:row,align:center,gap:8}',
     'button{id:113,parent:112,label:"○",style:neutral:medium}',
     'text{id:114,parent:112,content:"buy coffee",style:neutral:medium}',
@@ -182,7 +182,7 @@ const todoContent = {
     'button{id:101,parent:100,label:"○",style:neutral:medium}',
     'text{id:102,parent:100,content:"buy milk",style:neutral:medium}',
     'button{id:103,parent:100,label:"✕",style:negative:medium}',
-    'container{id:5,parent:3,dir:column,align:start,gap:8}',
+    'container{id:5,parent:3,dir:grid,align:start,gap:8}',
     'container{id:508,parent:5,dir:row,align:center,gap:8}',
     'button{id:109,parent:508,label:"✓",style:positive:medium}',
     'text{id:110,parent:508,content:"water plants",style:warning:medium}',
@@ -196,7 +196,7 @@ const todoContent = {
   afterToggle: [
     'text{id:2,parent:1,content:"todos",style:accent:large}',
     'container{id:3,parent:1,dir:column,align:start,gap:8}',
-    'container{id:4,parent:3,dir:column,align:start,gap:8}',
+    'container{id:4,parent:3,dir:grid,align:start,gap:8}',
     'container{id:112,parent:4,dir:row,align:center,gap:8}',
     'button{id:113,parent:112,label:"○",style:neutral:medium}',
     'text{id:114,parent:112,content:"buy coffee",style:neutral:medium}',
@@ -205,7 +205,7 @@ const todoContent = {
     'button{id:101,parent:100,label:"○",style:neutral:medium}',
     'text{id:102,parent:100,content:"buy milk",style:neutral:medium}',
     'button{id:103,parent:100,label:"✕",style:negative:medium}',
-    'container{id:5,parent:3,dir:column,align:start,gap:8}',
+    'container{id:5,parent:3,dir:grid,align:start,gap:8}',
     'container{id:504,parent:5,dir:row,align:center,gap:8}',
     'button{id:105,parent:504,label:"✓",style:positive:medium}',
     'text{id:106,parent:504,content:"walk the dog",style:warning:medium}',
@@ -223,12 +223,12 @@ const todoContent = {
   afterRemove: [
     'text{id:2,parent:1,content:"todos",style:accent:large}',
     'container{id:3,parent:1,dir:column,align:start,gap:8}',
-    'container{id:4,parent:3,dir:column,align:start,gap:8}',
+    'container{id:4,parent:3,dir:grid,align:start,gap:8}',
     'container{id:112,parent:4,dir:row,align:center,gap:8}',
     'button{id:113,parent:112,label:"○",style:neutral:medium}',
     'text{id:114,parent:112,content:"buy coffee",style:neutral:medium}',
     'button{id:115,parent:112,label:"✕",style:negative:medium}',
-    'container{id:5,parent:3,dir:column,align:start,gap:8}',
+    'container{id:5,parent:3,dir:grid,align:start,gap:8}',
     'container{id:504,parent:5,dir:row,align:center,gap:8}',
     'button{id:105,parent:504,label:"✓",style:positive:medium}',
     'text{id:106,parent:504,content:"walk the dog",style:warning:medium}',
@@ -246,12 +246,12 @@ const todoContent = {
   afterClear: [
     'text{id:2,parent:1,content:"todos",style:accent:large}',
     'container{id:3,parent:1,dir:column,align:start,gap:8}',
-    'container{id:4,parent:3,dir:column,align:start,gap:8}',
+    'container{id:4,parent:3,dir:grid,align:start,gap:8}',
     'container{id:112,parent:4,dir:row,align:center,gap:8}',
     'button{id:113,parent:112,label:"○",style:neutral:medium}',
     'text{id:114,parent:112,content:"buy coffee",style:neutral:medium}',
     'button{id:115,parent:112,label:"✕",style:negative:medium}',
-    'container{id:5,parent:3,dir:column,align:start,gap:8}',
+    'container{id:5,parent:3,dir:grid,align:start,gap:8}',
     'container{id:6,parent:1,dir:row,align:center,gap:8}',
     'text{id:7,parent:6,content:"1 left",style:neutral:small}',
     'input{id:13,parent:6,content:"",style:neutral:medium,width:12}',

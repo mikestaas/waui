@@ -10,15 +10,15 @@
 // each edit (`on-text`).
 //
 //   view:     a centered column (1): the "todos" header (2), a left-align
-//             wrapper column (3) holding the active column (4) and the done
-//             column (5), and the footer row (6) with the count (7, small),
+//             wrapper column (3) holding the active grid (4) and the done
+//             grid (5), and the footer row (6) with the count (7, small),
 //             the input (13), the add button (9, positive), and the clear
 //             button (10, negative). The wrapper and the lists are left-
 //             align, so every row shares a left edge while the wrapper, the
 //             header, and the footer stay centered.
 //   on-click: 9 adds a todo with the input's text (the next preset when it
-//             is empty) and clears the field; 10 clears the done column; a
-//             row's checkbox (101+4i) moves the todo between the columns;
+//             is empty) and clears the field; 10 clears the done grid; a
+//             row's checkbox (101+4i) moves the todo between the grids;
 //             its delete (103+4i) removes it
 //   on-text:  13 stores the host's whole buffer
 //   on-input-submit: 13 (the input's enter) adds, as the button does
@@ -28,14 +28,14 @@
 //
 // **The ids.** A todo created i-th gets its row 100+4i while active and
 // 500+4i while done; its checkbox, label, and delete keep 101+4i, 102+4i,
-// and 103+4i in both columns. The row's id changes with the column, because
+// and 103+4i in both lists. The row's id changes with the list, because
 // a container move is a subtree removal + re-add (see `wit/`); the
 // children's ids do not, so a move re-parents them. The static structure is
 // 1 (the outer column), 2 (the header), 3 (the left-align wrapper), 4 and 5
 // (the lists), and 6 (the footer); the footer's count, input, add, and clear
 // are 7, 13, 9, and 10 (13, not 8: the switcher's trigger takes 8).
 //
-// **The order.** Both columns are newest-first (a new or moved node lands at
+// **The order.** Both lists are newest-first (a new or moved node lands at
 // its index among the parent's children, per `wit/`), so `view()` and the
 // retained list agree.
 //
@@ -67,7 +67,7 @@ import { embedded, hasPage, hostName, navigate } from '../abi/root';
 import { readUtf8 } from '../abi/utf8';
 import { DEMOS, HOSTS, PRODUCERS, dialog, trigger } from '../ui/switcher';
 import { title_line } from '../ui/title';
-import { button, diffOf, h, input, spacer, text, viewOf, Widget } from '../ui/tree';
+import { button, diffOf, grid, h, input, spacer, text, viewOf, Widget } from '../ui/tree';
 
 // The canonical-ABI post functions and the on-text allocator (../abi/arena).
 export { cabi_post_changes, cabi_post_view, cabi_realloc };
@@ -76,8 +76,8 @@ export { cabi_post_changes, cabi_post_view, cabi_realloc };
 const BOX = 1;
 const HEADER = 2;
 const WRAPPER = 3; // the left-align wrapper around the two lists
-const ACTIVE_COL = 4;
-const DONE_COL = 5;
+const ACTIVE_GRID = 4;
+const DONE_GRID = 5;
 const FOOTER = 6;
 const COUNT = 7;
 const INPUT = 13;
@@ -94,8 +94,8 @@ const LINK = 11;
 const PRODUCER = 'as';
 
 /// One todo. `idx` is its creation index, the source of its node ids (never
-/// reused); `label` is the typed text or a preset; `done` picks its column
-/// and its row's style.
+/// reused); `label` is the typed text or a preset; `done` picks its list and
+/// its row's style.
 class Todo {
   idx: i32 = 0;
   label: string = '';
@@ -175,7 +175,7 @@ function applyCount(n: i32): void {
 }
 
 /// One todo's row: the checkbox, the label, and the delete button. The row's
-/// id changes with the column (100+4i / 500+4i); the children's do not.
+/// id changes with the list (100+4i / 500+4i); the children's do not.
 function todoRow(t: Todo): Widget {
   const base = t.idx * 4;
   const isDone = t.done != 0;
@@ -272,12 +272,8 @@ function tree(): Widget {
       {spacer()}
       <text id={HEADER} label="todos" color={COLOR_ACCENT} size={SIZE_LARGE} />
       <column id={WRAPPER} align={ALIGN_START} gap={8}>
-        <column id={ACTIVE_COL} align={ALIGN_START} gap={8}>
-          {rows(active)}
-        </column>
-        <column id={DONE_COL} align={ALIGN_START} gap={8}>
-          {rows(done)}
-        </column>
+        {grid(rows(active), 2).id(ACTIVE_GRID).align(ALIGN_START).gap(8)}
+        {grid(rows(done), 2).id(DONE_GRID).align(ALIGN_START).gap(8)}
       </column>
       <row id={FOOTER} gap={8}>
         {count}
@@ -375,7 +371,7 @@ export function onclick(id: i32): void {
   const t = inActive != 0 ? active.splice(pos, 1)[0] : done.splice(pos, 1)[0];
   if (remove != 0) return;
   t.done = inActive != 0 ? 1 : 0;
-  // Newest first in the column it joins.
+  // Newest first in the list it joins.
   if (inActive != 0) {
     done = withFront(done, t);
   } else {
