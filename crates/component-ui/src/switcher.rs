@@ -21,14 +21,14 @@ pub fn trigger() -> Tree {
 }
 
 /// The switcher dialog (id 30): a centered column over a backdrop (the host's
-/// rendering), present only while open. Its title, its three pickers — host
-/// (id 31), producer (id 32), demo (id 33), each under its label — and its
-/// close button (id 34); the backdrop itself (id 30) closes it too. `host`,
-/// `producer`, and `demo` are the current selections, 0-based. Selecting a
-/// picker navigates to the chosen (host, demo, producer).
+/// rendering), present only while open. Its title, a three-column grid (id 35)
+/// holding the three pickers — host (id 31), producer (id 32), demo (id 33),
+/// each under its label, in its own column (ids 36–38) — and its close button
+/// (id 34); the backdrop itself (id 30) closes it too. `host`, `producer`, and
+/// `demo` are the current selections, 0-based. Selecting a picker navigates to
+/// the chosen (host, demo, producer).
 pub fn dialog(host: u32, producer: u32, demo: u32) -> Tree {
-    let children = vec![
-        Tree::text("switch demo", Style::new(Color::Accent, Size::Large)),
+    let host_col = Tree::column(vec![
         Tree::text("host", Style::new(Color::Dim, Size::Small)),
         Tree::picker(
             HOSTS.iter().map(|s| s.to_string()).collect(),
@@ -36,6 +36,10 @@ pub fn dialog(host: u32, producer: u32, demo: u32) -> Tree {
             Style::new(Color::Neutral, Size::Medium),
         )
         .id(31),
+    ])
+    .id(36)
+    .align(Align::Center);
+    let producer_col = Tree::column(vec![
         Tree::text("producer", Style::new(Color::Dim, Size::Small)),
         Tree::picker(
             PRODUCERS.iter().map(|s| s.to_string()).collect(),
@@ -43,6 +47,10 @@ pub fn dialog(host: u32, producer: u32, demo: u32) -> Tree {
             Style::new(Color::Neutral, Size::Medium),
         )
         .id(32),
+    ])
+    .id(37)
+    .align(Align::Center);
+    let demo_col = Tree::column(vec![
         Tree::text("demo", Style::new(Color::Dim, Size::Small)),
         Tree::picker(
             DEMOS.iter().map(|s| s.to_string()).collect(),
@@ -50,6 +58,17 @@ pub fn dialog(host: u32, producer: u32, demo: u32) -> Tree {
             Style::new(Color::Neutral, Size::Medium),
         )
         .id(33),
+    ])
+    .id(38)
+    .align(Align::Center);
+    let grid = Tree::grid(vec![host_col, producer_col, demo_col])
+        .id(35)
+        .columns(3)
+        .gap(8)
+        .align(Align::Center);
+    let children = vec![
+        Tree::text("switch demo", Style::new(Color::Accent, Size::Large)),
+        grid,
         Tree::button("close", Style::new(Color::Neutral, Size::Medium)).id(34),
     ];
     Tree::dialog(Direction::Column, Align::Center, children).id(30)

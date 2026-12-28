@@ -525,14 +525,14 @@
     (local.set $web (i32.and (local.get $ht) (call $has-page)))
     ;; The twelve static nodes, the title line's four when present, the
     ;; trigger and its label on a host with a page, the switcher dialog's
-    ;; nine when open, and four per todo.
+    ;; thirteen when open, and four per todo.
     (local.set $arr (array.new_default $flats
       (i32.add
         (i32.add
           (i32.add
             (i32.add (i32.const 12) (i32.mul (local.get $ht) (i32.const 4)))
             (i32.mul (local.get $web) (i32.const 2)))
-          (i32.mul (global.get $switcher-open) (i32.const 9)))
+          (i32.mul (global.get $switcher-open) (i32.const 13)))
         (i32.mul (i32.const 4)
           (i32.add (array.len (local.get $active)) (array.len (local.get $done)))))))
     ;; The column, always at slot 0.
@@ -827,8 +827,9 @@
   )
     (local.set $s (i32.add (local.get $s) (i32.const 1)))
     ;; The switcher dialog (30), when open: a centered column over a backdrop,
-    ;; with its title, its three pickers (each under its label), and a close
-    ;; button (34). Its id is the backdrop's (a click on it closes).
+    ;; with its title, a three-column grid (35) of its three pickers (each
+    ;; under its label), and a close button (34). Its id is the backdrop's
+    ;; (a click on it closes).
     (if (global.get $switcher-open)
       (then
         (array.set $flats (local.get $arr) (local.get $s)
@@ -860,10 +861,40 @@
                   (ref.null $opt-list) (i32.const 0))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
+        ;; The picker grid (35): one column per picker, three across.
+        (array.set $flats (local.get $arr) (local.get $s)
+                (struct.new $flat
+                  (i32.const 2) (i32.const 35) (i32.const 30)
+                  (i32.const 0) (i32.const 0) (i32.const 2) (i32.const 1)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 8) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (i32.const 3)
+                  (ref.null $bytes) (ref.null $bytes) (i32.const 1)
+                  (ref.null $opt-list) (i32.const 0))
+        )
+        (local.set $s (i32.add (local.get $s) (i32.const 1)))
+        ;; The host picker's column (36).
+        (array.set $flats (local.get $arr) (local.get $s)
+                (struct.new $flat
+                  (i32.const 2) (i32.const 36) (i32.const 35)
+                  (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (i32.const 0)
+                  (ref.null $bytes) (ref.null $bytes) (i32.const 0)
+                  (ref.null $opt-list) (i32.const 0))
+        )
+        (local.set $s (i32.add (local.get $s) (i32.const 1)))
         ;; The host picker's label (dim, small).
         (array.set $flats (local.get $arr) (local.get $s)
                 (struct.new $flat
-                  (i32.const 0) (i32.const 0) (i32.const 30)
+                  (i32.const 0) (i32.const 0) (i32.const 36)
                   (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -871,7 +902,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
                   (i32.const 0)
-                  (call $label (i32.const 65754) (i32.const 4)) (ref.null $bytes) (i32.const 1)
+                  (call $label (i32.const 65754) (i32.const 4)) (ref.null $bytes) (i32.const 0)
                   (ref.null $opt-list) (i32.const 0))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
@@ -882,7 +913,7 @@
         (array.set $opt-list (local.get $opts) (i32.const 2) (call $label (i32.const 65703) (i32.const 4))) ;; iced
         (array.set $flats (local.get $arr) (local.get $s)
                 (struct.new $flat
-                  (i32.const 6) (i32.const 31) (i32.const 30)
+                  (i32.const 6) (i32.const 31) (i32.const 36)
                   (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -890,13 +921,28 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
                   (i32.const 0)
-                  (ref.null $bytes) (ref.null $bytes) (i32.const 2) (local.get $opts) (global.get $switcher-host))
+                  (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-host))
+        )
+        (local.set $s (i32.add (local.get $s) (i32.const 1)))
+        ;; The producer picker's column (37).
+        (array.set $flats (local.get $arr) (local.get $s)
+                (struct.new $flat
+                  (i32.const 2) (i32.const 37) (i32.const 35)
+                  (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (i32.const 0)
+                  (ref.null $bytes) (ref.null $bytes) (i32.const 1)
+                  (ref.null $opt-list) (i32.const 0))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
         ;; The producer picker's label (dim, small).
         (array.set $flats (local.get $arr) (local.get $s)
                 (struct.new $flat
-                  (i32.const 0) (i32.const 0) (i32.const 30)
+                  (i32.const 0) (i32.const 0) (i32.const 37)
                   (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -904,7 +950,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
                   (i32.const 0)
-                  (call $label (i32.const 65758) (i32.const 8)) (ref.null $bytes) (i32.const 3)
+                  (call $label (i32.const 65758) (i32.const 8)) (ref.null $bytes) (i32.const 0)
                   (ref.null $opt-list) (i32.const 0))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
@@ -915,7 +961,7 @@
         (array.set $opt-list (local.get $opts) (i32.const 2) (call $label (i32.const 65713) (i32.const 3))) ;; wat
         (array.set $flats (local.get $arr) (local.get $s)
                 (struct.new $flat
-                  (i32.const 6) (i32.const 32) (i32.const 30)
+                  (i32.const 6) (i32.const 32) (i32.const 37)
                   (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -923,13 +969,28 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
                   (i32.const 0)
-                  (ref.null $bytes) (ref.null $bytes) (i32.const 4) (local.get $opts) (global.get $switcher-producer))
+                  (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-producer))
+        )
+        (local.set $s (i32.add (local.get $s) (i32.const 1)))
+        ;; The demo picker's column (38).
+        (array.set $flats (local.get $arr) (local.get $s)
+                (struct.new $flat
+                  (i32.const 2) (i32.const 38) (i32.const 35)
+                  (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 1)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (i32.const 0)
+                  (ref.null $bytes) (ref.null $bytes) (i32.const 2)
+                  (ref.null $opt-list) (i32.const 0))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
         ;; The demo picker's label (dim, small).
         (array.set $flats (local.get $arr) (local.get $s)
                 (struct.new $flat
-                  (i32.const 0) (i32.const 0) (i32.const 30)
+                  (i32.const 0) (i32.const 0) (i32.const 38)
                   (i32.const 5) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -937,7 +998,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
                   (i32.const 0)
-                  (call $label (i32.const 65766) (i32.const 4)) (ref.null $bytes) (i32.const 5)
+                  (call $label (i32.const 65766) (i32.const 4)) (ref.null $bytes) (i32.const 0)
                   (ref.null $opt-list) (i32.const 0))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
@@ -949,7 +1010,7 @@
         (array.set $opt-list (local.get $opts) (i32.const 3) (call $label (i32.const 65736) (i32.const 7))) ;; desktop
         (array.set $flats (local.get $arr) (local.get $s)
                 (struct.new $flat
-                  (i32.const 6) (i32.const 33) (i32.const 30)
+                  (i32.const 6) (i32.const 33) (i32.const 38)
                   (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -957,7 +1018,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
                   (i32.const 0)
-                  (ref.null $bytes) (ref.null $bytes) (i32.const 6) (local.get $opts) (global.get $switcher-demo))
+                  (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-demo))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))
         ;; The close button (34): neutral, medium.
@@ -971,7 +1032,7 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
                   (i32.const 0)
-                  (call $label (i32.const 65770) (i32.const 5)) (ref.null $bytes) (i32.const 7)
+                  (call $label (i32.const 65770) (i32.const 5)) (ref.null $bytes) (i32.const 2)
                   (ref.null $opt-list) (i32.const 0))
         )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))))
