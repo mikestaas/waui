@@ -649,6 +649,32 @@ test('tui host: desktop (rust) an arrow nudges the window from its title bar', a
     .toBe(true);
 });
 
+// Shift+arrow does the larger nudge: four cells, not one. With the ring on the
+// title bar, Shift+ArrowRight synthesizes a press, a move by four cells, and a
+// release, and the window shifts by the larger delta.
+test('tui host: desktop (rust) shift+arrow does the larger nudge', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=desktop&producer=rust');
+  await page.waitForFunction(() => window.entriesReady === true, null, { timeout: 30_000 });
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => terminalText(page)).toContain('1 window');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  const t0 = await titleBar(page);
+  expect(t0).not.toBeNull();
+  await page.keyboard.press('Shift+ArrowRight');
+  // The title lands four cells to the right (the larger step). A move of one
+  // cell (shift undetected) never reaches t0.col + 4, so the poll times out.
+  await expect
+    .poll(async () => {
+      const t = await titleBar(page);
+      return !!t && t.row === t0.row && t.col === t0.col + 4;
+    })
+    .toBe(true);
+});
+
 // The grip is a resize cursor: with the ring on it, ArrowRight synthesizes a
 // pointer drag from the grip, and the window grows by the delta. The ring
 // reaches it forward from the counter's last content stop (the "-").

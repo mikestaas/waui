@@ -387,6 +387,15 @@ fn key_name(key: &str) -> &str {
         "\u{1b}[B" => "ArrowDown",
         "\u{1b}[C" => "ArrowRight",
         "\u{1b}[D" => "ArrowLeft",
+        // A modified arrow: xterm writes the CSI modifier form (`1;2` is
+        // shift: the mask is the base 1 plus the modifier bits). Map it back
+        // to the base arrow name; the modifier state comes from `domEvent`,
+        // so `handle_key` takes the larger step. Without this a shift+arrow
+        // falls through as its raw bytes and never matches the arrow arms.
+        "\u{1b}[1;2A" => "ArrowUp",
+        "\u{1b}[1;2B" => "ArrowDown",
+        "\u{1b}[1;2C" => "ArrowRight",
+        "\u{1b}[1;2D" => "ArrowLeft",
         "\t" => "Tab",
         "\u{1b}[Z" => "Shift+Tab",
         "\u{7f}" => "Backspace",
