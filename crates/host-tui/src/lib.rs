@@ -62,6 +62,7 @@ use host_shared::waui::ui::widget::{
 
 use ratatui::{
     backend::TestBackend,
+    buffer::{Buffer, CellDiffOption},
     layout::{Alignment, Margin, Position, Rect, Size},
     style::{Color, Modifier, Style},
     text::Line,
@@ -2024,6 +2025,23 @@ fn dialog_panel_rect(
     )
 }
 
+/// Reset the diff option of every cell in `area` to the default (`None`), so
+/// the frame's diff writes them. A live image (a sixel or protocol raster)
+/// marks its footprint cells `Skip` so the buffer does not write over the
+/// raster; a modal panel drawn over that footprint must clear the `Skip`, or
+/// its border and background would never be written and the image would show
+/// through. The cells hold the panel's own symbols after the panel draws, so a
+/// `None` width is correct.
+fn reset_diff_options(buf: &mut Buffer, area: Rect) {
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            if let Some(cell) = buf.cell_mut((x, y)) {
+                cell.set_diff_option(CellDiffOption::None);
+            }
+        }
+    }
+}
+
 /// The dialog's modal overlay: the app area dimmed (a terminal has no
 /// translucency; the dim is the cells' dim modifier), and a centered
 /// bordered panel with the dialog's children.
@@ -2050,6 +2068,9 @@ fn render_dialog(
     // The panel: a bordered box, its children laid out in the interior.
     let panel = dialog_panel_rect(*direction, children, app, has_registry, in_window);
     if panel.width > 0 && panel.height > 0 {
+        // A live image behind the panel marks its footprint cells `Skip`;
+        // clear that so the panel's border and background emit over it.
+        reset_diff_options(frame.buffer_mut(), panel);
         let focused = *id == focus;
         let border_style = if focused {
             Style::default()
@@ -3548,5 +3569,76 @@ mod tests {
         assert!(!is_double_click(None, 7, 1499, 3, 4));
         // A clock that stepped back is not one.
         assert!(!is_double_click(Some((7, 1000, 3, 4)), 7, 900, 3, 4));
+    }
+
+    /// `reset_diff_options` clears a live image's `Skip` on the cells it
+    /// covers: a panel drawn over the image emits (its border and background
+    /// overdraw the raster), while a footprint cell outside the panel keeps
+    /// its `Skip` (the image shows there).
+    #[test]
+    fn reset_diff_options_clears_only_the_panel() {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 20, 20));
+        // A sixel footprint: a block of `Skip` cells (as `sixel::render`
+        // marks them).
+        for y in 3..17 {
+            for x in 3..17 {
+                buf.cell_mut((x, y))
+                    .unwrap()
+                    .set_diff_option(CellDiffOption::Skip);
+            }
+        }
+        // A panel over the middle of it.
+        reset_diff_options(&mut buf, Rect::new(8, 8, 4, 4));
+        // The panel's cells are `None` (they emit over the image).
+        for y in 8..12 {
+            for x in 8..12 {
+                assert_eq!(buf.cell((x, y)).unwrap().diff_option, CellDiffOption::None);
+            }
+        }
+        // A footprint cell outside the panel keeps its `Skip`.
+        assert_eq!(buf.cell((3, 3)).unwrap().diff_option, CellDiffOption::Skip);
+    }
+
+    /// The dialog's panel emits over a live image behind it. A sixel (or
+    /// protocol raster) marks its footprint `Skip` so the buffer never writes
+    /// over the raster; the panel must clear that, or its border would not be
+    /// written and the image would show through.
+    #[test]
+    fn dialog_panel_emits_over_an_image_behind_it() {
+        let mut terminal = Terminal::new(TestBackend::new(60, 30)).expect("a test terminal");
+        terminal
+            .draw(|f| {
+                let area = f.area();
+                let panel = dialog_panel_rect(WDirection::Column, &[], area, false, false);
+                // An image exactly behind the panel: `Skip` on its footprint.
+                for y in panel.top()..panel.bottom() {
+                    for x in panel.left()..panel.right() {
+                        f.buffer_mut()
+                            .cell_mut((x, y))
+                            .unwrap()
+                            .set_diff_option(CellDiffOption::Skip);
+                    }
+                }
+                let dialog = Tree::Dialog(Some(1), WDirection::Column, WAlign::Center, vec![]);
+                render_dialog(
+                    f,
+                    &dialog,
+                    area,
+                    None,
+                    false,
+                    false,
+                    &[],
+                    &mut ImageState::default(),
+                    &mut None,
+                );
+                // The panel's top-left border cell must emit (not `Skip`): the
+                // border overdraws the image behind it.
+                assert_eq!(
+                    f.buffer_mut().cell((panel.x, panel.y)).unwrap().diff_option,
+                    CellDiffOption::None,
+                    "the panel's border must emit over the image behind it"
+                );
+            })
+            .expect("draw");
     }
 }
