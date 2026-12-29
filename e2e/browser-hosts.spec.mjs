@@ -91,13 +91,13 @@ for (const demo of demos) {
         // container with an id is a stop on every host). Enter activates it —
         // a click on the standalone host — and opens the switcher dialog.
         await press(page, 'Enter');
-        // The dialog's close button is the open marker (the trigger's own
+        // The producer picker's label is the open marker (the trigger's own
         // "switch demo" label is present in both states).
-        await expect.poll(() => terminalText(page)).toContain('close');
+        await expect.poll(() => terminalText(page)).toContain('producer');
         // Escape is a key the ring does not own: forwarded to the component,
         // which closes the switcher.
         await press(page, 'Escape');
-        await expect.poll(() => terminalText(page)).not.toContain('close');
+        await expect.poll(() => terminalText(page)).not.toContain('producer');
         // The ring re-seats on the trigger; two tabs walk it past the link to
         // "+", which enter then activates.
         await press(page, 'Tab');

@@ -167,13 +167,13 @@ export function changes(): i32 {
 
 export function onclick(id: i32): void {
   // → `on-click` after the export rename
-  // The switcher: the trigger (8) opens its dialog, the dialog (its backdrop
-  // or its close button) closes itself.
+  // The switcher: the trigger (8) opens its dialog, the dialog (its backdrop,
+  // or the host's close mark) closes itself.
   if (id == 8) {
     switcherOpen = 1;
     return;
   }
-  if (id == 30 || id == 34) {
+  if (id == 30) {
     switcherOpen = 0;
     return;
   }

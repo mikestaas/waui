@@ -162,9 +162,13 @@ export async function domTree(page, { panelHandles = [] } = {}) {
         }
         // A picker serializes childless (its `<option>` elements are not
         // tree nodes), and a content slot with a seated panel does too (the
-        // panel's nodes are the panel's tree, not this one's).
+        // panel's nodes are the panel's tree, not this one's). A dialog's
+        // host close mark (`.waui-dialog-close`) is host chrome, not a tree
+        // node, so it is skipped here too.
         const childless = c.contains('waui-picker') || panelHandles.includes(id);
-        const kids = childless ? [] : [...el.children];
+        const kids = childless
+          ? []
+          : [...el.children].filter((ch) => !ch.classList.contains('waui-dialog-close'));
         return [s, ...kids.flatMap((child) => node(child, id))];
       };
       const out = [];

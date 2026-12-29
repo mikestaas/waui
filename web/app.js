@@ -229,6 +229,17 @@ function elFor(n, childrenOf, elements, inWindow = false) {
     // window, so its cursor-pointer nodes are chrome, not grid tiles.
     el.appendChild(elFor(child, childrenOf, elements, inWindow || n.positioned));
   }
+  if (n.kind === 'dialog' && n.id !== null) {
+    // The host's close mark: a ✕ in the panel's top-right corner (host
+    // chrome, not a component node). It carries the dialog's id, so a press
+    // or a keyboard activation delivers on-click on the dialog itself — the
+    // same as a backdrop click, which the component closes on.
+    const x = document.createElement('button');
+    x.className = 'waui waui-dialog-close';
+    x.dataset.id = n.id;
+    x.textContent = '\u2715';
+    el.appendChild(x);
+  }
   return el;
 }
 

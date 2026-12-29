@@ -315,15 +315,15 @@ function addEntry(): void {
 
 export function onclick(id: i32): void {
   // → `on-click` after the export rename
-  // The switcher: the trigger (8) opens its dialog, the dialog (its backdrop
-  // or its close button) closes itself; the pickers (31, 32, 33) report
+  // The switcher: the trigger (8) opens its dialog, the dialog (its backdrop,
+  // or the host's close mark) closes itself; the pickers (31, 32, 33) report
   // through `on-select` — the arms keep a click on one out of the
   // row-children logic below.
   if (id == 8) {
     switcherOpen = 1;
     return;
   }
-  if (id == 30 || id == 34) {
+  if (id == 30) {
     switcherOpen = 0;
     return;
   }

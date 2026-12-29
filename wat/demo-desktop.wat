@@ -416,12 +416,12 @@
     ;; line adds one, only on the tui host).
     (if (global.get $help-open)
       (then (local.set $total
-        (i32.add (local.get $total) (i32.add (i32.const 6) (call $is-tui-host))))))
+        (i32.add (local.get $total) (i32.add (i32.const 5) (call $is-tui-host))))))
     ;; The switcher dialog, when open: itself, its title, its picker grid and
-    ;; its three columns, its three labels, its three pickers, and its close
-    ;; button (thirteen).
+    ;; its three columns, its three labels, and its three pickers (twelve); the
+    ;; host draws its own close mark.
     (if (global.get $switcher-open)
-      (then (local.set $total (i32.add (local.get $total) (i32.const 13)))))
+      (then (local.set $total (i32.add (local.get $total) (i32.const 12)))))
     (local.get $total)
   )
   ;; The desktop's whole export, as a flat, pre-ordered list: the root
@@ -866,7 +866,8 @@
             (br $lp-wins)
           ))))
     ;; The help dialog (10), when open: a centered column over a backdrop.
-    ;; Its id is the backdrop's (a click on it closes); the close button is 11.
+    ;; Its id is the backdrop's (a click on it closes); the host draws its own
+    ;; close mark.
     (if (global.get $help-open)
       (then
         (array.set $flats (local.get $arr) (local.get $pos)
@@ -951,24 +952,11 @@
             (i32.const 0)
             (i32.const 0)
             (call $label (i32.const 65754) (i32.const 27)) (ref.null $bytes) (i32.add (i32.const 3) (call $is-tui-host)) (ref.null $opt-list) (i32.const 0)))
-        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-        ;; The close button (neutral, medium).
-        (array.set $flats (local.get $arr) (local.get $pos)
-          (struct.new $flat
-            (i32.const 1) (i32.const 11) (i32.const 10)
-            (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
-            (i32.const 0) (i32.const 0)
-            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-            (i32.const 0)
-            (i32.const 0)
-            (call $label (i32.const 65781) (i32.const 5)) (ref.null $bytes) (i32.add (i32.const 4) (call $is-tui-host)) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
     ;; The switcher dialog (30), when open: a centered column over a backdrop,
-    ;; with its title, a three-column grid (35) of its three pickers (each
-    ;; under its label), and a close button (34). Its id is the backdrop's
-    ;; (a click on it closes).
+    ;; with its title and a three-column grid (35) of its three pickers (each
+    ;; under its label). Its id is the backdrop's (a click on it closes); the
+    ;; host draws its own close mark.
     (if (global.get $switcher-open)
       (then
         (array.set $flats (local.get $arr) (local.get $pos)
@@ -1138,19 +1126,6 @@
             (i32.const 0)
             (i32.const 0)
             (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-demo)))
-        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-        ;; The close button (34): neutral, medium.
-        (array.set $flats (local.get $arr) (local.get $pos)
-          (struct.new $flat
-            (i32.const 1) (i32.const 34) (i32.const 30)
-            (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
-            (i32.const 0) (i32.const 0)
-            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-            (i32.const 0)
-            (i32.const 0)
-            (call $label (i32.const 65781) (i32.const 5)) (ref.null $bytes) (i32.const 2) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
     (local.get $arr)
   )
@@ -1959,27 +1934,23 @@
     (local $handle i32)
     (local $i i32)
     (local $entries (ref null $entries))
-    ;; The switcher's trigger (8) opens the dialog; its backdrop (13) and its
-    ;; close button (17) close it.
+    ;; The switcher's trigger (8) opens the dialog; its backdrop (30) closes
+    ;; it (or the host's close mark).
     (if (i32.eq (local.get $id) (i32.const 8))
       (then
         (global.set $switcher-open (i32.const 1))
         (return)))
-    (if (i32.or
-          (i32.eq (local.get $id) (i32.const 30))
-          (i32.eq (local.get $id) (i32.const 34)))
+    (if (i32.eq (local.get $id) (i32.const 30))
       (then
         (global.set $switcher-open (i32.const 0))
         (return)))
-    ;; The help trigger (9) opens the dialog; the dialog's close button (11)
-    ;; and its backdrop (10) close it.
+    ;; The help trigger (9) opens the dialog; its backdrop (10) closes it (or
+    ;; the host's close mark).
     (if (i32.eq (local.get $id) (i32.const 9))
       (then
         (global.set $help-open (i32.const 1))
         (return)))
-    (if (i32.or
-          (i32.eq (local.get $id) (i32.const 10))
-          (i32.eq (local.get $id) (i32.const 11)))
+    (if (i32.eq (local.get $id) (i32.const 10))
       (then
         (global.set $help-open (i32.const 0))
         (return)))

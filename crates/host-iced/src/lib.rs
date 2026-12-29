@@ -2892,6 +2892,19 @@ impl<Message> DialogOverlay<'_, '_, Message> {
             iced_core::Size::new((max_x - min_x) + 2.0 * pad, (max_y - min_y) + 2.0 * pad),
         )
     }
+
+    /// The close mark's bounds: a small square in the panel's top-right
+    /// corner, inset from the edges. Shared by `draw` (where the ✕ is
+    /// painted) and `update` (where a click on it closes the dialog), so the
+    /// painted glyph and its hit area agree.
+    fn close_mark_rect(panel: &iced_core::Rectangle) -> iced_core::Rectangle {
+        let size = 16.0f32;
+        let off = 8.0f32;
+        iced_core::Rectangle::new(
+            iced_core::Point::new(panel.x + panel.width - off - size, panel.y + off),
+            iced_core::Size::new(size, size),
+        )
+    }
 }
 
 impl<Message> iced_core::Overlay<Message, iced::Theme, iced::Renderer>
@@ -3019,6 +3032,32 @@ where
                 );
             }
         }
+        // The host's close mark: a ✕ in the panel's top-right corner (host
+        // chrome, not a child). A click on it closes the dialog, like a
+        // backdrop click.
+        let panel = Self::panel_bounds(&layout);
+        if panel.width > 0.0 && panel.height > 0.0 {
+            let mark = Self::close_mark_rect(&panel);
+            let font = renderer.default_font();
+            let line_height = text::LineHeight::default();
+            let text_size = iced_core::Pixels(13.0);
+            renderer.fill_text(
+                Text {
+                    content: "\u{2715}".to_string(),
+                    bounds: iced_core::Size::new(mark.width, mark.height),
+                    size: text_size,
+                    line_height,
+                    font,
+                    align_x: text::Alignment::Center,
+                    align_y: iced_core::alignment::Vertical::Center,
+                    shaping: text::Shaping::default(),
+                    wrapping: text::Wrapping::default(),
+                },
+                iced_core::Point::new(mark.x + mark.width / 2.0, mark.y + mark.height / 2.0),
+                iced::Color::from_rgb8(0x56, 0x5f, 0x89),
+                panel,
+            );
+        }
     }
 
     fn update(
@@ -3037,8 +3076,10 @@ where
                 iced_core::mouse::Button::Left,
             )) => {
                 if let Some(pos) = cursor.position() {
-                    if !Self::panel_bounds(&layout).contains(pos) {
-                        // Backdrop click: close the dialog.
+                    let panel = Self::panel_bounds(&layout);
+                    let on_mark = Self::close_mark_rect(&panel).contains(pos);
+                    if on_mark || !panel.contains(pos) {
+                        // Close mark or backdrop click: close the dialog.
                         if let Some(id) = self.id {
                             shell.publish((self.on_click)(id));
                         }

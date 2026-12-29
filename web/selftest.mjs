@@ -114,10 +114,10 @@ function mutation(m) {
 
   expect(counter.zero(counterProd));
 
-  // The switcher: the trigger (8) opens the dialog (30 and its pickers and
-  // close button). A picker selection updates that picker and navigates to
-  // the three current values (the WIT's host, demo, producer order). The
-  // close button (34) closes it.
+  // The switcher: the trigger (8) opens the dialog (30 and its pickers). A
+  // picker selection updates that picker and navigates to the three current
+  // values (the WIT's host, demo, producer order). The backdrop (30) closes
+  // it (as does the host's close mark).
   app.click(8);
   expect(counter.switcherOpen(counterProd));
 
@@ -140,7 +140,7 @@ function mutation(m) {
   ]);
   expect(counter.switcherOpen(counterProd, { host: 1, producer: 1, demo: 1 }));
 
-  app.click(34);
+  app.click(30);
   expect(counter.zero(counterProd));
 
   // The diff channel: a click dirties exactly the readout — never the
@@ -217,10 +217,10 @@ function mutation(m) {
 
   assert.deepEqual(view(), stopwatch.idle(stopwatchProd));
 
-  // The switcher: the trigger (8) opens the dialog (30 and its pickers and
-  // close button). A picker selection updates that picker and navigates to
-  // the three current values (the WIT's host, demo, producer order). The
-  // close button (34) closes it.
+  // The switcher: the trigger (8) opens the dialog (30 and its pickers). A
+  // picker selection updates that picker and navigates to the three current
+  // values (the WIT's host, demo, producer order). The backdrop (30) closes
+  // it (as does the host's close mark).
   app.click(8);
   assert.deepEqual(view(), stopwatch.switcherOpen(stopwatchProd));
 
@@ -246,7 +246,7 @@ function mutation(m) {
     stopwatch.switcherOpen(stopwatchProd, { host: 1, producer: 1, demo: 2 }),
   );
 
-  app.click(34);
+  app.click(30);
   assert.deepEqual(view(), stopwatch.idle(stopwatchProd));
 
   // Start: both the readout (its color) and the button (label + color)
@@ -321,10 +321,10 @@ function mutation(m) {
   // Seeded: two active (newest first), one done, "2 left".
   assert.deepEqual(view(), todo.seeded(todoProd));
 
-  // The switcher: the trigger (8) opens the dialog (30 and its pickers and
-  // close button). A picker selection updates that picker and navigates to
-  // the three current values (the WIT's host, demo, producer order). The
-  // close button (34) closes it.
+  // The switcher: the trigger (8) opens the dialog (30 and its pickers). A
+  // picker selection updates that picker and navigates to the three current
+  // values (the WIT's host, demo, producer order). The backdrop (30) closes
+  // it (as does the host's close mark).
   app.click(8);
   assert.deepEqual(view(), todo.switcherOpen(todoProd));
 
@@ -347,7 +347,7 @@ function mutation(m) {
   ]);
   assert.deepEqual(view(), todo.switcherOpen(todoProd, { host: 1, producer: 1, demo: 0 }));
 
-  app.click(34);
+  app.click(30);
   assert.deepEqual(view(), todo.seeded(todoProd));
 
   // Type one char at a time: the host reports the whole buffer on each
@@ -516,10 +516,10 @@ function mutation(m) {
     `view()/changes() leaked memory: ${before} -> ${app.memoryPages()} pages`,
   );
 
-  // The switcher: the trigger (8) opens the dialog (30 and its pickers and
-  // close button). A picker selection updates that picker and navigates to
-  // the three current values (the WIT's host, demo, producer order). The
-  // close button (34) closes it.
+  // The switcher: the trigger (8) opens the dialog (30 and its pickers). A
+  // picker selection updates that picker and navigates to the three current
+  // values (the WIT's host, demo, producer order). The backdrop (30) closes
+  // it (as does the host's close mark).
   app.click(8);
   assert.deepEqual(view(), desktop.switcherOpen(desktopProd));
 
@@ -542,7 +542,7 @@ function mutation(m) {
   ]);
   assert.deepEqual(view(), desktop.switcherOpen(desktopProd, { host: 1, producer: 1, demo: 0 }));
 
-  app.click(34);
+  app.click(30);
   assert.deepEqual(view(), desktop.initial(desktopProd));
   console.log('desktop: ok (menu bar + switcher + link node + empty grid)');
 }

@@ -596,10 +596,10 @@ fn window(w: &Window, front: bool) -> Tree {
 }
 
 /// The help dialog (id 10): a centered column over a backdrop (the host's
-/// rendering), present only while open. Its close button is id 11; the
-/// backdrop itself (id 10) closes it too. The arrow-keys line renders only on
-/// the tui host (where the arrow keys nudge a window); the iced and web hosts
-/// do nothing with them.
+/// rendering), present only while open. The backdrop (id 10) closes it; the
+/// host draws its own close mark. The arrow-keys line renders only on the tui
+/// host (where the arrow keys nudge a window); the iced and web hosts do
+/// nothing with them.
 fn help_dialog(host: &str) -> Tree {
     let mut children = vec![
         Tree::text("waui", Style::new(Color::Accent, Size::Large)),
@@ -625,7 +625,6 @@ fn help_dialog(host: &str) -> Tree {
         "double-click a tile to open",
         Style::new(Color::Dim, Size::Small),
     ));
-    children.push(Tree::button("close", Style::new(Color::Neutral, Size::Medium)).id(11));
     Tree::dialog(Direction::Column, Align::Center, children).id(10)
 }
 
@@ -779,9 +778,9 @@ impl Guest for Desktop {
     }
 
     // A single click: the switcher trigger (8) opens its dialog, the help
-    // trigger (9) opens the help dialog, a dialog (its backdrop or its close
-    // button) closes itself, the close marker closes its window; a tile selects
-    // it (its ring).
+    // trigger (9) opens the help dialog, a dialog (its backdrop, or the
+    // host's close mark) closes itself, the close marker closes its window; a
+    // tile selects it (its ring).
     fn on_click(id: u32) {
         match id {
             8 => {
@@ -792,11 +791,11 @@ impl Guest for Desktop {
                 HELP_OPEN.store(true, Ordering::SeqCst);
                 return;
             }
-            10 | 11 => {
+            10 => {
                 HELP_OPEN.store(false, Ordering::SeqCst);
                 return;
             }
-            30 | 34 => {
+            30 => {
                 SWITCHER_OPEN.store(false, Ordering::SeqCst);
                 return;
             }

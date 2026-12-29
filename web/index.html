@@ -207,7 +207,8 @@
       .waui-cursor-pointer:focus-visible,
       .waui-button:focus-visible,
       .waui-input:focus-visible,
-      .waui-link:focus-visible {
+      .waui-link:focus-visible,
+      .waui-dialog-close:focus-visible {
         outline: none;
         box-shadow: inset 0 0 0 2px #7aa2f7;
       }
@@ -332,6 +333,29 @@
         inset: 0;
         background: rgba(10, 12, 20, 0.6);
         z-index: -1;
+      }
+      /* The host's close mark for a dialog: a subtle ✕ in the panel's
+         top-right corner. Host chrome, not a component node — it delivers
+         on-click on the dialog's own id (the same as a backdrop click), so
+         the component closes itself. Out of flow, so it never affects the
+         panel's size. */
+      .waui-dialog-close {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        font: inherit;
+        font-size: 0.85em;
+        line-height: 1;
+        padding: 2px 6px;
+        background: transparent;
+        color: #565f89;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .waui-dialog-close:hover {
+        color: #a5b0d9;
+        background: rgb(122 162 247 / 0.12);
       }
       /* The component's semantic style tokens (waui:ui/widget), mapped onto
          this page's palette. The component says *what* it is, not *what

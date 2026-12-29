@@ -264,12 +264,12 @@
     (local.set $web (i32.and (local.get $ht) (call $has-page)))
     ;; The root and the four content nodes, the title line's four when
     ;; present, the trigger and its label on a host with a page, and the
-    ;; switcher dialog's thirteen when open.
+    ;; switcher dialog's twelve when open.
     (local.set $arr (array.new_default $flats
       (i32.add (i32.add (i32.add (i32.const 5)
         (i32.mul (local.get $ht) (i32.const 4)))
         (i32.mul (local.get $web) (i32.const 2)))
-        (i32.mul (global.get $switcher-open) (i32.const 13)))))
+        (i32.mul (global.get $switcher-open) (i32.const 12)))))
     ;; The column, always at slot 0.
     (array.set $flats (local.get $arr) (i32.const 0)
             (struct.new $flat
@@ -441,9 +441,9 @@
     )
     (local.set $s (i32.add (local.get $s) (i32.const 1)))
     ;; The switcher dialog (30), when open: a centered column over a backdrop,
-    ;; with its title, a three-column grid (35) of its three pickers (each
-    ;; under its label), and a close button (34). Its id is the backdrop's
-    ;; (a click on it closes).
+    ;; with its title and a three-column grid (35) of its three pickers (each
+    ;; under its label). Its id is the backdrop's (a click on it closes); the
+    ;; host draws its own close mark.
     (if (global.get $switcher-open)
       (then
         (array.set $flats (local.get $arr) (local.get $s)
@@ -634,21 +634,6 @@
                   (i32.const 0)
                   (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-demo))
         )
-        (local.set $s (i32.add (local.get $s) (i32.const 1)))
-        ;; The close button (34): neutral, medium.
-        (array.set $flats (local.get $arr) (local.get $s)
-                (struct.new $flat
-                  (i32.const 1) (i32.const 34) (i32.const 30)
-                  (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
-                  (i32.const 0) (i32.const 0)
-                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                  (i32.const 0)
-                  (i32.const 0)
-                  (call $label (i32.const 65689) (i32.const 5)) (ref.null $bytes) (i32.const 2)
-                  (ref.null $opt-list) (i32.const 0))
-        )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))))
     (local.get $arr)
   )
@@ -679,9 +664,7 @@
     (local $t i64)
     (if (i32.eq (local.get $id) (i32.const 8))
       (then (global.set $switcher-open (i32.const 1))))
-    (if (i32.or
-          (i32.eq (local.get $id) (i32.const 30))
-          (i32.eq (local.get $id) (i32.const 34)))
+    (if (i32.eq (local.get $id) (i32.const 30))
       (then (global.set $switcher-open (i32.const 0))))
     (if (i32.eq (local.get $id) (i32.const 3))
       (then

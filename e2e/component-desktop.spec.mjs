@@ -84,10 +84,10 @@ function defineDesktopTests(url) {
   });
 
   // The switcher trigger (id 8): a clickable container in the menu bar.
-  // Clicking it opens the switcher dialog (id 30): a title, three pickers —
-  // the host, the producer, and the demo, each under its label — and a close
-  // button (34).
-  test('the switcher trigger opens the dialog; its close button closes it', async ({ page }) => {
+  // Clicking it opens the switcher dialog (id 30): a title and three pickers
+  // — the host, the producer, and the demo, each under its label. The host
+  // draws its own close mark in the panel's top-right corner.
+  test('the switcher trigger opens the dialog; the host close mark closes it', async ({ page }) => {
     await expect(page.locator('#app [data-id="8"]')).toHaveText('switch demo');
     await page.locator('#app [data-id="8"]').click();
     const dialog = page.locator('#app .waui-dialog');
@@ -105,8 +105,10 @@ function defineDesktopTests(url) {
     await expect(dialog.locator('select[data-id="31"]')).toHaveValue('0');
     await expect(dialog.locator('select[data-id="32"]')).toHaveValue(String(producerIdx));
     await expect(dialog.locator('select[data-id="33"]')).toHaveValue('3');
-    await expect(dialog.locator('button[data-id="34"]')).toHaveText('close');
-    await dialog.locator('button[data-id="34"]').click();
+    // The host's close mark (a ✕, host chrome): it carries the dialog's id,
+    // so pressing it delivers on-click on the dialog, which closes it.
+    await expect(dialog.locator('.waui-dialog-close')).toHaveText('\u2715');
+    await dialog.locator('.waui-dialog-close').click();
     await expect(page.locator('#app .waui-dialog')).toHaveCount(0);
   });
 
@@ -239,16 +241,16 @@ function defineDesktopTests(url) {
     await expect(page.locator('[data-id="2"] [data-id="4"]')).toHaveText('0 windows');
   });
 
-  // The help trigger (id 9) opens the dialog (id 10); its close button (11)
+  // The help trigger (id 9) opens the dialog (id 10); the host's close mark
   // and the backdrop (10) both close it.
-  test('the help trigger opens the dialog; its close button and the backdrop close it', async ({
+  test('the help trigger opens the dialog; the close mark and the backdrop close it', async ({
     page,
   }) => {
     await page.locator('#app [data-id="9"]').click();
     const dialog = page.locator('#app .waui-dialog');
     await expect(dialog).toHaveCount(1);
-    await expect(dialog.locator('button[data-id="11"]')).toHaveText('close');
-    await dialog.locator('button[data-id="11"]').click();
+    await expect(dialog.locator('.waui-dialog-close')).toHaveText('\u2715');
+    await dialog.locator('.waui-dialog-close').click();
     await expect(page.locator('#app .waui-dialog')).toHaveCount(0);
     // Reopen, then close by the backdrop (a click on the dimmed area).
     await page.locator('#app [data-id="9"]').click();
@@ -427,16 +429,16 @@ function defineDesktopTests(url) {
     // the trigger.
     await page.locator('#app [data-id="9"]').click();
     await expect(page.locator('#app .waui-dialog')).toHaveCount(1);
-    // A tab jumps into the dialog (its close button), not to the next main
-    // stop: the dialog is modal and traps the ring.
+    // A tab jumps into the dialog (the host's close mark), not to the next
+    // main stop: the dialog is modal and traps the ring.
     await page.keyboard.press('Tab');
-    await expect(page.locator('#app .waui-dialog button[data-id="11"]')).toBeFocused();
+    await expect(page.locator('#app .waui-dialog .waui-dialog-close')).toBeFocused();
     // The dialog's single stop wraps to itself, forward and back: the ring
     // stays in the dialog.
     await page.keyboard.press('Tab');
-    await expect(page.locator('#app .waui-dialog button[data-id="11"]')).toBeFocused();
+    await expect(page.locator('#app .waui-dialog .waui-dialog-close')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(page.locator('#app .waui-dialog button[data-id="11"]')).toBeFocused();
+    await expect(page.locator('#app .waui-dialog .waui-dialog-close')).toBeFocused();
   });
 
   // Selecting a tile (a click) seats the tab ring on it: with a window open

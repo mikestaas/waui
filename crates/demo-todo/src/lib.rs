@@ -313,16 +313,16 @@ impl Guest for TodoList {
 
     fn on_click(id: u32) {
         // The switcher: the trigger (8) opens its dialog, the dialog (its
-        // backdrop or its close button) closes itself, and the pickers (31-33)
-        // report their choice through `on-select` (a no-op here — without the
-        // arms, 31 and 33 would hit the row-children logic below and
-        // underflow).
+        // backdrop, or the host's close mark) closes itself, and the pickers
+        // (31-33) report their choice through `on-select` (a no-op here —
+        // without the arms, 31 and 33 would hit the row-children logic below
+        // and underflow).
         match id {
             8 => {
                 SWITCHER_OPEN.store(true, Ordering::SeqCst);
                 return;
             }
-            30 | 34 => {
+            30 => {
                 SWITCHER_OPEN.store(false, Ordering::SeqCst);
                 return;
             }

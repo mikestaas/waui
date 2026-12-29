@@ -367,7 +367,6 @@ const switcherDialog = (producer, demoIdx, sel = {}) => {
     'container{id:38,parent:35,dir:column,align:center}',
     'text{id:null,parent:38,content:"demo",style:dim:small}',
     `picker{id:33,parent:38,options:["counter","stopwatch","todo","desktop"],selected:${demo},style:neutral:medium}`,
-    'button{id:34,parent:30,label:"close",style:neutral:medium}',
   ];
 };
 
@@ -380,7 +379,7 @@ export const desktop = {
   ],
   // The switcher dialog open (a click on the trigger, id 8): the menu bar and
   // grid unchanged, the dialog (id 30) and its title, its picker grid (35)
-  // with its three columns, and its close button appended to the root.
+  // with its three columns, appended to the root.
   switcherOpen: (producer, sel = {}) => [
     'container{id:1,parent:null,dir:column,align:start,gap:8,stretch:both}',
     ...titleLine(producer, 'desktop', 2, 5, { h: 34, z: 1000, border: 'line' }, menuExtras),

@@ -175,15 +175,15 @@ impl Guest for Counter {
     }
 
     // A single click: the switcher trigger (8) opens its dialog, the dialog
-    // (its backdrop or its close button) closes itself; the + and - buttons
-    // move the value.
+    // (its backdrop, or the host's close mark) closes itself; the + and -
+    // buttons move the value.
     fn on_click(id: u32) {
         match id {
             8 => {
                 SWITCHER_OPEN.store(true, Ordering::SeqCst);
                 return;
             }
-            30 | 34 => {
+            30 => {
                 SWITCHER_OPEN.store(false, Ordering::SeqCst);
                 return;
             }

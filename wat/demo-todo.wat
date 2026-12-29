@@ -525,14 +525,14 @@
     (local.set $web (i32.and (local.get $ht) (call $has-page)))
     ;; The twelve static nodes, the title line's four when present, the
     ;; trigger and its label on a host with a page, the switcher dialog's
-    ;; thirteen when open, and four per todo.
+    ;; twelve when open, and four per todo.
     (local.set $arr (array.new_default $flats
       (i32.add
         (i32.add
           (i32.add
             (i32.add (i32.const 12) (i32.mul (local.get $ht) (i32.const 4)))
             (i32.mul (local.get $web) (i32.const 2)))
-          (i32.mul (global.get $switcher-open) (i32.const 13)))
+          (i32.mul (global.get $switcher-open) (i32.const 12)))
         (i32.mul (i32.const 4)
           (i32.add (array.len (local.get $active)) (array.len (local.get $done)))))))
     ;; The column, always at slot 0.
@@ -827,9 +827,9 @@
   )
     (local.set $s (i32.add (local.get $s) (i32.const 1)))
     ;; The switcher dialog (30), when open: a centered column over a backdrop,
-    ;; with its title, a three-column grid (35) of its three pickers (each
-    ;; under its label), and a close button (34). Its id is the backdrop's
-    ;; (a click on it closes).
+    ;; with its title and a three-column grid (35) of its three pickers (each
+    ;; under its label). Its id is the backdrop's (a click on it closes); the
+    ;; host draws its own close mark.
     (if (global.get $switcher-open)
       (then
         (array.set $flats (local.get $arr) (local.get $s)
@@ -1020,21 +1020,6 @@
                   (i32.const 0)
                   (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-demo))
         )
-        (local.set $s (i32.add (local.get $s) (i32.const 1)))
-        ;; The close button (34): neutral, medium.
-        (array.set $flats (local.get $arr) (local.get $s)
-                (struct.new $flat
-                  (i32.const 1) (i32.const 34) (i32.const 30)
-                  (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 0)
-                  (i32.const 0) (i32.const 0)
-                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
-                  (i32.const 0)
-                  (i32.const 0)
-                  (call $label (i32.const 65770) (i32.const 5)) (ref.null $bytes) (i32.const 2)
-                  (ref.null $opt-list) (i32.const 0))
-        )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))))
     (local.get $arr)
   )
@@ -1095,15 +1080,14 @@
       (call $push-front (ref.cast (ref $todos) (global.get $active)) (local.get $t)))
   )
   ;; A single click: the switcher's trigger (8) opens the dialog; the dialog
-  ;; (30) and its close button (34) close it. The ids are distinct, so the
-  ;; branches are independent (the todos are untouched by them).
+  ;; (30) closes it (its backdrop, or the host's close mark). The ids are
+  ;; distinct, so the branches are independent (the todos are untouched by
+  ;; them).
   (func (export "on-click") (param $id i32)
     (call $seed)
     (if (i32.eq (local.get $id) (i32.const 8))
       (then (global.set $switcher-open (i32.const 1))))
-    (if (i32.or
-          (i32.eq (local.get $id) (i32.const 30))
-          (i32.eq (local.get $id) (i32.const 34)))
+    (if (i32.eq (local.get $id) (i32.const 30))
       (then (global.set $switcher-open (i32.const 0))))
     (if (i32.lt_u (local.get $id) (i32.const 101))
       (then

@@ -2107,6 +2107,22 @@ fn render_dialog(
                 pickers,
             );
         }
+        // The host's close mark: a ✕ in the panel's top-right corner (host
+        // chrome, not a child). A click on it closes the dialog, like a
+        // backdrop click.
+        if inner.width >= 2 && inner.height >= 2 {
+            let mark = Rect {
+                x: inner.x + inner.width - 2,
+                y: inner.y + 1,
+                width: 1,
+                height: 1,
+            };
+            frame.render_widget(
+                Paragraph::new(Line::from("\u{2715}"))
+                    .style(Style::default().fg(Color::Rgb(0x56, 0x5f, 0x89))),
+                mark,
+            );
+        }
     }
 }
 
@@ -2370,6 +2386,21 @@ pub fn hit_test(
                         owner,
                         &mut table,
                     );
+                }
+                // The host's close mark: a cell in the panel's top-right
+                // corner. Pushed after the children, so a click on it closes
+                // the dialog (never a child drawn under it).
+                if inner.width >= 2 && inner.height >= 2 {
+                    table.push((
+                        id,
+                        owner,
+                        Rect {
+                            x: inner.x + inner.width - 2,
+                            y: inner.y + 1,
+                            width: 1,
+                            height: 1,
+                        },
+                    ));
                 }
             }
         }

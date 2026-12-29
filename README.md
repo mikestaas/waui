@@ -396,7 +396,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] demo switcher pickers and their labels should be arranged in a grid
 - [x] dialogs should have a space between content and action buttons
 - [x] dialob background in iced is transparent - it should match web
-- [ ] perhaps dialogs should have an [x] button top right rather than a [close] button - thoughts?
+- [x] perhaps dialogs should have an [x] button top right rather than a [close] button - thoughts?
 - [ ] in tui the borders on the dialog don't draw over the sixels that should be behind them
 - [ ] shift+arrow doesn't do the larger move / resize on tui
 - [ ] demo switcher isn't actionable on single-page tui demos

@@ -26,8 +26,8 @@
 //
 // **The ids.** The root is 1, the menu bar 2 (its spacer 3, its count 4), the
 // grid area 6, the grid 7, the switcher trigger 8, the help trigger 9, the
-// help dialog 10 (its close button 11), the switcher dialog 30 (its pickers
-// 31-33, its close 34), and the tiles 100+i. A
+// help dialog 10, the switcher dialog 30 (its pickers 31-33), and the tiles
+// 100+i. A
 // window's nodes are derived from the host handle: the content slot is the
 // handle itself, and the chrome is offset by a wide stride (window +100000,
 // title bar +200000, spacer +300000, close +400000, grip +500000) so they
@@ -532,10 +532,10 @@ function window(w: Win, front: bool): Widget {
 }
 
 /// The help dialog (id 10): a centered column over a backdrop (the host's
-/// rendering), present only while open. Its close button is id 11; the
-/// backdrop itself (id 10) closes it too. The arrow-keys line renders only on
-/// the tui host (where the arrow keys nudge a window); the iced and web hosts
-/// do nothing with them.
+/// rendering), present only while open. The backdrop (id 10) closes it; the
+/// host draws its own close mark. The arrow-keys line renders only on the tui
+/// host (where the arrow keys nudge a window); the iced and web hosts do
+/// nothing with them.
 function helpDialog(host: string): Widget {
   const kids: Widget[] = new Array<Widget>();
   kids.push(text('waui', COLOR_ACCENT, SIZE_LARGE));
@@ -548,7 +548,6 @@ function helpDialog(host: string): Widget {
     kids.push(text('arrows: move or resize a window', COLOR_DIM, SIZE_SMALL));
   }
   kids.push(text('double-click a tile to open', COLOR_DIM, SIZE_SMALL));
-  kids.push(button('close', COLOR_NEUTRAL, SIZE_MEDIUM).id(11));
   return dialog(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(10);
 }
 
@@ -685,9 +684,9 @@ export function changes(): i32 {
 }
 
 /// A single click: the switcher trigger (8) opens its dialog, the help
-/// trigger (9) opens the help dialog, a dialog (its backdrop or its close
-/// button) closes itself, the close marker closes its window; a tile selects
-/// it (its ring).
+/// trigger (9) opens the help dialog, a dialog (its backdrop, or the host's
+/// close mark) closes itself, the close marker closes its window; a tile
+/// selects it (its ring).
 export function onclick(id: i32): void {
   if (id == 8) {
     switcherOpen = 1;
@@ -697,11 +696,11 @@ export function onclick(id: i32): void {
     helpOpen = 1;
     return;
   }
-  if (id == 10 || id == 11) {
+  if (id == 10) {
     helpOpen = 0;
     return;
   }
-  if (id == 30 || id == 34) {
+  if (id == 30) {
     switcherOpen = 0;
     return;
   }
