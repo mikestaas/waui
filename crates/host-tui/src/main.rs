@@ -1063,6 +1063,7 @@ fn main() {
             }
         }
 
+        let mut pickers = None;
         let _ = terminal
             .draw(|f| {
                 let data = store.data_mut();
@@ -1075,6 +1076,7 @@ fn main() {
                     has_registry,
                     &mut data.image,
                     true,
+                    &mut pickers,
                 )
             })
             .expect("failed to draw");

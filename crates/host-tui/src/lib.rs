@@ -1385,10 +1385,11 @@ fn bar_bottom_line(
 /// The focused picker's rendered rect and options, captured during the
 /// render so the host can draw its options (a dropdown) below it, after the
 /// tree, on top. `None` when no picker is focused.
-struct PickerCapture {
-    area: Rect,
-    options: Vec<String>,
-    selected: u32,
+pub struct PickerCapture {
+    pub id: Option<u32>,
+    pub area: Rect,
+    pub options: Vec<String>,
+    pub selected: u32,
 }
 
 /// Map a node to a widget and render it into `area`. `has_registry` enables
@@ -1556,6 +1557,7 @@ fn render(
             // options so the dropdown can be drawn below it, after the tree.
             if focused {
                 *pickers = Some(PickerCapture {
+                    id: *id,
                     area,
                     options: options.to_vec(),
                     selected: *selected,
@@ -1897,6 +1899,7 @@ pub fn draw(
     has_registry: bool,
     images: &mut ImageState,
     dropdown: bool,
+    pickers: &mut Option<PickerCapture>,
 ) {
     let area = frame.area();
     // The app: its root fills the space along a stretched axis (the app's
@@ -1904,9 +1907,6 @@ pub fn draw(
     // root is not in a window, so its pointer containers are tiles, not
     // window chrome.
     let root_area = root_area(app, area, has_registry);
-    // The focused picker's rect and options, captured during the render so
-    // its dropdown can be drawn below it, after the tree, on top.
-    let mut pickers = None;
     if root_area.width > 0 && root_area.height > 0 {
         render(
             frame,
@@ -1917,7 +1917,7 @@ pub fn draw(
             false,
             windows,
             images,
-            &mut pickers,
+            pickers,
         );
     }
     // A dialog: a modal overlay over the app area (the screen dimmed, a
@@ -1933,15 +1933,15 @@ pub fn draw(
             in_window,
             windows,
             images,
-            &mut pickers,
+            pickers,
         );
     }
     // A focused picker's options: a dropdown below the picker, drawn after
     // the tree (and any dialog) so it sits on top. A live overlay: off in a
     // `--dump` snapshot (a resting layout, not an interaction).
     if dropdown {
-        if let Some(pc) = pickers {
-            render_picker_dropdown(frame, &pc, area);
+        if let Some(ref pc) = *pickers {
+            render_picker_dropdown(frame, pc, area);
         }
     }
 }
@@ -2147,29 +2147,23 @@ fn render_dialog(
     }
 }
 
-/// The focused picker's options as a dropdown: a bordered box below the
-/// picker, one line per option, the selected one in the accent. Drawn after
-/// the tree (and any dialog) in [`draw`], so it sits on top. The box is
-/// clamped to the terminal: it shifts up or left if it would run past the
-/// bottom or right edge.
-fn render_picker_dropdown(frame: &mut Frame, pc: &PickerCapture, terminal: Rect) {
-    let options = &pc.options;
-    if options.is_empty() {
-        return;
+/// The focused picker's dropdown box, as rendered: its options in a bordered
+/// box below the picker, clamped to the terminal. `None` when the box would
+/// be too small to hold an option line.
+pub fn dropdown_rect(pc: &PickerCapture, terminal: Rect) -> Option<Rect> {
+    if pc.options.is_empty() {
+        return None;
     }
-    // One line per option, one cell of padding on each side, then the border
-    // (one row each): the box is the options plus two border rows.
-    let max_w = options
+    let max_w = pc
+        .options
         .iter()
         .map(|o| o.chars().count() as u16)
         .max()
         .unwrap_or(0);
     let mut dw = (max_w + 4).min(terminal.width);
-    let mut dh = ((options.len() + 2) as u16).min(terminal.height);
-    // Directly below the picker, left-aligned with it.
+    let mut dh = ((pc.options.len() + 2) as u16).min(terminal.height);
     let mut x = pc.area.x;
     let mut y = pc.area.y + pc.area.height;
-    // Shift up or left if it would run past the terminal's bottom or right.
     if x + dw > terminal.x + terminal.width {
         x = terminal.x + terminal.width - dw;
     }
@@ -2185,9 +2179,20 @@ fn render_picker_dropdown(frame: &mut Frame, pc: &PickerCapture, terminal: Rect)
         dh = terminal.y + terminal.height - y;
     }
     if dw < 2 || dh < 2 {
-        return;
+        return None;
     }
-    let area = Rect::new(x, y, dw, dh);
+    Some(Rect::new(x, y, dw, dh))
+}
+
+/// The focused picker's options as a dropdown: a bordered box below the
+/// picker, one line per option, the selected one in the accent. Drawn after
+/// the tree (and any dialog) in [`draw`], so it sits on top. The box is
+/// clamped to the terminal: it shifts up or left if it would run past the
+/// bottom or right edge.
+fn render_picker_dropdown(frame: &mut Frame, pc: &PickerCapture, terminal: Rect) {
+    let Some(area) = dropdown_rect(pc, terminal) else {
+        return;
+    };
     // The border in the accent (the picker is focused); the interior cleared
     // so the dropdown covers whatever the tree drew behind it.
     let block = Block::default().borders(Borders::ALL).border_style(
@@ -2203,7 +2208,8 @@ fn render_picker_dropdown(frame: &mut Frame, pc: &PickerCapture, terminal: Rect)
     frame.render_widget(Clear, inner);
     // The options, one per line; the selected one in the accent, the rest
     // default. Left-aligned, like a text field.
-    let lines: Vec<Line> = options
+    let lines: Vec<Line> = pc
+        .options
         .iter()
         .enumerate()
         .map(|(i, o)| {
@@ -3190,6 +3196,7 @@ pub fn dump_frame(
     // dropdown (a focused picker's options) is an interaction overlay.
     let mut app_surf = Surface::default();
     reseat(tree, has_registry, windows, &mut app_surf);
+    let mut pickers = None;
     let completed = terminal
         .draw(|f| {
             draw(
@@ -3201,6 +3208,7 @@ pub fn dump_frame(
                 has_registry,
                 images,
                 false,
+                &mut pickers,
             )
         })
         .expect("draw failed");

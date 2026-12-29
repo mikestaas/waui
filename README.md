@@ -399,7 +399,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] perhaps dialogs should have an [x] button top right rather than a [close] button - thoughts?
 - [x] in tui the borders on the dialog don't draw over the sixels that should be behind them
 - [x] shift+arrow doesn't do the larger move / resize on tui
-- [ ] demo switcher isn't actionable on single-page tui demos
+- [x] demo switcher isn't actionable on single-page tui demos
 - [ ] demo switcher and help "buttons" on tui should probably have link appearance - making them actionable based on cursor style is a smell perhaps button could have a subtle / link appearance - or link could have onclick as well as (optional) href?
 - [ ] the makefile is getting unweildy - perhaps a local crate / cargo binary could do the grunt-work. also some kind of interactive menu would be nice - it's hard to remember all the targets
 - [ ] test expectations should probably be JSON rather than "node strings"

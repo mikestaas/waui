@@ -876,6 +876,46 @@ test("tui host: desktop (rust) a press in a window's content raises it", async (
   await expect.poll(hasStart).toBe(false);
 });
 
+// The switcher dialog's pickers: a click on a picker focuses it (the dropdown
+// appears below); a click on a dropdown option commits the selection and the
+// component navigates. The dropdown is a host overlay (not in the tree), so
+// the hit-test would map the click to whatever is behind it — the host
+// intercepts it.
+test('tui host: counter (rust) a dropdown click selects and navigates', async ({ page }) => {
+  await page.goto('/tui/index.html?demo=counter&producer=rust');
+  await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('waui');
+  // Enter on the trigger (the ring's first stop) opens the switcher dialog.
+  await press(page, 'Enter');
+  await expect.poll(() => terminalText(page)).toContain('producer');
+  // Tab to the demo picker (the third stop in the dialog: host, producer,
+  // demo). The dropdown appears below it.
+  await press(page, 'Tab');
+  await press(page, 'Tab');
+  await press(page, 'Tab');
+  // The dropdown is now visible: its options include "stopwatch".
+  await expect
+    .poll(async () => (await bufferLines(page)).some((l) => l.includes('stopwatch')))
+    .toBe(true);
+  // Click the "stopwatch" option in the dropdown: the host commits the
+  // selection and the component navigates (the URL changes, the page reloads).
+  let lines = await bufferLines(page);
+  const swRow = lines.findIndex((l) => l.includes('stopwatch'));
+  const swCol = lines[swRow].indexOf('stopwatch');
+  const sc = await cellCenter(page, swCol + 4, swRow);
+  await page.mouse.click(sc.x, sc.y);
+  // Navigation: the page reloads with the stopwatch demo. `terminalText`
+  // throws during the navigation transition (the execution context is
+  // destroyed), so swallow it until the new page settles.
+  const safeText = async () => {
+    try {
+      return await terminalText(page);
+    } catch {
+      return '';
+    }
+  };
+  await expect.poll(() => safeText(), { timeout: 15_000 }).toContain('0 ms');
+});
+
 // The desktop's menu bar carries a help trigger that opens a dialog. On the
 // iced host it is canvas-drawn (no DOM), so the trigger is located by a pixel
 // scan and the opened dialog by the backdrop it dims. One producer: the dialog

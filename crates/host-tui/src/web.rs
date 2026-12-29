@@ -30,11 +30,12 @@ use wasmtime::component::*;
 use wasmtime::{Engine, Store};
 
 use crate::{
-    active_app, active_surface, active_target, active_tree, derive_active, draw, dump_frame,
-    focus_newest_window, focused_context, hit_test, input_content, is_double_click, link_href,
-    mark_active_pending, now_ms, open_url, owner_index, picker_state, pointer_pixels, report_input,
-    report_input_submit, report_select, reseat, reseat_active, reseat_opener_if_stale, step_focus,
-    target_rect, viewport_size, Host, ImageMode, Surface, Wake,
+    active_app, active_surface, active_target, active_tree, derive_active, draw, dropdown_rect,
+    dump_frame, focus_newest_window, focused_context, hit_test, input_content, is_double_click,
+    link_href, mark_active_pending, now_ms, open_url, owner_index, picker_state, pointer_pixels,
+    report_input, report_input_submit, report_select, reseat, reseat_active,
+    reseat_opener_if_stale, step_focus, target_rect, viewport_size, Host, ImageMode, PickerCapture,
+    Surface, Wake,
 };
 
 // --------------------------------------------------------------------------
@@ -329,6 +330,13 @@ struct WebHost {
     /// whether the node is a link, whether it is a tile): a motion forwards
     /// while it is set, a release closes it (a click on the same cell).
     press: Option<(u32, u32, u32, u32, u16, u16, bool, bool)>,
+    /// The focused picker's dropdown (its rect and options), captured during
+    /// the last draw: a click within its box selects the option under the
+    /// cursor (the dropdown is a host overlay, not in the tree).
+    dropdown: Option<PickerCapture>,
+    /// A press within the focused picker's dropdown (cell, option index): a
+    /// release on the same cell commits the selection.
+    dropdown_press: Option<(u16, u16, u32)>,
     /// The last synthesized click (id, time, cell): the double-click rule's
     /// `last`. Updated on every click; a drag (a release off the cell)
     /// records nothing.
@@ -742,6 +750,40 @@ impl WebHost {
         };
         let term = Rect::new(0, 0, size.width, size.height);
         let px_py = pointer_pixels(col, row, term);
+        // A press within the focused picker's dropdown: the dropdown is a
+        // host overlay (not in the tree), so the hit-test would map the cell
+        // to whatever is behind it. Track it separately; a release on the
+        // same cell commits the selection.
+        if is_press {
+            if let Some(ref pc) = self.dropdown {
+                if let Some(drect) = dropdown_rect(pc, term) {
+                    if drect.contains(Position { x: col, y: row }) {
+                        let inner_y = drect.y + 1;
+                        let idx = (row as usize).saturating_sub(inner_y as usize);
+                        if idx < pc.options.len() {
+                            self.dropdown_press = Some((col, row, idx as u32));
+                            self.press = None;
+                            return;
+                        }
+                    }
+                }
+            }
+            self.dropdown_press = None;
+        } else if is_release {
+            if let Some((pcol, prow, opt_idx)) = self.dropdown_press.take() {
+                if (col, row) == (pcol, prow) {
+                    let picker_id = self.dropdown.as_ref().and_then(|pc| pc.id);
+                    if let Some(id) = picker_id {
+                        let (a, s) = active_app(&mut self.store, &self.app, self.active);
+                        a.call_on_select(&mut *s, id, opt_idx)
+                            .expect("on-select() failed");
+                        mark_active_pending(&mut self.store, self.active, &mut self.pending);
+                        self.run_pipeline();
+                    }
+                }
+                return;
+            }
+        }
         // The surface this event drives, by its owner: a press hit-tests the
         // cell to the node under it; a motion or release continues the press
         // on the surface it began on (the iced host drives one app with a
@@ -1035,6 +1077,7 @@ impl WebHost {
         let focus = self.app_surf.focus;
         let active = self.active;
         let has_registry = self.has_registry;
+        let mut pickers = self.dropdown.take();
         let _ = term.draw(|f| {
             let data = self.store.data_mut();
             draw(
@@ -1046,8 +1089,10 @@ impl WebHost {
                 has_registry,
                 &mut data.image,
                 true,
+                &mut pickers,
             )
         });
+        self.dropdown = pickers;
     }
 }
 
@@ -1151,6 +1196,8 @@ pub fn run(
         double_click_pending: false,
         input_buf: String::new(),
         press: None,
+        dropdown: None,
+        dropdown_press: None,
         last_click: None,
     };
     // The first frame: the app's ring on its first focusable.
