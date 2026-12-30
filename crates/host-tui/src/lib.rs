@@ -722,33 +722,48 @@ pub fn width_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
         // In-flow: a positioned child (a window) is out of flow, so it takes
         // no space in the row/column's extent. The extent includes the gaps
         // the render places between the children, or the row overflows its
-        // parent and clips the last child.
+        // parent and clips the last child. The padding is counted only when
+        // the container has no explicit width: with one, the padding sits
+        // inside it.
         Tree::Row(_, _, style, children) => {
             let in_window = in_window || style.positioned;
             let in_flow: Vec<_> = children.iter().filter(|c| !is_positioned(c)).collect();
-            in_flow
+            let content = in_flow
                 .iter()
                 .map(|c| width_of(*c, has_registry, in_window))
                 .sum::<u16>()
                 + ((style.gap / CELL_W) as u16)
-                    .saturating_mul((in_flow.len().saturating_sub(1)) as u16)
+                    .saturating_mul((in_flow.len().saturating_sub(1)) as u16);
+            if style.w > 0 {
+                content
+            } else {
+                let pad = (style.padding / CELL_W) as u16;
+                content + 2 * pad
+            }
         }
         Tree::Column(_, _, style, children) => {
             let in_window = in_window || style.positioned;
-            children
+            let content = children
                 .iter()
                 .filter(|c| !is_positioned(c))
                 .map(|c| width_of(c, has_registry, in_window))
                 .max()
-                .unwrap_or(0)
+                .unwrap_or(0);
+            if style.w > 0 {
+                content
+            } else {
+                let pad = (style.padding / CELL_W) as u16;
+                content + 2 * pad
+            }
         }
         // In-flow grid: a positioned child (a window) is out of flow. The
         // width is the widest row (its cells' widths and the gaps between
-        // them), or the grid overflows its parent and clips.
+        // them), or the grid overflows its parent and clips. The padding is
+        // counted only when the grid has no explicit width.
         Tree::Grid(_, _, style, children) => {
             let in_window = in_window || style.positioned;
             let gap = (style.gap / CELL_W) as u16;
-            grid_rows(children, style)
+            let content = grid_rows(children, style)
                 .iter()
                 .map(|row| {
                     let w = row
@@ -758,7 +773,13 @@ pub fn width_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
                     w.saturating_add(gap.saturating_mul((row.len().saturating_sub(1)) as u16))
                 })
                 .max()
-                .unwrap_or(0)
+                .unwrap_or(0);
+            if style.w > 0 {
+                content
+            } else {
+                let pad = (style.padding / CELL_W) as u16;
+                content + 2 * pad
+            }
         }
     }
 }
@@ -799,36 +820,53 @@ pub fn height_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
             }
         }
         // In-flow: a positioned child (a window) is out of flow, so it takes
-        // no space in the row/column's extent.
+        // no space in the row/column's extent. The padding is counted only
+        // when the container has no explicit height: with one, the padding
+        // sits inside it.
         Tree::Row(_, _, style, children) => {
             let in_window = in_window || style.positioned;
-            children
+            let content = children
                 .iter()
                 .filter(|c| !is_positioned(c))
                 .map(|c| height_of(c, has_registry, in_window))
                 .max()
-                .unwrap_or(0)
+                .unwrap_or(0);
+            if style.h > 0 {
+                content
+            } else {
+                let pad = (style.padding / CELL_H) as u16;
+                content + 2 * pad
+            }
         }
         // The column's extent includes the gaps the render places between the
-        // children, or the column overflows its parent.
+        // children, or the column overflows its parent. The padding is
+        // counted only when the column has no explicit height.
         Tree::Column(_, _, style, children) => {
             let in_window = in_window || style.positioned;
             let in_flow: Vec<_> = children.iter().filter(|c| !is_positioned(c)).collect();
-            in_flow
+            let content = in_flow
                 .iter()
                 .map(|c| height_of(*c, has_registry, in_window))
                 .sum::<u16>()
                 + ((style.gap / CELL_H) as u16)
-                    .saturating_mul((in_flow.len().saturating_sub(1)) as u16)
+                    .saturating_mul((in_flow.len().saturating_sub(1)) as u16);
+            if style.h > 0 {
+                content
+            } else {
+                let pad = (style.padding / CELL_H) as u16;
+                content + 2 * pad
+            }
         }
         // In-flow grid: a positioned child (a window) is out of flow. The
         // height is the rows' heights and the gaps between them, or the grid
-        // overflows its parent.
+        // overflows its parent. The padding is counted only when the grid has
+        // no explicit height.
         Tree::Grid(_, _, style, children) => {
             let in_window = in_window || style.positioned;
             let gap = (style.gap / CELL_H) as u16;
             let rows = grid_rows(children, style);
-            rows.iter()
+            let content = rows
+                .iter()
                 .map(|row| {
                     row.iter()
                         .map(|&i| height_of(&children[i], has_registry, in_window))
@@ -836,7 +874,13 @@ pub fn height_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
                         .unwrap_or(0)
                 })
                 .sum::<u16>()
-                + gap.saturating_mul((rows.len().saturating_sub(1)) as u16)
+                + gap.saturating_mul((rows.len().saturating_sub(1)) as u16);
+            if style.h > 0 {
+                content
+            } else {
+                let pad = (style.padding / CELL_H) as u16;
+                content + 2 * pad
+            }
         }
     }
 }
