@@ -31,12 +31,9 @@
           sans-serif;
       }
       /* The app fills the viewport: a root that stretches both axes fills
-         it, and the padding is the page's margin (the iced host's canvas
-         margin). border-box keeps the padding inside the 100vw/100vh box,
-         so the viewport is never overflowed. */
+         it, a content-sized root is centered. No padding: a single-page
+         demo's title bar and contents reach the window's edges. */
       #app {
-        box-sizing: border-box;
-        padding: 2rem;
         position: relative;
         display: flex;
         flex-direction: column;
@@ -54,12 +51,6 @@
         display: grid;
         place-items: center;
         pointer-events: none;
-      }
-      /* The windowing side of the `app` world (a registry the host can
-         open). The padding is a standalone presentation, not part of the
-         viewport, so the registry drops it. app.js sets the class. */
-      #app.waui-registry {
-        padding: 0;
       }
       /* The app's root, as a flex item of #app (a column):
          the contract's `stretch` token is relative to the root's own

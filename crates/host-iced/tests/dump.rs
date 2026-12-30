@@ -225,18 +225,26 @@ const HEIGHT: u32 = 340;
 const DESKTOP_WIDTH: u32 = 960;
 const DESKTOP_HEIGHT: u32 = 600;
 
-/// The dump canvas and the flat, non-antialiased regions: the theme's
-/// background (exact at the edges) and the button fill (present).
+/// The dump canvas and the flat, non-antialiased regions: the title bar
+/// (a full-width row at the top) and the background below it, exact at the
+/// edges, and the button fill (present).
 fn assert_background(width: u32, height: u32, buf: &[u8]) {
     assert_eq!((width, height), (WIDTH, HEIGHT), "the dump canvas size");
 
-    // The background: the corners and the edge midpoints, exact.
+    // The title bar is a full-width row at the top: the top edge is the bar.
+    for (x, y) in [(0u32, 0u32), (width - 1, 0), (width / 2, 0)] {
+        assert_eq!(
+            px(buf, width, x, y),
+            [TITLEBAR[0], TITLEBAR[1], TITLEBAR[2], 255],
+            "title bar at ({x}, {y})"
+        );
+    }
+
+    // The content below the title bar is the background: the bottom edge is
+    // the background.
     for (x, y) in [
-        (0u32, 0u32),
-        (width - 1, 0),
-        (0, height - 1),
+        (0u32, height - 1),
         (width - 1, height - 1),
-        (width / 2, 0),
         (width / 2, height - 1),
     ] {
         assert_eq!(

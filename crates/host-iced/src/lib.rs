@@ -1948,12 +1948,10 @@ fn view_tree<'a>(
     use iced::alignment;
     use iced::widget;
     use iced::Length;
-    // Fill the canvas and center the app. A standalone app (no registry)
-    // keeps the page's 2rem padding: a cosmetic margin, and the size the
-    // committed goldens were drawn at. A multi-component app has no padding:
-    // its canvas is the component's drawing area whole, so `viewport` (the
+    // Fill the canvas and center the app. No padding: a standalone app's
+    // title bar and contents reach the canvas edges, and `viewport` (the
     // canvas) is what the component's clamping math expects.
-    let mut main = widget::container(map_tree(
+    let main = widget::container(map_tree(
         tree,
         Surface::Main,
         has_registry,
@@ -1967,9 +1965,6 @@ fn view_tree<'a>(
     .height(Length::Fill)
     .align_x(alignment::Horizontal::Center)
     .align_y(alignment::Vertical::Center);
-    if !has_registry {
-        main = main.padding(32.0);
-    }
     // A full-canvas area: the pointer's position on every move (a press
     // carries none), and the release that no node below reports (a button
     // captures its own).

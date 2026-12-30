@@ -50,9 +50,6 @@
 const registry = typeof WAUI_REGISTRY !== 'undefined' ? WAUI_REGISTRY : [];
 
 const rootEl = document.getElementById('app');
-// The windowing side fills the viewport (a stretch-both root fills it); the
-// page's padding is the standalone presentation.
-rootEl.classList.toggle('waui-registry', registry.length > 0);
 
 // The host's wake loop, armed (or stopped) by the component's `schedule`
 // request. `arm` may run during `createApp`, before `app` is bound, so it
