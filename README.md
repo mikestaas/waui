@@ -389,7 +389,7 @@ the site chrome, the demos, and the contract gaps.
   per row. The desktop's 3×3 app grid is one.
 - [x] todos items and their buttons should be layed out in a grid
 - [x] single-page demos shouldn't have padding around the title bar / main contents
-- [ ] single-page demos' title bar contents should stretch to fill the full width
+- [x] single-page demos' title bar contents should stretch to fill the full width
 - [ ] the subtle text in the title bar is unreadable in the dark theme on the desktop demo - perhaps an a11y audit on the theme contrast
 - [ ] the line on the title bar in tui should be under the contents not above them
 - [ ] demo switcher should have a CTA button to apply the selections, not just switch on individual picker selection

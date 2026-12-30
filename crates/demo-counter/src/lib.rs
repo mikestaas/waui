@@ -118,6 +118,8 @@ fn tree(value: i32) -> Tree {
         if has_page_cached() {
             extra.push(trigger());
         }
+        // A stretch spacer: the link's trailing edge spans the bar's full width.
+        extra.push(Tree::row(Vec::new()).stretch(Stretch::Main));
         vec![title_line(
             6,
             host_name_cached(),

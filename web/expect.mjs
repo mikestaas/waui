@@ -58,12 +58,24 @@ const switcherTrigger = (rowId) => [
   'text{id:null,parent:8,content:"switch demo",style:dim:small}',
 ];
 
+// The id-less stretch spacer in the title line's extras: a row with
+// Stretch::Main that pushes the GitHub link to the row's trailing edge, so the
+// line's contents span the bar's full width. The parent is the bar row, whose
+// id (the rowId) differs per demo.
+const titleSpacer = (rowId) =>
+  `container{id:null,parent:${rowId},dir:row,align:center,stretch:main}`;
+
+// A single-page demo's title-line extras: the switcher trigger (web-host only)
+// and the stretch spacer. The desktop carries its own extras (its window count
+// and its own spacer) and does not use this.
+const singlePageExtras = (rowId) => [...switcherTrigger(rowId), titleSpacer(rowId)];
+
 // The counter (crates/demo-counter, assembly/demo-counter).
 export const counter = {
   // The initial view: the readout at zero.
   zero: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'counter', 6, 5, {}, switcherTrigger(6)),
+    ...titleLine(producer, 'counter', 6, 5, {}, singlePageExtras(6)),
     spacer,
     'button{id:2,parent:1,label:"+",style:positive:medium}',
     'text{id:3,parent:1,content:"0",style:neutral:large}',
@@ -73,7 +85,7 @@ export const counter = {
   // After two decrements: the readout's content and color both change.
   minusOne: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'counter', 6, 5, {}, switcherTrigger(6)),
+    ...titleLine(producer, 'counter', 6, 5, {}, singlePageExtras(6)),
     spacer,
     'button{id:2,parent:1,label:"+",style:positive:medium}',
     'text{id:3,parent:1,content:"-1",style:negative:large}',
@@ -94,7 +106,7 @@ export const counter = {
   // unchanged, the dialog (id 30) and its children appended to the root.
   switcherOpen: (producer, sel = {}) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'counter', 6, 5, {}, switcherTrigger(6)),
+    ...titleLine(producer, 'counter', 6, 5, {}, singlePageExtras(6)),
     spacer,
     'button{id:2,parent:1,label:"+",style:positive:medium}',
     'text{id:3,parent:1,content:"0",style:neutral:large}',
@@ -109,7 +121,7 @@ export const stopwatch = {
   // The initial view: stopped at zero.
   idle: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'stopwatch', 6, 5, {}, switcherTrigger(6)),
+    ...titleLine(producer, 'stopwatch', 6, 5, {}, singlePageExtras(6)),
     spacer,
     'text{id:2,parent:1,content:"0 ms",style:neutral:large}',
     'button{id:3,parent:1,label:"start",style:positive:medium}',
@@ -128,7 +140,7 @@ export const stopwatch = {
   // unchanged, the dialog (id 30) and its children appended to the root.
   switcherOpen: (producer, sel = {}) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'stopwatch', 6, 5, {}, switcherTrigger(6)),
+    ...titleLine(producer, 'stopwatch', 6, 5, {}, singlePageExtras(6)),
     spacer,
     'text{id:2,parent:1,content:"0 ms",style:neutral:large}',
     'button{id:3,parent:1,label:"start",style:positive:medium}',
@@ -263,7 +275,7 @@ const todoContent = {
 // The todo's seeded view, the base the other states derive from.
 const todoSeeded = (producer) => [
   'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-  ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
+  ...titleLine(producer, 'todo', 12, 11, {}, singlePageExtras(12)),
   spacer,
   ...todoContent.seeded,
   spacer,
@@ -289,7 +301,7 @@ export const todo = {
   // the count, the cleared field.
   added: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
+    ...titleLine(producer, 'todo', 12, 11, {}, singlePageExtras(12)),
     spacer,
     ...todoContent.added,
     spacer,
@@ -298,7 +310,7 @@ export const todo = {
   // column, its children re-parented, the count, the old row removed.
   afterToggle: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
+    ...titleLine(producer, 'todo', 12, 11, {}, singlePageExtras(12)),
     spacer,
     ...todoContent.afterToggle,
     spacer,
@@ -306,7 +318,7 @@ export const todo = {
   // "buy milk" removed: the count, then the row and its children.
   afterRemove: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
+    ...titleLine(producer, 'todo', 12, 11, {}, singlePageExtras(12)),
     spacer,
     ...todoContent.afterRemove,
     spacer,
@@ -315,7 +327,7 @@ export const todo = {
   // unchanged, so it is not reported.
   afterClear: (producer) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
+    ...titleLine(producer, 'todo', 12, 11, {}, singlePageExtras(12)),
     spacer,
     ...todoContent.afterClear,
     spacer,
@@ -324,7 +336,7 @@ export const todo = {
   // unchanged, the dialog (id 30) and its children appended to the root.
   switcherOpen: (producer, sel = {}) => [
     'container{id:1,parent:null,dir:column,align:center,gap:8,stretch:both}',
-    ...titleLine(producer, 'todo', 12, 11, {}, switcherTrigger(12)),
+    ...titleLine(producer, 'todo', 12, 11, {}, singlePageExtras(12)),
     spacer,
     ...todoContent.seeded,
     spacer,

@@ -284,15 +284,16 @@ function mutation(m) {
   assert.deepEqual(app.changes(), [], 'paused stopwatch must report no changes');
 
   // view() is still the full truth, and the reading is frozen. The readout
-  // is the ninth node (after the title line, its trigger, and its spacer).
-  const text = view()[8];
+  // is the tenth node (after the title line — now with its stretch spacer —
+  // and the body spacer).
+  const text = view()[9];
   assert.match(text, /style:neutral:large/);
   const frozenMs = Number(text.match(/content:"(-?\d+) ms"/)[1]);
   await new Promise((r) => setTimeout(r, 300));
   app.tick();
   assert.deepEqual(app.changes(), []);
   assert.equal(
-    Number(view()[8].match(/content:"(-?\d+) ms"/)[1]),
+    Number(view()[9].match(/content:"(-?\d+) ms"/)[1]),
     frozenMs,
     'paused stopwatch kept advancing',
   );

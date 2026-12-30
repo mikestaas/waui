@@ -523,14 +523,14 @@
     ;; with a page (web, or iced/tui in the browser); a native host has no
     ;; page to navigate to.
     (local.set $web (i32.and (local.get $ht) (call $has-page)))
-    ;; The twelve static nodes, the title line's four when present, the
+    ;; The twelve static nodes, the title line's five when present, the
     ;; trigger and its label on a host with a page, the switcher dialog's
     ;; twelve when open, and four per todo.
     (local.set $arr (array.new_default $flats
       (i32.add
         (i32.add
           (i32.add
-            (i32.add (i32.const 12) (i32.mul (local.get $ht) (i32.const 4)))
+            (i32.add (i32.const 12) (i32.mul (local.get $ht) (i32.const 5)))
             (i32.mul (local.get $web) (i32.const 2)))
           (i32.mul (global.get $switcher-open) (i32.const 12)))
         (i32.mul (i32.const 4)
@@ -627,9 +627,25 @@
                       (ref.null $opt-list) (i32.const 0))
             ))
         )
-        ;; The trigger takes two slots, so the link shifts by 2, not 1.
+        ;; The stretch spacer, then the link: the trigger's two slots shift
+        ;; both, the spacer takes the link's former slot.
         (array.set $flats (local.get $arr)
           (i32.add (i32.const 4) (i32.mul (i32.const 2) (local.get $web)))
+                (struct.new $flat
+                  (i32.const 2) (i32.const 0) (i32.const 12)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (i32.const 0)
+                  (ref.null $bytes) (ref.null $bytes)
+                  (i32.add (i32.const 2) (local.get $web))
+                  (ref.null $opt-list) (i32.const 0))
+        )
+        (array.set $flats (local.get $arr)
+          (i32.add (i32.const 5) (i32.mul (i32.const 2) (local.get $web)))
                 (struct.new $flat
                   (i32.const 5) (i32.const 11) (i32.const 12)
                   (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0)
@@ -639,14 +655,14 @@
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (i32.const 0)
                   (i32.const 0)
-                  (call $label (i32.const 65639) (i32.const 6)) (call $label (i32.const 65645) (i32.const 33)) (i32.add (i32.const 2) (local.get $web))
+                  (call $label (i32.const 65639) (i32.const 6)) (call $label (i32.const 65645) (i32.const 33)) (i32.add (i32.const 3) (local.get $web))
                   (ref.null $opt-list) (i32.const 0))
         )
       ))
     ;; The static structure after the title line: each node's slot and index
     ;; are offset by the title line's presence.
     (local.set $s (i32.add (i32.const 1)
-      (i32.add (i32.mul (local.get $ht) (i32.const 4))
+      (i32.add (i32.mul (local.get $ht) (i32.const 5))
         (i32.mul (local.get $web) (i32.const 2)))))
     (array.set $flats (local.get $arr) (local.get $s)
             (struct.new $flat

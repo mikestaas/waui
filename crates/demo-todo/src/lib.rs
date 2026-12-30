@@ -252,6 +252,8 @@ fn tree(active: &[Todo], done: &[Todo], input: &str) -> Tree {
         if has_page_cached() {
             extra.push(trigger());
         }
+        // A stretch spacer: the link's trailing edge spans the bar's full width.
+        extra.push(Tree::row(Vec::new()).stretch(Stretch::Main));
         vec![title_line(
             12,
             host_name_cached(),

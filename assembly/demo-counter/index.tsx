@@ -23,12 +23,13 @@ import {
   SIZE_LARGE,
   SIZE_MEDIUM,
   STRETCH_BOTH,
+  STRETCH_MAIN,
 } from '../abi/node';
 import { embedded, hasPage, hostName, navigate } from '../abi/root';
 import { readUtf8 } from '../abi/utf8';
 import { DEMOS, HOSTS, PRODUCERS, dialog, trigger } from '../ui/switcher';
 import { title_line } from '../ui/title';
-import { Widget, diffOf, h, spacer, text, viewOf } from '../ui/tree';
+import { Widget, diffOf, h, row, spacer, text, viewOf } from '../ui/tree';
 
 // The canonical-ABI post functions and the on-text allocator (../abi/arena).
 export { cabi_post_changes, cabi_post_view, cabi_realloc };
@@ -106,6 +107,8 @@ function titleKids(): Widget[] {
     if (hasPage()) {
       extra.push(trigger());
     }
+    // A stretch spacer: the link's trailing edge spans the bar's full width.
+    extra.push(row([]).stretch(STRETCH_MAIN));
     kids.push(title_line(TITLE, host, 'counter', PRODUCER, LINK, extra));
   }
   return kids;
