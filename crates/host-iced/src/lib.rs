@@ -3049,7 +3049,7 @@ where
                     wrapping: text::Wrapping::default(),
                 },
                 iced_core::Point::new(mark.x + mark.width / 2.0, mark.y + mark.height / 2.0),
-                iced::Color::from_rgb8(0x56, 0x5f, 0x89),
+                iced::Color::from_rgb8(0x8f, 0x9b, 0xc0),
                 panel,
             );
         }
@@ -3196,7 +3196,7 @@ fn iced_color(c: WColor) -> Option<iced::Color> {
         WColor::Positive => iced::Color::from_rgb8(0x9e, 0xce, 0x6a),
         WColor::Negative => iced::Color::from_rgb8(0xf7, 0x76, 0x8e),
         WColor::Warning => iced::Color::from_rgb8(0xe0, 0xaf, 0x68),
-        WColor::Dim => iced::Color::from_rgb8(0x56, 0x5f, 0x89),
+        WColor::Dim => iced::Color::from_rgb8(0x8f, 0x9b, 0xc0),
     })
 }
 
@@ -3831,7 +3831,7 @@ impl<Message> iced::widget::canvas::Program<Message> for GripMarker {
         _cursor: iced_core::mouse::Cursor,
     ) -> Vec<iced::widget::canvas::Geometry> {
         let mut frame = iced::widget::canvas::Frame::new(renderer, bounds.size());
-        let dim = iced::Color::from_rgb8(0x56, 0x5f, 0x89);
+        let dim = iced::Color::from_rgb8(0x8f, 0x9b, 0xc0);
         // The lines, as fractions of the node's box (the grip is 14x14):
         // NE/SW bands, perpendicular to the `nwse-resize` cursor, each from
         // its fade point toward the corner, per the web host's mask (opaque
@@ -4375,7 +4375,7 @@ fn image_placeholder(w: f32, h: f32) -> iced::Element<'static, Message> {
     use iced::widget;
     let marker = widget::text("image")
         .size(14.0)
-        .color(iced::Color::from_rgb8(0x56, 0x5f, 0x89));
+        .color(iced::Color::from_rgb8(0x8f, 0x9b, 0xc0));
     widget::container(marker)
         .center_x(iced::Length::Fixed(w))
         .center_y(iced::Length::Fixed(h))
