@@ -379,6 +379,7 @@ const switcherDialog = (producer, demoIdx, sel = {}) => {
     'container{id:38,parent:35,dir:column,align:center}',
     'text{id:null,parent:38,content:"demo",style:dim:small}',
     `picker{id:33,parent:38,options:["counter","stopwatch","todo","desktop"],selected:${demo},style:neutral:medium}`,
+    'button{id:34,parent:30,label:"apply",style:accent:medium}',
   ];
 };
 

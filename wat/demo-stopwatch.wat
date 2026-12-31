@@ -103,6 +103,8 @@
   (data $sw-demo-label (i32.const 65685) "demo")
   (data $sw-close (i32.const 65689) "close")
   (data $sw-escape (i32.const 65694) "Escape")
+  ;; The switcher's apply button label.
+  (data $sw-apply (i32.const 65700) "apply")
 
   ;; ======================================================== the functions
   ;; The title line's dim label, assembled into a fresh GC byte array: the
@@ -264,12 +266,12 @@
     (local.set $web (i32.and (local.get $ht) (call $has-page)))
     ;; The root and the four content nodes, the title line's five when
     ;; present, the trigger and its label on a host with a page, and the
-    ;; switcher dialog's twelve when open.
+    ;; switcher dialog's thirteen when open.
     (local.set $arr (array.new_default $flats
       (i32.add (i32.add (i32.add (i32.const 5)
         (i32.mul (local.get $ht) (i32.const 5)))
         (i32.mul (local.get $web) (i32.const 2)))
-        (i32.mul (global.get $switcher-open) (i32.const 12)))))
+        (i32.mul (global.get $switcher-open) (i32.const 13)))))
     ;; The column, always at slot 0.
     (array.set $flats (local.get $arr) (i32.const 0)
             (struct.new $flat
@@ -650,6 +652,21 @@
                   (i32.const 0)
                   (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-demo))
         )
+        (local.set $s (i32.add (local.get $s) (i32.const 1)))
+        ;; The apply button (34): accent, medium.
+        (array.set $flats (local.get $arr) (local.get $s)
+                (struct.new $flat
+                  (i32.const 1) (i32.const 34) (i32.const 30)
+                  (i32.const 1) (i32.const 1) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+                  (i32.const 0)
+                  (i32.const 0)
+                  (call $label (i32.const 65700) (i32.const 5)) (ref.null $bytes) (i32.const 2)
+                  (ref.null $opt-list) (i32.const 0))
+        )
         (local.set $s (i32.add (local.get $s) (i32.const 1)))))
     (local.get $arr)
   )
@@ -674,14 +691,17 @@
     ;; Directs no focus (the host seeds its own ring).
     (call $make-view (local.get $buf) (local.get $n) (i32.const 0))
   )
-  ;; 3 starts or pauses. The clock is read once and used for both the new
-  ;; start and the frozen reading.
+  ;; 3 starts or pauses. The switcher's apply button (34) navigates to the
+  ;; three current selections. The clock is read once and used for both the
+  ;; new start and the frozen reading.
   (func (export "on-click") (param $id i32)
     (local $t i64)
     (if (i32.eq (local.get $id) (i32.const 8))
       (then (global.set $switcher-open (i32.const 1))))
     (if (i32.eq (local.get $id) (i32.const 30))
       (then (global.set $switcher-open (i32.const 0))))
+    (if (i32.eq (local.get $id) (i32.const 34))
+      (then (call $navigate-switcher)))
     (if (i32.eq (local.get $id) (i32.const 3))
       (then
         (local.set $t (call $now))

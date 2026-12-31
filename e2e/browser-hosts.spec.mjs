@@ -877,11 +877,11 @@ test("tui host: desktop (rust) a press in a window's content raises it", async (
 });
 
 // The switcher dialog's pickers: a click on a picker focuses it (the dropdown
-// appears below); a click on a dropdown option commits the selection and the
-// component navigates. The dropdown is a host overlay (not in the tree), so
-// the hit-test would map the click to whatever is behind it — the host
-// intercepts it.
-test('tui host: counter (rust) a dropdown click selects and navigates', async ({ page }) => {
+// appears below); a click on a dropdown option commits the selection (the
+// picker updates, the dialog stays open); the apply button navigates. The
+// dropdown is a host overlay (not in the tree), so the hit-test would map a
+// click on it to whatever is behind it — the host intercepts it.
+test('tui host: counter (rust) a dropdown click selects; apply navigates', async ({ page }) => {
   await page.goto('/tui/index.html?demo=counter&producer=rust');
   await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('waui');
   // Enter on the trigger (the ring's first stop) opens the switcher dialog.
@@ -897,12 +897,22 @@ test('tui host: counter (rust) a dropdown click selects and navigates', async ({
     .poll(async () => (await bufferLines(page)).some((l) => l.includes('stopwatch')))
     .toBe(true);
   // Click the "stopwatch" option in the dropdown: the host commits the
-  // selection and the component navigates (the URL changes, the page reloads).
+  // selection. The picker updates; the dialog stays open (no navigation).
   let lines = await bufferLines(page);
   const swRow = lines.findIndex((l) => l.includes('stopwatch'));
   const swCol = lines[swRow].indexOf('stopwatch');
   const sc = await cellCenter(page, swCol + 4, swRow);
   await page.mouse.click(sc.x, sc.y);
+  // The dialog is still open (no navigation): its title is in the buffer. A
+  // navigation would have reloaded the page and removed it.
+  await expect
+    .poll(async () => (await bufferLines(page)).some((l) => l.includes('switch demo')))
+    .toBe(true);
+  // Tab to the apply button (the picker loses focus, closing the dropdown),
+  // then Enter activates it: the component navigates (the URL changes, the
+  // page reloads).
+  await press(page, 'Tab');
+  await press(page, 'Enter');
   // Navigation: the page reloads with the stopwatch demo. `terminalText`
   // throws during the navigation transition (the execution context is
   // destroyed), so swallow it until the new page settles.

@@ -84,9 +84,10 @@ function defineDesktopTests(url) {
   });
 
   // The switcher trigger (id 8): a clickable container in the menu bar.
-  // Clicking it opens the switcher dialog (id 30): a title and three pickers
-  // — the host, the producer, and the demo, each under its label. The host
-  // draws its own close mark in the panel's top-right corner.
+  // Clicking it opens the switcher dialog (id 30): a title, three pickers
+  // (the host, the producer, and the demo, each under its label), and an
+  // apply button. The host draws its own close mark in the panel's top-right
+  // corner.
   test('the switcher trigger opens the dialog; the host close mark closes it', async ({ page }) => {
     await expect(page.locator('#app [data-id="8"]')).toHaveText('switch demo');
     await page.locator('#app [data-id="8"]').click();
@@ -112,13 +113,16 @@ function defineDesktopTests(url) {
     await expect(page.locator('#app .waui-dialog')).toHaveCount(0);
   });
 
-  // Selecting any picker calls navigate with the three current values (the
-  // WIT's host, demo, producer order); the web host reloads the page to the
-  // chosen demo and producer.
-  test('a switcher picker selection navigates the page', async ({ page }) => {
+  // Selecting a picker updates that picker only; the apply button (34) calls
+  // navigate with the three current values (the WIT's host, demo, producer
+  // order), and the web host reloads the page to the chosen demo and producer.
+  test('a switcher apply click navigates the page', async ({ page }) => {
     await page.locator('#app [data-id="8"]').click();
     const demo = page.locator('#app .waui-dialog select[data-id="33"]');
     await demo.selectOption({ index: 0 }); // counter
+    // The selection updates the picker; the dialog stays open. The apply
+    // button performs the navigation.
+    await page.locator('#app [data-id="34"]').click();
     await page.waitForURL(/demo=counter&producer=/);
     // The reloaded page is the counter demo (its readout, at zero).
     await expect(page.locator('[data-id="3"]')).toHaveText('0');

@@ -115,29 +115,26 @@ function mutation(m) {
   expect(counter.zero(counterProd));
 
   // The switcher: the trigger (8) opens the dialog (30 and its pickers). A
-  // picker selection updates that picker and navigates to the three current
-  // values (the WIT's host, demo, producer order). The backdrop (30) closes
-  // it (as does the host's close mark).
+  // picker selection updates that picker only; the apply button (34)
+  // navigates to the three current values (the WIT's host, demo, producer
+  // order). The backdrop (30) closes it (as does the host's close mark).
   app.click(8);
   expect(counter.switcherOpen(counterProd));
 
   app.select(32, 1); // producer: as
-  assert.deepEqual(navigated, [['web', 'counter', 'as']]);
+  assert.deepEqual(navigated, []);
   expect(counter.switcherOpen(counterProd, { producer: 1 }));
 
   app.select(33, 1); // demo: stopwatch
-  assert.deepEqual(navigated, [
-    ['web', 'counter', 'as'],
-    ['web', 'stopwatch', 'as'],
-  ]);
+  assert.deepEqual(navigated, []);
   expect(counter.switcherOpen(counterProd, { producer: 1, demo: 1 }));
 
   app.select(31, 1); // host: tui
-  assert.deepEqual(navigated, [
-    ['web', 'counter', 'as'],
-    ['web', 'stopwatch', 'as'],
-    ['tui', 'stopwatch', 'as'],
-  ]);
+  assert.deepEqual(navigated, []);
+  expect(counter.switcherOpen(counterProd, { host: 1, producer: 1, demo: 1 }));
+
+  app.click(34);
+  assert.deepEqual(navigated, [['tui', 'stopwatch', 'as']]);
   expect(counter.switcherOpen(counterProd, { host: 1, producer: 1, demo: 1 }));
 
   app.click(30);
@@ -218,29 +215,29 @@ function mutation(m) {
   assert.deepEqual(view(), stopwatch.idle(stopwatchProd));
 
   // The switcher: the trigger (8) opens the dialog (30 and its pickers). A
-  // picker selection updates that picker and navigates to the three current
-  // values (the WIT's host, demo, producer order). The backdrop (30) closes
-  // it (as does the host's close mark).
+  // picker selection updates that picker only; the apply button (34)
+  // navigates to the three current values (the WIT's host, demo, producer
+  // order). The backdrop (30) closes it (as does the host's close mark).
   app.click(8);
   assert.deepEqual(view(), stopwatch.switcherOpen(stopwatchProd));
 
   app.select(32, 1); // producer: as
-  assert.deepEqual(navigated, [['web', 'stopwatch', 'as']]);
+  assert.deepEqual(navigated, []);
   assert.deepEqual(view(), stopwatch.switcherOpen(stopwatchProd, { producer: 1 }));
 
   app.select(33, 2); // demo: todo
-  assert.deepEqual(navigated, [
-    ['web', 'stopwatch', 'as'],
-    ['web', 'todo', 'as'],
-  ]);
+  assert.deepEqual(navigated, []);
   assert.deepEqual(view(), stopwatch.switcherOpen(stopwatchProd, { producer: 1, demo: 2 }));
 
   app.select(31, 1); // host: tui
-  assert.deepEqual(navigated, [
-    ['web', 'stopwatch', 'as'],
-    ['web', 'todo', 'as'],
-    ['tui', 'todo', 'as'],
-  ]);
+  assert.deepEqual(navigated, []);
+  assert.deepEqual(
+    view(),
+    stopwatch.switcherOpen(stopwatchProd, { host: 1, producer: 1, demo: 2 }),
+  );
+
+  app.click(34);
+  assert.deepEqual(navigated, [['tui', 'todo', 'as']]);
   assert.deepEqual(
     view(),
     stopwatch.switcherOpen(stopwatchProd, { host: 1, producer: 1, demo: 2 }),
@@ -323,29 +320,26 @@ function mutation(m) {
   assert.deepEqual(view(), todo.seeded(todoProd));
 
   // The switcher: the trigger (8) opens the dialog (30 and its pickers). A
-  // picker selection updates that picker and navigates to the three current
-  // values (the WIT's host, demo, producer order). The backdrop (30) closes
-  // it (as does the host's close mark).
+  // picker selection updates that picker only; the apply button (34)
+  // navigates to the three current values (the WIT's host, demo, producer
+  // order). The backdrop (30) closes it (as does the host's close mark).
   app.click(8);
   assert.deepEqual(view(), todo.switcherOpen(todoProd));
 
   app.select(32, 1); // producer: as
-  assert.deepEqual(navigated, [['web', 'todo', 'as']]);
+  assert.deepEqual(navigated, []);
   assert.deepEqual(view(), todo.switcherOpen(todoProd, { producer: 1 }));
 
   app.select(33, 0); // demo: counter
-  assert.deepEqual(navigated, [
-    ['web', 'todo', 'as'],
-    ['web', 'counter', 'as'],
-  ]);
+  assert.deepEqual(navigated, []);
   assert.deepEqual(view(), todo.switcherOpen(todoProd, { producer: 1, demo: 0 }));
 
   app.select(31, 1); // host: tui
-  assert.deepEqual(navigated, [
-    ['web', 'todo', 'as'],
-    ['web', 'counter', 'as'],
-    ['tui', 'counter', 'as'],
-  ]);
+  assert.deepEqual(navigated, []);
+  assert.deepEqual(view(), todo.switcherOpen(todoProd, { host: 1, producer: 1, demo: 0 }));
+
+  app.click(34);
+  assert.deepEqual(navigated, [['tui', 'counter', 'as']]);
   assert.deepEqual(view(), todo.switcherOpen(todoProd, { host: 1, producer: 1, demo: 0 }));
 
   app.click(30);
@@ -518,29 +512,26 @@ function mutation(m) {
   );
 
   // The switcher: the trigger (8) opens the dialog (30 and its pickers). A
-  // picker selection updates that picker and navigates to the three current
-  // values (the WIT's host, demo, producer order). The backdrop (30) closes
-  // it (as does the host's close mark).
+  // picker selection updates that picker only; the apply button (34)
+  // navigates to the three current values (the WIT's host, demo, producer
+  // order). The backdrop (30) closes it (as does the host's close mark).
   app.click(8);
   assert.deepEqual(view(), desktop.switcherOpen(desktopProd));
 
   app.select(32, 1); // producer: as
-  assert.deepEqual(navigated, [['web', 'desktop', 'as']]);
+  assert.deepEqual(navigated, []);
   assert.deepEqual(view(), desktop.switcherOpen(desktopProd, { producer: 1 }));
 
   app.select(33, 0); // demo: counter
-  assert.deepEqual(navigated, [
-    ['web', 'desktop', 'as'],
-    ['web', 'counter', 'as'],
-  ]);
+  assert.deepEqual(navigated, []);
   assert.deepEqual(view(), desktop.switcherOpen(desktopProd, { producer: 1, demo: 0 }));
 
   app.select(31, 1); // host: tui
-  assert.deepEqual(navigated, [
-    ['web', 'desktop', 'as'],
-    ['web', 'counter', 'as'],
-    ['tui', 'counter', 'as'],
-  ]);
+  assert.deepEqual(navigated, []);
+  assert.deepEqual(view(), desktop.switcherOpen(desktopProd, { host: 1, producer: 1, demo: 0 }));
+
+  app.click(34);
+  assert.deepEqual(navigated, [['tui', 'counter', 'as']]);
   assert.deepEqual(view(), desktop.switcherOpen(desktopProd, { host: 1, producer: 1, demo: 0 }));
 
   app.click(30);
@@ -587,7 +578,7 @@ function mutation(m) {
 
 // The navigate import: the glue decodes three strings from guest memory and
 // fires the hook. The desktop block covers the demo-side path (the switcher's
-// pickers); this exercises the glue directly with a fake instance.
+// apply button); this exercises the glue directly with a fake instance.
 {
   const navigated = [];
   const hooks = { onNavigate: (h, d, p) => navigated.push([h, d, p]) };

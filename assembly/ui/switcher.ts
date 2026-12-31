@@ -18,7 +18,7 @@ import {
   SIZE_MEDIUM,
   SIZE_SMALL,
 } from '../abi/node';
-import { column, dialog as dialogBox, grid, picker, row, text, Widget } from './tree';
+import { button, column, dialog as dialogBox, grid, picker, row, text, Widget } from './tree';
 
 /// The switcher's option lists, in the order the pickers offer them: the
 /// hosts, the producers, and the demos (the desktop last).
@@ -38,12 +38,13 @@ export function trigger(): Widget {
 }
 
 /// The switcher dialog (id 30): a centered column over a backdrop (the host's
-/// rendering), present only while open. Its title, and a three-column grid
-/// (id 35) holding the three pickers — host (id 31), producer (id 32), demo
-/// (id 33), each under its label, in its own column (ids 36–38). The backdrop
-/// (id 30) closes it; the host draws its own close mark. `host`, `producer`,
-/// and `demo` are the current selections, 0-based. Selecting a picker
-/// navigates to the chosen (host, demo, producer).
+/// rendering), present only while open. Its title, a three-column grid (id 35)
+/// holding the three pickers — host (id 31), producer (id 32), demo (id 33),
+/// each under its label, in its own column (ids 36–38) — and the apply button
+/// (id 34). The backdrop (id 30) closes it; the host draws its own close mark.
+/// `host`, `producer`, and `demo` are the current selections, 0-based.
+/// Selecting a picker updates that picker; the apply button navigates to the
+/// chosen (host, demo, producer).
 export function dialog(host: i32, producer: i32, demo: i32): Widget {
   const hostCol = column([
     text('host', COLOR_DIM, SIZE_SMALL),
@@ -67,5 +68,6 @@ export function dialog(host: i32, producer: i32, demo: i32): Widget {
   const kids: Widget[] = [];
   kids.push(text('switch demo', COLOR_ACCENT, SIZE_LARGE));
   kids.push(gridW);
+  kids.push(button('apply', COLOR_ACCENT, SIZE_MEDIUM).id(34));
   return dialogBox(DIRECTION_COLUMN, ALIGN_CENTER, kids).id(30);
 }

@@ -21,12 +21,13 @@ pub fn trigger() -> Tree {
 }
 
 /// The switcher dialog (id 30): a centered column over a backdrop (the host's
-/// rendering), present only while open. Its title, and a three-column grid
-/// (id 35) holding the three pickers — host (id 31), producer (id 32), demo
-/// (id 33), each under its label, in its own column (ids 36–38). The backdrop
-/// (id 30) closes it; the host draws its own close mark. `host`, `producer`,
-/// and `demo` are the current selections, 0-based. Selecting a picker
-/// navigates to the chosen (host, demo, producer).
+/// rendering), present only while open. Its title, a three-column grid (id 35)
+/// holding the three pickers — host (id 31), producer (id 32), demo (id 33),
+/// each under its label, in its own column (ids 36–38) — and the apply button
+/// (id 34). The backdrop (id 30) closes it; the host draws its own close mark.
+/// `host`, `producer`, and `demo` are the current selections, 0-based.
+/// Selecting a picker updates that picker; the apply button navigates to the
+/// chosen (host, demo, producer).
 pub fn dialog(host: u32, producer: u32, demo: u32) -> Tree {
     let host_col = Tree::column(vec![
         Tree::text("host", Style::new(Color::Dim, Size::Small)),
@@ -66,9 +67,11 @@ pub fn dialog(host: u32, producer: u32, demo: u32) -> Tree {
         .columns(3)
         .gap(8)
         .align(Align::Center);
+    let apply = Tree::button("apply", Style::new(Color::Accent, Size::Medium)).id(34);
     let children = vec![
         Tree::text("switch demo", Style::new(Color::Accent, Size::Large)),
         grid,
+        apply,
     ];
     Tree::dialog(Direction::Column, Align::Center, children).id(30)
 }

@@ -319,9 +319,10 @@ function addEntry(): void {
 export function onclick(id: i32): void {
   // → `on-click` after the export rename
   // The switcher: the trigger (8) opens its dialog, the dialog (its backdrop,
-  // or the host's close mark) closes itself; the pickers (31, 32, 33) report
-  // through `on-select` — the arms keep a click on one out of the
-  // row-children logic below.
+  // or the host's close mark) closes itself, the apply button (34) navigates
+  // to the three current selections; the pickers (31, 32, 33) report through
+  // `on-select` — the arms keep a click on one out of the row-children logic
+  // below.
   if (id == 8) {
     switcherOpen = 1;
     return;
@@ -331,6 +332,10 @@ export function onclick(id: i32): void {
     return;
   }
   if (id == 31 || id == 32 || id == 33) return;
+  if (id == 34) {
+    navigate(HOSTS[switcherHost], DEMOS[switcherDemo], PRODUCERS[switcherProducer]);
+    return;
+  }
   if (id == ADD) {
     addEntry();
     return;
@@ -400,8 +405,8 @@ export function oninputsubmit(id: i32): void {
 }
 
 // → `on-select` after the export rename. The switcher's pickers (host 31,
-// producer 32, demo 33): update the selection, then navigate to the chosen
-// (host, demo, producer).
+// producer 32, demo 33): update the tracked selection; the apply button (34)
+// navigates.
 export function onselect(id: i32, index: i32): void {
   if (id == 31) {
     switcherHost = index;
@@ -412,7 +417,6 @@ export function onselect(id: i32, index: i32): void {
   } else {
     return;
   }
-  navigate(HOSTS[switcherHost], DEMOS[switcherDemo], PRODUCERS[switcherProducer]);
 }
 
 // → `on-tick` after the export rename.

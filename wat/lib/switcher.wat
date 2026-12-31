@@ -111,23 +111,20 @@
 )
 
 ;; A picker selection: the switcher's three pickers (31 host, 32 producer,
-;; 33 demo) each update their selection, then the world's `navigate` (with
-;; all three current values, the WIT's host/demo/producer order).
+;; 33 demo) each update their selection; the apply button (34, in each demo's
+;; on-click) navigates.
 (func (export "on-select") (param $id i32) (param $index i32)
   (if (i32.eq (local.get $id) (i32.const 31))
     (then
       (global.set $switcher-host (local.get $index))
-      (call $navigate-switcher)
       (return)))
   (if (i32.eq (local.get $id) (i32.const 32))
     (then
       (global.set $switcher-producer (local.get $index))
-      (call $navigate-switcher)
       (return)))
   (if (i32.eq (local.get $id) (i32.const 33))
     (then
       (global.set $switcher-demo (local.get $index))
-      (call $navigate-switcher)
       (return)))
 )
 

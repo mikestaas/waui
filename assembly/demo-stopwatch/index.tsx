@@ -171,13 +171,18 @@ export function changes(): i32 {
 export function onclick(id: i32): void {
   // → `on-click` after the export rename
   // The switcher: the trigger (8) opens its dialog, the dialog (its backdrop,
-  // or the host's close mark) closes itself.
+  // or the host's close mark) closes itself, the apply button (34) navigates
+  // to the three current selections.
   if (id == 8) {
     switcherOpen = 1;
     return;
   }
   if (id == 30) {
     switcherOpen = 0;
+    return;
+  }
+  if (id == 34) {
+    navigate(HOSTS[switcherHost], DEMOS[switcherDemo], PRODUCERS[switcherProducer]);
     return;
   }
   if (id != BUTTON) return;
@@ -208,8 +213,8 @@ export function ontext(_id: i32, _ptr: i32, _len: i32): void {
 export function oninputsubmit(_id: i32): void {}
 
 // → `on-select` after the export rename. The switcher's pickers (host 31,
-// producer 32, demo 33): update the selection, then navigate to the chosen
-// (host, demo, producer).
+// producer 32, demo 33): update the tracked selection; the apply button (34)
+// navigates.
 export function onselect(id: i32, index: i32): void {
   if (id == 31) {
     switcherHost = index;
@@ -220,7 +225,6 @@ export function onselect(id: i32, index: i32): void {
   } else {
     return;
   }
-  navigate(HOSTS[switcherHost], DEMOS[switcherDemo], PRODUCERS[switcherProducer]);
 }
 
 // → `on-double-click` after the export rename. A double-click on the switcher

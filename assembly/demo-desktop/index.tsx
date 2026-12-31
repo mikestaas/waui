@@ -685,7 +685,8 @@ export function changes(): i32 {
 
 /// A single click: the switcher trigger (8) opens its dialog, the help
 /// trigger (9) opens the help dialog, a dialog (its backdrop, or the host's
-/// close mark) closes itself, the close marker closes its window; a tile
+/// close mark) closes itself, the switcher's apply button (34) navigates to
+/// the three current selections, the close marker closes its window; a tile
 /// selects it (its ring).
 export function onclick(id: i32): void {
   if (id == 8) {
@@ -702,6 +703,10 @@ export function onclick(id: i32): void {
   }
   if (id == 30) {
     switcherOpen = 0;
+    return;
+  }
+  if (id == 34) {
+    navigate(HOSTS[switcherHost], DEMOS[switcherDemo], PRODUCERS[switcherProducer]);
     return;
   }
   const wi = findWindowNode(id);
@@ -875,8 +880,8 @@ export function ontext(_id: i32, ptr: i32, len: i32): void {
 export function oninputsubmit(_id: i32): void {}
 
 // → `on-select` after the export rename. The switcher's pickers (host 31,
-// producer 32, demo 33): update the selection, then navigate to the chosen
-// (host, demo, producer).
+// producer 32, demo 33): update the tracked selection; the apply button (34)
+// navigates.
 export function onselect(id: i32, index: i32): void {
   if (id == 31) {
     switcherHost = index;
@@ -887,7 +892,6 @@ export function onselect(id: i32, index: i32): void {
   } else {
     return;
   }
-  navigate(HOSTS[switcherHost], DEMOS[switcherDemo], PRODUCERS[switcherProducer]);
 }
 
 export function ontick(): void {}

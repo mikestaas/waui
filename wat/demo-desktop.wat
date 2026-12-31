@@ -180,6 +180,8 @@
   (data $sw-host-label (i32.const 65896) "host")
   (data $sw-producer-label (i32.const 65900) "producer")
   (data $sw-demo-label (i32.const 65908) "demo")
+  ;; The switcher's apply button label.
+  (data $sw-apply (i32.const 65912) "apply")
 
   ;; ======================================================== the functions
   ;; The host's viewport, into $vp-w/$vp-h. The return buffer is
@@ -418,10 +420,10 @@
       (then (local.set $total
         (i32.add (local.get $total) (i32.add (i32.const 5) (call $is-tui-host))))))
     ;; The switcher dialog, when open: itself, its title, its picker grid and
-    ;; its three columns, its three labels, and its three pickers (twelve); the
-    ;; host draws its own close mark.
+    ;; its three columns, its three labels, its three pickers, and its apply
+    ;; button (thirteen); the host draws its own close mark.
     (if (global.get $switcher-open)
-      (then (local.set $total (i32.add (local.get $total) (i32.const 12)))))
+      (then (local.set $total (i32.add (local.get $total) (i32.const 13)))))
     (local.get $total)
   )
   ;; The desktop's whole export, as a flat, pre-ordered list: the root
@@ -1125,7 +1127,20 @@
             (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
             (i32.const 0)
             (i32.const 0)
-            (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-demo)))
+            (ref.null $bytes) (ref.null $bytes) (i32.const 1) (local.get $opts) (global.get $switcher-demo))
+        (local.set $pos (i32.add (local.get $pos) (i32.const 1))))
+        ;; The apply button (34): accent, medium.
+        (array.set $flats (local.get $arr) (local.get $pos)
+          (struct.new $flat
+            (i32.const 1) (i32.const 34) (i32.const 30)
+            (i32.const 1) (i32.const 1) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+            (i32.const 0)
+            (i32.const 0)
+            (call $label (i32.const 65912) (i32.const 5)) (ref.null $bytes) (i32.const 2) (ref.null $opt-list) (i32.const 0)))
         (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
     (local.get $arr)
   )
@@ -1935,7 +1950,8 @@
     (local $i i32)
     (local $entries (ref null $entries))
     ;; The switcher's trigger (8) opens the dialog; its backdrop (30) closes
-    ;; it (or the host's close mark).
+    ;; it (or the host's close mark); its apply button (34) navigates to the
+    ;; three current selections.
     (if (i32.eq (local.get $id) (i32.const 8))
       (then
         (global.set $switcher-open (i32.const 1))
@@ -1943,6 +1959,10 @@
     (if (i32.eq (local.get $id) (i32.const 30))
       (then
         (global.set $switcher-open (i32.const 0))
+        (return)))
+    (if (i32.eq (local.get $id) (i32.const 34))
+      (then
+        (call $navigate-switcher)
         (return)))
     ;; The help trigger (9) opens the dialog; its backdrop (10) closes it (or
     ;; the host's close mark).

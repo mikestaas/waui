@@ -177,7 +177,8 @@ impl Guest for Counter {
     }
 
     // A single click: the switcher trigger (8) opens its dialog, the dialog
-    // (its backdrop, or the host's close mark) closes itself; the + and -
+    // (its backdrop, or the host's close mark) closes itself, the apply
+    // button (34) navigates to the three current selections; the + and -
     // buttons move the value.
     fn on_click(id: u32) {
         match id {
@@ -187,6 +188,11 @@ impl Guest for Counter {
             }
             30 => {
                 SWITCHER_OPEN.store(false, Ordering::SeqCst);
+                return;
+            }
+            34 => {
+                let (h, p, d) = switcher_selections();
+                navigate(HOSTS[h as usize], DEMOS[d as usize], PRODUCERS[p as usize]);
                 return;
             }
             _ => {}
@@ -209,7 +215,7 @@ impl Guest for Counter {
     fn on_input_submit(_id: u32) {}
 
     // The switcher's pickers (host 31, producer 32, demo 33): update the
-    // selection, then navigate to the chosen (host, demo, producer).
+    // tracked selection; the apply button (34) navigates.
     fn on_select(id: u32, index: u32) {
         match id {
             31 => SWITCHER_HOST.store(index, Ordering::SeqCst),
@@ -217,8 +223,6 @@ impl Guest for Counter {
             33 => SWITCHER_DEMO.store(index, Ordering::SeqCst),
             _ => return,
         }
-        let (h, p, d) = switcher_selections();
-        navigate(HOSTS[h as usize], DEMOS[d as usize], PRODUCERS[p as usize]);
     }
 
     fn on_tick() {}

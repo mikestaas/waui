@@ -315,7 +315,8 @@ impl Guest for TodoList {
 
     fn on_click(id: u32) {
         // The switcher: the trigger (8) opens its dialog, the dialog (its
-        // backdrop, or the host's close mark) closes itself, and the pickers
+        // backdrop, or the host's close mark) closes itself, the apply button
+        // (34) navigates to the three current selections, and the pickers
         // (31-33) report their choice through `on-select` (a no-op here —
         // without the arms, 31 and 33 would hit the row-children logic below
         // and underflow).
@@ -329,6 +330,11 @@ impl Guest for TodoList {
                 return;
             }
             31 | 32 | 33 => return,
+            34 => {
+                let (h, p, d) = switcher_selections();
+                navigate(HOSTS[h as usize], DEMOS[d as usize], PRODUCERS[p as usize]);
+                return;
+            }
             _ => {}
         }
         // The add button: the shared add action (also the input's enter). It
@@ -402,7 +408,7 @@ impl Guest for TodoList {
     }
 
     // The switcher's pickers (host 31, producer 32, demo 33): update the
-    // selection, then navigate to the chosen (host, demo, producer).
+    // tracked selection; the apply button (34) navigates.
     fn on_select(id: u32, index: u32) {
         match id {
             31 => SWITCHER_HOST.store(index, Ordering::SeqCst),
@@ -410,8 +416,6 @@ impl Guest for TodoList {
             33 => SWITCHER_DEMO.store(index, Ordering::SeqCst),
             _ => return,
         }
-        let (h, p, d) = switcher_selections();
-        navigate(HOSTS[h as usize], DEMOS[d as usize], PRODUCERS[p as usize]);
     }
 
     fn on_tick() {}
