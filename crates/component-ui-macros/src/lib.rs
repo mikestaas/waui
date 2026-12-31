@@ -43,6 +43,7 @@ pub fn to_node(input: TokenStream) -> TokenStream {
                     parent,
                     label: b.label.clone(),
                     style: style(b.style),
+                    subtle: b.subtle,
                 }}),
                 component_ui::Tree::Input(i) => {wit}::Node::Input({wit}::Input {{
                     id: i.id,

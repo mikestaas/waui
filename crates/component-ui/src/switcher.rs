@@ -1,4 +1,4 @@
-use crate::{Align, Color, Cursor, Direction, Size, Style, Tree};
+use crate::{Align, Color, Direction, Size, Style, Tree};
 
 /// The switcher's option lists, in the order the pickers offer them: the
 /// hosts, the producers, and the demos (the desktop last).
@@ -6,18 +6,13 @@ pub const HOSTS: [&str; 3] = ["web", "tui", "iced"];
 pub const PRODUCERS: [&str; 3] = ["rust", "as", "wat"];
 pub const DEMOS: [&str; 4] = ["counter", "stopwatch", "todo", "desktop"];
 
-/// The switcher's trigger (id 8): a container (the id, the hit area) around
-/// an id-less "switch demo" label, with a pointer cursor. A container, not a
-/// link: a link's activation is the host's, never reported, so it could not
-/// open the dialog.
+/// The switcher's trigger (id 8): a subtle button, "switch demo". A button,
+/// not a link: a link's activation is the host's, never reported, so it could
+/// not open the dialog.
 pub fn trigger() -> Tree {
-    Tree::row(vec![Tree::text(
-        "switch demo",
-        Style::new(Color::Dim, Size::Small),
-    )])
-    .id(8)
-    .align(Align::Center)
-    .cursor(Cursor::Pointer)
+    Tree::button("switch demo", Style::new(Color::Accent, Size::Small))
+        .id(8)
+        .subtle()
 }
 
 /// The switcher dialog (id 30): a centered column over a backdrop (the host's

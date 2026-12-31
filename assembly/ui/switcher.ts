@@ -12,13 +12,12 @@ import {
   COLOR_ACCENT,
   COLOR_DIM,
   COLOR_NEUTRAL,
-  CURSOR_POINTER,
   DIRECTION_COLUMN,
   SIZE_LARGE,
   SIZE_MEDIUM,
   SIZE_SMALL,
 } from '../abi/node';
-import { button, column, dialog as dialogBox, grid, picker, row, text, Widget } from './tree';
+import { button, column, dialog as dialogBox, grid, picker, text, Widget } from './tree';
 
 /// The switcher's option lists, in the order the pickers offer them: the
 /// hosts, the producers, and the demos (the desktop last).
@@ -26,15 +25,11 @@ export const HOSTS: string[] = ['web', 'tui', 'iced'];
 export const PRODUCERS: string[] = ['rust', 'as', 'wat'];
 export const DEMOS: string[] = ['counter', 'stopwatch', 'todo', 'desktop'];
 
-/// The switcher's trigger (id 8): a container (the id, the hit area) around
-/// an id-less "switch demo" label, with a pointer cursor. A container, not a
-/// link: a link's activation is the host's, never reported, so it could not
-/// open the dialog.
+/// The switcher's trigger (id 8): a subtle button, "switch demo". A button,
+/// not a link: a link's activation is the host's, never reported, so it could
+/// not open the dialog.
 export function trigger(): Widget {
-  return row([text('switch demo', COLOR_DIM, SIZE_SMALL)])
-    .id(8)
-    .align(ALIGN_CENTER)
-    .cursor(CURSOR_POINTER);
+  return button('switch demo', COLOR_ACCENT, SIZE_SMALL).id(8).subtle();
 }
 
 /// The switcher dialog (id 30): a centered column over a backdrop (the host's

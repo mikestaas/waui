@@ -4418,7 +4418,7 @@ fn map_tree<'a>(
             }
             text.into()
         }
-        Tree::Button(id, label, style) => {
+        Tree::Button(id, label, style, subtle) => {
             // The label carries the component's style; the button chrome
             // matches the web page (theme.rs) — a host concern, like the
             // TUI's focus ring. The page's 6px/16px padding.
@@ -4431,18 +4431,26 @@ fn map_tree<'a>(
             // same). A button with no id is display-only, so it is never
             // focused.
             let ringed = id.is_some_and(|id| focused_here(focus, surface, id));
-            let mut button = widget::button(label)
-                .padding(iced::Padding {
+            // A subtle button is link-like: no fill, no frame, no padding.
+            let mut button = widget::button(label).style(if *subtle {
+                if ringed {
+                    theme::button_style_subtle_ringed
+                } else {
+                    theme::button_style_subtle
+                }
+            } else if ringed {
+                theme::button_style_ringed
+            } else {
+                theme::button_style
+            });
+            if !*subtle {
+                button = button.padding(iced::Padding {
                     top: 6.0,
                     right: 16.0,
                     bottom: 6.0,
                     left: 16.0,
-                })
-                .style(if ringed {
-                    theme::button_style_ringed
-                } else {
-                    theme::button_style
                 });
+            }
             // A button with no id is display-only.
             if let Some(id) = id {
                 button = button.on_press(Message::Click(surface, *id));
@@ -4809,6 +4817,7 @@ mod cursor_tests {
                         color: WColor::Neutral,
                         size: WSize::Medium,
                     },
+                    false,
                 ),
             ],
         );
@@ -4930,6 +4939,7 @@ mod focus_tests {
                 color: WColor::Neutral,
                 size: WSize::Medium,
             },
+            false,
         )
     }
 
@@ -5040,6 +5050,7 @@ mod focus_tests {
                         color: WColor::Neutral,
                         size: WSize::Medium,
                     },
+                    false,
                 ),
                 Tree::Input(
                     None,

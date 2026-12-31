@@ -277,8 +277,8 @@ pub enum Tree {
     /// (content, the component's semantic style)
     Text(String, Style),
     /// (widget id — `None` for a display-only button a component did not
-    /// give an id, label, style)
-    Button(Option<u32>, String, Style),
+    /// give an id, label, style, whether it is subtle)
+    Button(Option<u32>, String, Style, bool),
     /// (widget id — `None` for an input a component did not give an id, the
     /// input's content, the field's width in characters — `0` is the host's
     /// default, style)
@@ -337,7 +337,7 @@ fn node_parent(node: &Node) -> Option<u32> {
 fn to_tree(node: &Node) -> Tree {
     match node {
         Node::Text(t) => Tree::Text(t.content.clone(), t.style),
-        Node::Button(b) => Tree::Button(b.id, b.label.clone(), b.style),
+        Node::Button(b) => Tree::Button(b.id, b.label.clone(), b.style, b.subtle),
         Node::Input(i) => Tree::Input(i.id, i.content.clone(), i.width, i.style),
         Node::Image(i) => Tree::Image(i.id, i.src.clone(), i.width, i.height),
         Node::Link(l) => Tree::Link(l.id, l.label.clone(), l.href.clone(), l.style),
@@ -574,6 +574,7 @@ mod tests {
             parent,
             label: label.to_string(),
             style: style(Color::Positive, Size::Medium),
+            subtle: false,
         })
     }
 

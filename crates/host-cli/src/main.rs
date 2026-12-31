@@ -165,10 +165,15 @@ fn render(node: &Tree, depth: usize, out: &mut String) {
         Tree::Text(content, _) => {
             out.push_str(&format!("{indent}\"{content}\"\n"));
         }
-        Tree::Button(id, label, _) => {
-            // A button with no id is display-only; no id prefix.
+        Tree::Button(id, label, _, subtle) => {
+            // A button with no id is display-only; no id prefix. A subtle
+            // button is frameless: no brackets.
             let id = id.map_or_else(String::new, |i| format!("{i}: "));
-            out.push_str(&format!("{indent}[{id}{label}]\n"));
+            if *subtle {
+                out.push_str(&format!("{indent}{id}{label}\n"));
+            } else {
+                out.push_str(&format!("{indent}[{id}{label}]\n"));
+            }
         }
         Tree::Input(id, content, _, _) => {
             // The quotes mark an editable field (a button's label has none);

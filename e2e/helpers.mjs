@@ -99,10 +99,13 @@ export async function domTree(page, { panelHandles = [] } = {}) {
           const field = kind === 'button' ? 'label' : 'content';
           const value = kind === 'input' ? el.value : el.textContent;
           const style = `style:${token(c, 'waui-', colors, 'neutral')}:${token(c, 'waui-', sizes, 'medium')}`;
+          // A subtle button (the waui-subtle class web/app.js adds): the
+          // conditional token, as in the selftest's string.
+          const subtle = kind === 'button' && c.contains('waui-subtle') ? ',subtle:1' : '';
           // The input's width (data-width, set by web/app.js); the other
           // leaves carry none in the selftest's string.
           const width = kind === 'input' ? `,width:${Number(el.dataset.width ?? 0)}` : '';
-          s = `${kind}{id:${id},parent:${parentId},${field}:"${value}",${style}${width}}`;
+          s = `${kind}{id:${id},parent:${parentId},${field}:"${value}",${style}${subtle}${width}}`;
         } else if (c.contains('waui-link')) {
           // A link: the label (its text) and the target (the raw `href`
           // attribute, as app.js sets it), plus the style tokens.
@@ -265,8 +268,8 @@ export const desktopPages = [
 
 // Wait for the desktop page's grid to populate (the boot is async: the
 // demos are pre-compiled, then the component runs). The tiles are the
-// cursor-pointer nodes in the grid area (id 6); the menu bar's help trigger
-// (id 9) is also a pointer node, so scope to the grid to select the tiles.
+// cursor-pointer nodes in the grid area (id 6); a window's close marker is
+// also a pointer node, so scope to the grid to select the tiles.
 export async function loadDesktop(page, path) {
   await page.goto(path);
   await page.locator('#app [data-id="6"] .waui-cursor-pointer').first().waitFor();

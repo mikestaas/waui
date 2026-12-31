@@ -669,7 +669,12 @@ pub fn width_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
         Tree::Text(content, _) => content.chars().count() as u16,
         // A link is its label: the href is the host's, not the layout's.
         Tree::Link(_, label, _, _) => label.chars().count() as u16,
-        Tree::Button(_, label, _) => label.chars().count() as u16 + 2, // borders
+        // A subtle button is frameless; a normal button adds its two border
+        // columns.
+        Tree::Button(_, label, _, subtle) => {
+            let borders = if *subtle { 0 } else { 2 };
+            label.chars().count() as u16 + borders
+        }
         // Framed like a button: the field's width — the component's
         // character count, or the content's when it is `0` — plus its two
         // border columns. Content past the width clips, like a field.
@@ -788,8 +793,14 @@ pub fn height_of(node: &Tree, has_registry: bool, in_window: bool) -> u16 {
     match node {
         Tree::Text(..) => 1,
         Tree::Link(..) => 1,
-        Tree::Button(..) => 3, // border top, label, border bottom
-        Tree::Input(..) => 3,  // border top, content, border bottom
+        Tree::Button(.., subtle) => {
+            if *subtle {
+                1
+            } else {
+                3
+            }
+        } // frameless vs. framed
+        Tree::Input(..) => 3, // border top, content, border bottom
         // A decoded image fills its slot; the placeholder, when the `src`
         // does not resolve, is framed within it.
         Tree::Image(_, _, _, height) => image_height(*height),
@@ -1494,7 +1505,7 @@ fn render(
                 area,
             );
         }
-        Tree::Button(id, label, style) => {
+        Tree::Button(id, label, style, subtle) => {
             // A display-only button (no id) can never be focused.
             let focused = *id == focus;
             // The component's semantic color is the button's base; the
@@ -1506,14 +1517,15 @@ fn render(
             } else {
                 node_style(style)
             };
-            let block = Block::default().borders(Borders::ALL).border_style(style);
-            frame.render_widget(
-                Paragraph::new(label.clone())
-                    .style(style)
-                    .alignment(Alignment::Center)
-                    .block(block),
-                area,
-            );
+            // A subtle button is frameless (a link-like label); a normal
+            // button takes its border box.
+            let mut para = Paragraph::new(label.clone())
+                .style(style)
+                .alignment(Alignment::Center);
+            if !*subtle {
+                para = para.block(Block::default().borders(Borders::ALL).border_style(style));
+            }
+            frame.render_widget(para, area);
         }
         Tree::Input(id, content, _, style) => {
             // A display-only field (no id) can never be focused. The

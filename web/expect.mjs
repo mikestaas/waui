@@ -49,13 +49,11 @@ function titleLine(producer, demo, rowId, linkId, chrome = {}, extra = []) {
 // column. The root is always id 1, so one token serves all three demos.
 const spacer = 'container{id:null,parent:1,dir:row,align:center,stretch:cross}';
 
-// The switcher's trigger (id 8): a container (the id, the hit area) around
-// an id-less "switch demo" label, with a pointer cursor. Web-host only: the
-// other hosts have no page to navigate to. A container, not a link: a link's
+// The switcher's trigger (id 8): a subtle button. Web-host only: the other
+// hosts have no page to navigate to. A button, not a link: a link's
 // activation is the host's, never reported, so it could not open the dialog.
 const switcherTrigger = (rowId) => [
-  `container{id:8,parent:${rowId},dir:row,align:center,cursor:pointer}`,
-  'text{id:null,parent:8,content:"switch demo",style:dim:small}',
+  `button{id:8,parent:${rowId},label:"switch demo",style:accent:small,subtle:1}`,
 ];
 
 // The id-less stretch spacer in the title line's extras: a row with
@@ -346,13 +344,11 @@ export const todo = {
 
 // The desktop (crates/demo-desktop, assembly/demo-desktop, wat/demo-desktop),
 // with an empty registry. The menu bar is the shared title line plus the demo
-// switcher (id 8: a container around its id-less label, web-host only), the
-// help trigger (id 9: a container around its id-less glyph), and the window
-// count; the grid area is empty.
+// switcher (id 8, web-host only), the help trigger (id 9), and the window
+// count; the grid area is empty. Both triggers are subtle buttons.
 const menuExtras = [
   ...switcherTrigger(2),
-  'container{id:9,parent:2,dir:row,align:center,cursor:pointer}',
-  'text{id:null,parent:9,content:"?",style:dim:small}',
+  'button{id:9,parent:2,label:"?",style:accent:small,subtle:1}',
   'container{id:3,parent:2,dir:row,align:center,stretch:main}',
   'text{id:4,parent:2,content:"0 windows",style:dim:small}',
 ];

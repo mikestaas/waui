@@ -238,6 +238,9 @@ pub struct Button {
     pub id: Option<u32>,
     pub label: String,
     pub style: Style,
+    /// A subtle, link-like appearance (no fill or frame; the host renders it
+    /// as an accent-toned label).
+    pub subtle: bool,
 }
 
 /// A single-line text input.
@@ -377,12 +380,14 @@ impl Tree {
         })
     }
 
-    /// A button (id-less until [`id`](Self::id) is called).
+    /// A button (id-less until [`id`](Self::id) is called; not subtle until
+    /// [`subtle`](Self::subtle) is called).
     pub fn button(label: impl Into<String>, style: Style) -> Self {
         Self::Button(Button {
             id: None,
             label: label.into(),
             style,
+            subtle: false,
         })
     }
 
@@ -564,6 +569,13 @@ impl Tree {
         self
     }
 
+    /// Mark a button subtle (a link-like appearance: no fill or frame; the
+    /// host renders it as an accent-toned label). A no-op on other nodes.
+    pub fn subtle(mut self) -> Self {
+        self.set_subtle(true);
+        self
+    }
+
     /// Replace a container's alignment (both axes). A no-op on a leaf.
     pub fn align(mut self, align: Align) -> Self {
         self.set_align(align);
@@ -712,6 +724,13 @@ impl Tree {
             Self::Image(_) => {}
             Self::Container(_) => {}
             Self::Dialog(_) => {}
+        }
+    }
+
+    /// Set a button's subtle appearance (in place). Other nodes have none.
+    pub fn set_subtle(&mut self, subtle: bool) {
+        if let Self::Button(b) = self {
+            b.subtle = subtle;
         }
     }
 
@@ -916,6 +935,7 @@ pub enum Flat {
         parent: Option<u32>,
         label: String,
         style: Style,
+        subtle: bool,
     },
     Input {
         id: Option<u32>,
@@ -1086,6 +1106,7 @@ fn flat(node: &Tree, parent: Option<u32>) -> Flat {
             parent,
             label: b.label.clone(),
             style: b.style,
+            subtle: b.subtle,
         },
         Tree::Input(i) => Flat::Input {
             id: i.id,
@@ -1263,6 +1284,7 @@ mod tests {
                 parent,
                 label: b.label.clone(),
                 style: b.style,
+                subtle: b.subtle,
             },
             Tree::Input(i) => Flat::Input {
                 id: i.id,

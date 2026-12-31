@@ -415,16 +415,9 @@ function menubar(nOpen: i32): Widget {
   if (hasPage()) {
     extra.push(trigger());
   }
-  // The help trigger as a container (the id, the hit area) around an id-less
-  // text, with a pointer cursor: a bare text is display-only on the iced/tui
-  // hosts and not a tab stop on the web host, but the container is a click
-  // target and a tab stop on every host.
-  extra.push(
-    row([text('?', COLOR_DIM, SIZE_SMALL)])
-      .id(9)
-      .align(ALIGN_CENTER)
-      .cursor(CURSOR_POINTER),
-  );
+  // The help trigger (id 9) as a subtle button: a click target and a tab stop
+  // on every host, where a bare text is display-only.
+  extra.push(button('?', COLOR_ACCENT, SIZE_SMALL).id(9).subtle());
   extra.push(row([]).id(3).stretch(STRETCH_MAIN));
   extra.push(text(`${nOpen} window${plural}`, COLOR_DIM, SIZE_SMALL).id(4).reserve(16));
   return title_line(2, host, 'desktop', PRODUCER, 5, extra)

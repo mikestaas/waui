@@ -142,8 +142,9 @@ function elFor(n, childrenOf, elements, inWindow = false) {
     }
   } else if (n.kind === 'button') {
     el = document.createElement('button');
-    // The component's semantic style, as token classes (see index.html).
-    el.className = `waui waui-button waui-${n.style.color} waui-${n.style.size}`;
+    // The component's semantic style, as token classes (see index.html); a
+    // subtle button (a link-like appearance) takes the waui-subtle class.
+    el.className = `waui waui-button waui-${n.style.color} waui-${n.style.size}${n.subtle ? ' waui-subtle' : ''}`;
     el.textContent = n.label;
     if (n.id !== null) elements.set(n.id, el);
   } else if (n.kind === 'input') {
@@ -301,7 +302,7 @@ function makeTreeRenderer(api, mount, inWindow = false) {
     if (!el) return false;
     if (n.kind === 'button') {
       el.textContent = n.label;
-      el.className = `waui waui-button waui-${n.style.color} waui-${n.style.size}`;
+      el.className = `waui waui-button waui-${n.style.color} waui-${n.style.size}${n.subtle ? ' waui-subtle' : ''}`;
     } else if (n.kind === 'text') {
       el.textContent = n.content;
       el.className = `waui waui-text waui-${n.style.color} waui-${n.style.size}`;

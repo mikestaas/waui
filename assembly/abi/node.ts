@@ -9,6 +9,7 @@
 //     [12]      parent option flag    [16..20)  parent
 //     text/button/input: [20..24) string pointer, [24..28) string length,
 //                         [28] style.color, [29] style.size
+//     button:     [30] subtle (1 = link-like: no fill or frame)
 //     image:      [20..24) src pointer, [24..28) src length,
 //                 [28..32) width, [32..36) height
 //     link:       [20..24) label pointer, [24..28) label length,
@@ -132,6 +133,7 @@ export function emitButton(
   len: i32,
   color: i32,
   size: i32,
+  subtle: i32,
 ): void {
   zero(rec, 64);
   store<i8>(rec + 0, TAG_BUTTON);
@@ -140,6 +142,7 @@ export function emitButton(
   store<i32>(rec + 24, len);
   store<i8>(rec + 28, color);
   store<i8>(rec + 29, size);
+  store<i8>(rec + 30, subtle);
 }
 
 /// An `input` node record at `rec` (64 bytes). The width is in characters.
@@ -321,11 +324,12 @@ export function emitChangedButton(
   len: i32,
   color: i32,
   size: i32,
+  subtle: i32,
   index: i32,
 ): void {
   zero(rec, 72);
   store<i32>(rec + 0, MUT_CHANGED);
-  emitButton(rec + 4, id, parent, str, len, color, size);
+  emitButton(rec + 4, id, parent, str, len, color, size, subtle);
   store<i32>(rec + 68, index);
 }
 

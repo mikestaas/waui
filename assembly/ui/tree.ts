@@ -120,6 +120,9 @@ export class Widget {
   _radius: i32 = RADIUS_NONE;
   _shadow: i32 = SHADOW_NONE;
   _cursor: i32 = CURSOR_DEFAULT;
+  /// A button's subtle, link-like appearance (no fill or frame); `0` = framed.
+  /// Buttons only. The storage is `_subtle`, set with `.subtle()`.
+  _subtle: i32 = 0;
   /// The grid's columns per row (`0` = the host's default). Inert on a row
   /// or column. The storage is `_columns`, set with `.columns()`.
   _columns: i32 = 0;
@@ -206,6 +209,13 @@ export class Widget {
   style(colorV: i32, sizeV: i32): this {
     this.color = colorV;
     this.size = sizeV;
+    return this;
+  }
+
+  /// Mark a button subtle (a link-like appearance: no fill or frame). A
+  /// no-op on other nodes.
+  subtle(): this {
+    this._subtle = 1;
     return this;
   }
 
@@ -705,6 +715,7 @@ class FlatRec {
   href: string = ''; // a link's target
   options: string[] = []; // a picker's option labels
   selected: i32 = 0; // a picker's selected index
+  subtle: i32 = 0; // a button's link-like appearance
 }
 
 /// The last export, as a flat list of records in depth-first pre-order — the
@@ -751,6 +762,7 @@ function flatten(w: Widget, parent: i32, out: FlatRec[]): void {
   r.href = w.hrefSrc;
   r.options = w.optionsSrc;
   r.selected = w._selected;
+  r.subtle = w._subtle;
   out.push(r);
   const id = w._id;
   const c = w.children;
@@ -817,6 +829,7 @@ function isChanged(w: Widget, parent: i32, first: i32, last: FlatRec[]): i32 {
       // The WIT's `width` is an input field; the other leaves carry 0.
       if (w.kind == TAG_INPUT) differs = differs || w._width != r.width;
       if (w.kind == TAG_LINK) differs = differs || w.hrefSrc != r.href;
+      if (w.kind == TAG_BUTTON) differs = differs || w._subtle != r.subtle;
     }
     return differs ? 1 : 0;
   }
@@ -870,7 +883,7 @@ function emitNode(w: Widget, parent: i32, index: i32, buf: i32, off: i32, isMuta
   if (kind == TAG_TEXT) {
     emitText(node, id, parent, w.labelPtr, w.labelLen, w.color, w.size);
   } else if (kind == TAG_BUTTON) {
-    emitButton(node, id, parent, w.labelPtr, w.labelLen, w.color, w.size);
+    emitButton(node, id, parent, w.labelPtr, w.labelLen, w.color, w.size, w._subtle);
   } else if (kind == TAG_INPUT) {
     emitInput(node, id, parent, w.labelPtr, w.labelLen, w.color, w.size, w._width);
   } else if (kind == TAG_IMAGE) {

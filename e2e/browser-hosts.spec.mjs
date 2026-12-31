@@ -87,8 +87,8 @@ for (const demo of demos) {
         expect(await terminalText(page)).toContain('│-│');
         // The readout line; `\s*$` for the cursor cell, which may trail it.
         expect(hasLine(await terminalText(page), /0\s*$/)).toBe(true);
-        // The ring seats on the switcher trigger (the first stop: a pointer
-        // container with an id is a stop on every host). Enter activates it —
+        // The ring seats on the switcher trigger (the first stop: a button
+        // with an id is a stop on every host). Enter activates it —
         // a click on the standalone host — and opens the switcher dialog.
         await press(page, 'Enter');
         // The producer picker's label is the open marker (the trigger's own

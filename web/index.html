@@ -257,6 +257,19 @@
       .waui-button:active {
         background: #414868;
       }
+      /* A subtle button is link-like: the color token carries the text, and
+         the host drops the fill, frame, and padding (the page's 6px/16px).
+         The `:focus-visible` ring above still marks keyboard focus. */
+      .waui-button.waui-subtle {
+        padding: 0;
+        background: none;
+        border: none;
+        border-radius: 0;
+      }
+      .waui-button.waui-subtle:hover,
+      .waui-button.waui-subtle:active {
+        background: none;
+      }
       .waui-input {
         font: inherit;
         padding: 6px 16px;

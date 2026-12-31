@@ -62,6 +62,9 @@ interface widget {
     parent: option<u32>,
     label: string,
     style: style,
+    /// A subtle, link-like appearance (no fill or frame; the host renders it
+    /// as an accent-toned label).
+    subtle: bool,
   }
 
   /// A single-line text input. The host renders it as an editable field and

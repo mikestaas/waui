@@ -82,8 +82,12 @@ function node(n) {
   if (n.kind === 'dialog')
     return `dialog{id:${n.id},parent:${n.parent},dir:${n.direction},align:${n.align}}`;
   const style = `style:${n.style.color}:${n.style.size}`;
-  if (n.kind === 'button')
-    return `button{id:${n.id},parent:${n.parent},label:"${n.label}",${style}}`;
+  if (n.kind === 'button') {
+    // The subtle flag is conditional, like the container's: the token
+    // appears only when set, so a filled button's string is unchanged.
+    const subtle = n.subtle ? ',subtle:1' : '';
+    return `button{id:${n.id},parent:${n.parent},label:"${n.label}",${style}${subtle}}`;
+  }
   if (n.kind === 'input')
     return `input{id:${n.id},parent:${n.parent},content:"${n.content}",${style},width:${n.width}}`;
   // A link's target rides with it (the DOM serializer reads the `href`
@@ -281,16 +285,16 @@ function mutation(m) {
   assert.deepEqual(app.changes(), [], 'paused stopwatch must report no changes');
 
   // view() is still the full truth, and the reading is frozen. The readout
-  // is the tenth node (after the title line — now with its stretch spacer —
+  // is the ninth node (after the title line — now with its stretch spacer —
   // and the body spacer).
-  const text = view()[9];
+  const text = view()[8];
   assert.match(text, /style:neutral:large/);
   const frozenMs = Number(text.match(/content:"(-?\d+) ms"/)[1]);
   await new Promise((r) => setTimeout(r, 300));
   app.tick();
   assert.deepEqual(app.changes(), []);
   assert.equal(
-    Number(view()[9].match(/content:"(-?\d+) ms"/)[1]),
+    Number(view()[8].match(/content:"(-?\d+) ms"/)[1]),
     frozenMs,
     'paused stopwatch kept advancing',
   );

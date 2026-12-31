@@ -169,7 +169,8 @@
 ;; 18 record fields; a dialog's [20]/[21] its direction and align; a
 ;; picker's [20..28) its options descriptor, [28..32) its selected index,
 ;; [32]/[33] its style; an image's [28..36) its width and height; a
-;; link's [28..36) its href, its style at [36]/[37].
+;; link's [28..36) its href, its style at [36]/[37]; a button's [28]/[29]
+;; its style and [30] its subtle flag.
 ;; The canonical ABI's padding is never written and never read (see
 ;; web/glue.js), so no zero-fill.
 (func $emit-node (param $rec i32) (param $f (ref $flat))
@@ -273,6 +274,14 @@
                         (struct.get $flat $color (local.get $f)))
                       (i32.store8 (i32.add (local.get $rec) (i32.const 29))
                         (struct.get $flat $size (local.get $f)))
+                      (if (i32.eq (local.get $kind) (i32.const 1))
+                        (then
+                          ;; A button's subtle flag at +30 (a text or input
+                          ;; carries no such byte; the host reads it only for
+                          ;; a button).
+                          (i32.store8 (i32.add (local.get $rec) (i32.const 30))
+                            (struct.get $flat $subtle (local.get $f)))
+                        ))
                       (if (i32.eq (local.get $kind) (i32.const 3))
                         (then
                           (i32.store (i32.add (local.get $rec) (i32.const 32))
@@ -433,10 +442,14 @@
             (i32.or
               (i32.ne (struct.get $flat $shadow (local.get $f)) (struct.get $flat $shadow (local.get $r)))
               ;; A picker's selection: the options are fixed literals, so
-              ;; only the index can differ.
+              ;; only the index can differ. A button's subtle flag: the
+              ;; other kinds carry 0, so it never false-diffs them.
               (i32.or
                 (i32.ne (struct.get $flat $cursor (local.get $f)) (struct.get $flat $cursor (local.get $r)))
-                (i32.ne (struct.get $flat $selected (local.get $f)) (struct.get $flat $selected (local.get $r)))
+                (i32.or
+                  (i32.ne (struct.get $flat $selected (local.get $f)) (struct.get $flat $selected (local.get $r)))
+                  (i32.ne (struct.get $flat $subtle (local.get $f)) (struct.get $flat $subtle (local.get $r)))
+                )
               )
             )
           )

@@ -436,15 +436,12 @@ fn menubar(n_open: usize) -> Tree {
     if has_page_cached() {
         extra.push(trigger());
     }
-    // The help trigger as a container (the id, the hit area) around an
-    // id-less text, with a pointer cursor: a bare text is display-only on
-    // the iced/tui hosts and not a tab stop on the web host, but the
-    // container is a click target and a tab stop on every host.
+    // The help trigger (id 9) as a subtle button: a click target and a tab
+    // stop on every host, where a bare text is display-only.
     extra.push(
-        Tree::row(vec![Tree::text("?", Style::new(Color::Dim, Size::Small))])
+        Tree::button("?", Style::new(Color::Accent, Size::Small))
             .id(9)
-            .align(Align::Center)
-            .cursor(Cursor::Pointer),
+            .subtle(),
     );
     extra.push(Tree::row(Vec::new()).id(3).stretch(Stretch::Main));
     extra.push(

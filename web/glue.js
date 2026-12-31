@@ -122,7 +122,9 @@
 //                   3 = negative, 4 = warning, 5 = dim)
 //   bytes [29]      text/button/input: style.size (u8: 0 = small,
 //                   1 = medium, 2 = large)
-//   bytes [30..32]  padding (text/button/input)
+//   bytes [30]      button: subtle (u8: 0 = filled, 1 = link-like; padding
+//                   for a text or input — read it for a button only)
+//   bytes [31]      padding (text/button/input)
 //   bytes [28..32]  image: width (u32, host units; 0 = the host's default)
 //   bytes [32..36]  input: width (u32, characters; 0 = the host's default)
 //                   image: height (u32, host units; 0 = the host's default)
@@ -418,11 +420,14 @@ function decodeNode(i32, u8, o) {
     color: COLORS[u8[o + 28]] ?? 'neutral',
     size: SIZES[u8[o + 29]] ?? 'medium',
   };
-  return tag === 1
-    ? { kind: 'button', id, parent, label: s, style }
-    : tag === 3
-      ? { kind: 'input', id, parent, content: s, style, width: i32[(o + 32) >> 2] }
-      : { kind: 'text', id, parent, content: s, style };
+  if (tag === 1) {
+    // A button's subtle flag lives at [30]; a text or input carries no such
+    // byte (it is padding there), so read it for buttons only.
+    return { kind: 'button', id, parent, label: s, style, subtle: u8[o + 30] === 1 };
+  }
+  return tag === 3
+    ? { kind: 'input', id, parent, content: s, style, width: i32[(o + 32) >> 2] }
+    : { kind: 'text', id, parent, content: s, style };
 }
 
 // Decode a `list` result: an 8-byte {ptr, len} descriptor, then `len` items

@@ -47,6 +47,7 @@
   (field $index i32)         ;; position among the parent's children
   (field $options (ref null $opt-list))  ;; pickers: the option labels (null = none)
   (field $selected i32)      ;; pickers: the 0-based index of the chosen option
+  (field $subtle i32)        ;; buttons: 1 = a subtle, link-like appearance
 ))
 
 (type $flats (array (mut (ref null $flat))))

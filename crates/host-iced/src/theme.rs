@@ -83,6 +83,34 @@ pub fn button_style_ringed(theme: &Theme, status: button::Status) -> button::Sty
     }
 }
 
+/// A subtle button: link-like, with no fill and no frame. The label's text
+/// takes the node's semantic color (the renderer sets it); this style only
+/// drops the chrome.
+pub fn button_style_subtle(_theme: &Theme, _status: button::Status) -> button::Style {
+    button::Style {
+        // Fully transparent: no fill.
+        background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.0))),
+        text_color: palette().text,
+        border: Border {
+            color: Color::from_rgb8(0, 0, 0),
+            width: 0.0,
+            radius: border::radius(0.0),
+        },
+        shadow: Shadow::default(),
+        snap: false,
+    }
+}
+
+/// [`button_style_subtle`] with the keyboard ring: a focused subtle button
+/// takes the accent outline (the page's `:focus-visible` does the same).
+pub fn button_style_subtle_ringed(theme: &Theme, status: button::Status) -> button::Style {
+    let style = button_style_subtle(theme, status);
+    button::Style {
+        border: ring_border(),
+        ..style
+    }
+}
+
 /// The web page's input chrome (`.waui-input` in `web/index.html`): the
 /// button's fill, border, and radius. `value` is the node's semantic color
 /// for the field's text (the page's style class does the same); the
