@@ -1,0 +1,9 @@
+[package]
+name = "waui"
+version = "0.0.1"
+edition = "2021"
+
+[dependencies]
+# The menu's TUI: the workspace versions the hosts use.
+ratatui = { workspace = true }
+crossterm = { workspace = true }

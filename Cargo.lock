@@ -5711,6 +5711,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "waui"
+version = "0.0.1"
+dependencies = [
+ "crossterm",
+ "ratatui",
+]
+
+[[package]]
 name = "waui-test"
 version = "0.0.1"
 
