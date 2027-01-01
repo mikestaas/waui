@@ -14,7 +14,8 @@
 // against them — same glue.js, same assertions, a different producer.
 //
 // The expected views come from ./expect.mjs, shared with the browser suite
-// (e2e/): the same strings, the rendered DOM as a second producer of them.
+// (e2e/): the same node objects, the rendered DOM as a second producer of
+// them.
 
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -43,62 +44,91 @@ const [counterProd, stopwatchProd, todoProd, desktopProd] = [
   producerOf(desktopPath),
 ];
 
-// A container into the selftest's node string: `dir` and `align` always
-// (the contract's core layout), the other tokens only when non-default —
-// the format the e2e DOM serializer (e2e/helpers.mjs) produces, so the two
-// suites assert on one shared set of expectations (web/expect.mjs). The
-// demos set only `dir` and `align`, so their strings are unchanged by the
-// contract's geometry and chrome tokens.
+// A node into the shared JSON shape: the kind, the id (null when id-less),
+// the parent, and the kind's fields. A field at its default value is
+// omitted (a key present means non-default) — the same rules the e2e DOM
+// serializer applies (e2e/helpers.mjs), so the two suites assert on one
+// shared set of expectations (web/expect.mjs). `style` is { color, size }.
 function node(n) {
   if (n.kind === 'container') {
-    const parts = [`id:${n.id}`, `parent:${n.parent}`, `dir:${n.direction}`, `align:${n.align}`];
-    if (n.positioned) parts.push('pos:1');
-    if (n.x > 0) parts.push(`x:${n.x}`);
-    if (n.y > 0) parts.push(`y:${n.y}`);
-    if (n.w > 0) parts.push(`w:${n.w}`);
-    if (n.h > 0) parts.push(`h:${n.h}`);
-    if (n.z > 0) parts.push(`z:${n.z}`);
-    if (n.gap > 0) parts.push(`gap:${n.gap}`);
-    if (n.padding > 0) parts.push(`pad:${n.padding}`);
-    if (n.stretch !== 'none') parts.push(`stretch:${n.stretch}`);
-    if (n.overflow !== 'clip') parts.push(`overflow:${n.overflow}`);
-    if (n.background !== 'none') parts.push(`bg:${n.background}`);
-    if (n.border !== 'none') parts.push(`border:${n.border}`);
-    if (n.radius !== 'none') parts.push(`radius:${n.radius}`);
-    if (n.shadow !== 'none') parts.push(`shadow:${n.shadow}`);
-    if (n.cursor !== 'default') parts.push(`cursor:${n.cursor}`);
-    return `container{${parts.join(',')}}`;
+    const o = { kind: 'container', id: n.id, parent: n.parent, dir: n.direction, align: n.align };
+    if (n.positioned) o.pos = true;
+    if (n.x > 0) o.x = n.x;
+    if (n.y > 0) o.y = n.y;
+    if (n.w > 0) o.w = n.w;
+    if (n.h > 0) o.h = n.h;
+    if (n.z > 0) o.z = n.z;
+    if (n.gap > 0) o.gap = n.gap;
+    if (n.padding > 0) o.pad = n.padding;
+    if (n.stretch !== 'none') o.stretch = n.stretch;
+    if (n.overflow !== 'clip') o.overflow = n.overflow;
+    if (n.background !== 'none') o.bg = n.background;
+    if (n.border !== 'none') o.border = n.border;
+    if (n.radius !== 'none') o.radius = n.radius;
+    if (n.shadow !== 'none') o.shadow = n.shadow;
+    if (n.cursor !== 'default') o.cursor = n.cursor;
+    return o;
   }
   // An image has no style: the `src` and the size (a host default when 0).
   if (n.kind === 'image')
-    return `image{id:${n.id},parent:${n.parent},src:"${n.src}",width:${n.width},height:${n.height}}`;
-  // A picker's options as a quoted list (the DOM serializer reads them from
-  // the `<option>` elements, e2e/helpers.mjs); a dialog's direction and
-  // align, like a container's. Neither has the string slot.
+    return {
+      kind: 'image',
+      id: n.id,
+      parent: n.parent,
+      src: n.src,
+      width: n.width,
+      height: n.height,
+    };
+  // A picker's options as an array (the DOM serializer reads them from the
+  // `<option>` elements, e2e/helpers.mjs); a dialog's direction and align,
+  // like a container's. Neither has the string slot.
   if (n.kind === 'picker')
-    return `picker{id:${n.id},parent:${n.parent},options:[${n.options
-      .map((o) => `"${o}"`)
-      .join(',')}],selected:${n.selected},style:${n.style.color}:${n.style.size}}`;
+    return {
+      kind: 'picker',
+      id: n.id,
+      parent: n.parent,
+      options: n.options,
+      selected: n.selected,
+      style: n.style,
+    };
   if (n.kind === 'dialog')
-    return `dialog{id:${n.id},parent:${n.parent},dir:${n.direction},align:${n.align}}`;
-  const style = `style:${n.style.color}:${n.style.size}`;
+    return { kind: 'dialog', id: n.id, parent: n.parent, dir: n.direction, align: n.align };
   if (n.kind === 'button') {
-    // The subtle flag is conditional, like the container's: the token
-    // appears only when set, so a filled button's string is unchanged.
-    const subtle = n.subtle ? ',subtle:1' : '';
-    return `button{id:${n.id},parent:${n.parent},label:"${n.label}",${style}${subtle}}`;
+    // The subtle flag is conditional, like the container's: the key appears
+    // only when set, so a filled button's object stays minimal.
+    const o = { kind: 'button', id: n.id, parent: n.parent, label: n.label, style: n.style };
+    if (n.subtle) o.subtle = true;
+    return o;
   }
   if (n.kind === 'input')
-    return `input{id:${n.id},parent:${n.parent},content:"${n.content}",${style},width:${n.width}}`;
+    return {
+      kind: 'input',
+      id: n.id,
+      parent: n.parent,
+      content: n.content,
+      style: n.style,
+      width: n.width,
+    };
   // A link's target rides with it (the DOM serializer reads the `href`
   // attribute back, e2e/helpers.mjs).
   if (n.kind === 'link')
-    return `link{id:${n.id},parent:${n.parent},label:"${n.label}",href:"${n.href}",${style}}`;
-  return `text{id:${n.id},parent:${n.parent},content:"${n.content}",${style}}`;
+    return {
+      kind: 'link',
+      id: n.id,
+      parent: n.parent,
+      label: n.label,
+      href: n.href,
+      style: n.style,
+    };
+  return { kind: 'text', id: n.id, parent: n.parent, content: n.content, style: n.style };
 }
 
+// A mutation into its JSON form: the ABI's own shape, with the changed node
+// serialized as above.
 function mutation(m) {
-  return m.kind === 'removed' ? `removed{id:${m.id}}` : `changed ${node(m.node)} index:${m.index}`;
+  return m.kind === 'removed'
+    ? { kind: 'removed', id: m.id }
+    : { kind: 'changed', node: node(m.node), index: m.index };
 }
 
 // ---------------------------------------------------------------- counter
@@ -149,7 +179,19 @@ function mutation(m) {
   app.click(2);
   assert.deepEqual(
     app.changes().map(mutation),
-    ['changed text{id:3,parent:1,content:"1",style:neutral:large} index:3'],
+    [
+      {
+        kind: 'changed',
+        node: {
+          kind: 'text',
+          id: 3,
+          parent: 1,
+          content: '1',
+          style: { color: 'neutral', size: 'large' },
+        },
+        index: 3,
+      },
+    ],
     'one click should report exactly the changed readout',
   );
 
@@ -175,7 +217,17 @@ function mutation(m) {
   app.click(4);
   app.click(4);
   assert.deepEqual(app.changes().map(mutation), [
-    'changed text{id:3,parent:1,content:"-1",style:negative:large} index:3',
+    {
+      kind: 'changed',
+      node: {
+        kind: 'text',
+        id: 3,
+        parent: 1,
+        content: '-1',
+        style: { color: 'negative', size: 'large' },
+      },
+      index: 3,
+    },
   ]);
   expect(counter.minusOne(counterProd));
 
@@ -255,28 +307,53 @@ function mutation(m) {
   app.click(3);
   let muts = app.changes().map(mutation);
   assert.equal(muts.length, 2);
-  assert.match(muts[0], /^changed text\{.*content:"\d+ ms",style:accent:large\} index:2$/);
-  assert.equal(muts[1], 'changed button{id:3,parent:1,label:"pause",style:warning:medium} index:3');
+  assert.equal(muts[0].kind, 'changed');
+  assert.equal(muts[0].node.kind, 'text');
+  assert.match(muts[0].node.content, /^\d+ ms$/);
+  assert.deepEqual(muts[0].node.style, { color: 'accent', size: 'large' });
+  assert.equal(muts[0].index, 2);
+  assert.deepEqual(muts[1], {
+    kind: 'changed',
+    node: {
+      kind: 'button',
+      id: 3,
+      parent: 1,
+      label: 'pause',
+      style: { color: 'warning', size: 'medium' },
+    },
+    index: 3,
+  });
 
   // Let real time pass, tick: while running, only the readout changes.
   await new Promise((r) => setTimeout(r, 400));
   app.tick();
   muts = app.changes().map(mutation);
   assert.equal(muts.length, 1);
-  const ms = Number(muts[0].match(/content:"(-?\d+) ms"/)[1]);
+  const ms = Number(muts[0].node.content.match(/(-?\d+) ms/)[1]);
   assert.ok(ms >= 200 && ms < 2000, `unexpected elapsed time: ${ms} ms`);
-  assert.match(muts[0], /style:accent:large/);
-  assert.match(muts[0], /index:2$/);
+  assert.deepEqual(muts[0].node.style, { color: 'accent', size: 'large' });
+  assert.equal(muts[0].index, 2);
 
   // Pause: the readout and the button change again...
   app.click(3);
   muts = app.changes().map(mutation);
   assert.equal(muts.length, 2);
-  assert.match(muts[0], /^changed text\{.*content:"\d+ ms",style:neutral:large\} index:2$/);
-  assert.equal(
-    muts[1],
-    'changed button{id:3,parent:1,label:"start",style:positive:medium} index:3',
-  );
+  assert.equal(muts[0].kind, 'changed');
+  assert.equal(muts[0].node.kind, 'text');
+  assert.match(muts[0].node.content, /^\d+ ms$/);
+  assert.deepEqual(muts[0].node.style, { color: 'neutral', size: 'large' });
+  assert.equal(muts[0].index, 2);
+  assert.deepEqual(muts[1], {
+    kind: 'changed',
+    node: {
+      kind: 'button',
+      id: 3,
+      parent: 1,
+      label: 'start',
+      style: { color: 'positive', size: 'medium' },
+    },
+    index: 3,
+  });
 
   // ...and a further tick while paused reports an *empty* diff: the
   // paused stopwatch generates zero diff traffic.
@@ -288,13 +365,13 @@ function mutation(m) {
   // is the ninth node (after the title line — now with its stretch spacer —
   // and the body spacer).
   const text = view()[8];
-  assert.match(text, /style:neutral:large/);
-  const frozenMs = Number(text.match(/content:"(-?\d+) ms"/)[1]);
+  assert.deepEqual(text.style, { color: 'neutral', size: 'large' });
+  const frozenMs = Number(text.content.match(/(-?\d+) ms/)[1]);
   await new Promise((r) => setTimeout(r, 300));
   app.tick();
   assert.deepEqual(app.changes(), []);
   assert.equal(
-    Number(view()[8].match(/content:"(-?\d+) ms"/)[1]),
+    Number(view()[8].content.match(/(-?\d+) ms/)[1]),
     frozenMs,
     'paused stopwatch kept advancing',
   );
@@ -359,19 +436,85 @@ function mutation(m) {
     app.text(13, buf);
   }
   assert.deepEqual(app.changes().map(mutation), [
-    'changed input{id:13,parent:6,content:"buy coffee",style:neutral:medium,width:12} index:1',
+    {
+      kind: 'changed',
+      node: {
+        kind: 'input',
+        id: 13,
+        parent: 6,
+        content: 'buy coffee',
+        style: { color: 'neutral', size: 'medium' },
+        width: 12,
+      },
+      index: 1,
+    },
   ]);
 
   // Add with the typed text: the new row and its three children, the count,
   // and the cleared field. The row lands at the top of the active column.
   app.click(9);
   assert.deepEqual(app.changes().map(mutation), [
-    'changed container{id:112,parent:4,dir:row,align:center,gap:8} index:0',
-    'changed button{id:113,parent:112,label:"○",style:neutral:medium} index:0',
-    'changed text{id:114,parent:112,content:"buy coffee",style:neutral:medium} index:1',
-    'changed button{id:115,parent:112,label:"✕",style:negative:medium} index:2',
-    'changed text{id:7,parent:6,content:"3 left",style:neutral:small} index:0',
-    'changed input{id:13,parent:6,content:"",style:neutral:medium,width:12} index:1',
+    {
+      kind: 'changed',
+      node: { kind: 'container', id: 112, parent: 4, dir: 'row', align: 'center', gap: 8 },
+      index: 0,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'button',
+        id: 113,
+        parent: 112,
+        label: '○',
+        style: { color: 'neutral', size: 'medium' },
+      },
+      index: 0,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'text',
+        id: 114,
+        parent: 112,
+        content: 'buy coffee',
+        style: { color: 'neutral', size: 'medium' },
+      },
+      index: 1,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'button',
+        id: 115,
+        parent: 112,
+        label: '✕',
+        style: { color: 'negative', size: 'medium' },
+      },
+      index: 2,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'text',
+        id: 7,
+        parent: 6,
+        content: '3 left',
+        style: { color: 'neutral', size: 'small' },
+      },
+      index: 0,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'input',
+        id: 13,
+        parent: 6,
+        content: '',
+        style: { color: 'neutral', size: 'medium' },
+        width: 12,
+      },
+      index: 1,
+    },
   ]);
 
   // Toggle: the row is re-added under a new id (504), its children are
@@ -379,12 +522,56 @@ function mutation(m) {
   // removed. Six mutations.
   app.click(105);
   assert.deepEqual(app.changes().map(mutation), [
-    'changed container{id:504,parent:5,dir:row,align:center,gap:8} index:0',
-    'changed button{id:105,parent:504,label:"✓",style:positive:medium} index:0',
-    'changed text{id:106,parent:504,content:"walk the dog",style:warning:medium} index:1',
-    'changed button{id:107,parent:504,label:"✕",style:negative:medium} index:2',
-    'changed text{id:7,parent:6,content:"2 left",style:neutral:small} index:0',
-    'removed{id:104}',
+    {
+      kind: 'changed',
+      node: { kind: 'container', id: 504, parent: 5, dir: 'row', align: 'center', gap: 8 },
+      index: 0,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'button',
+        id: 105,
+        parent: 504,
+        label: '✓',
+        style: { color: 'positive', size: 'medium' },
+      },
+      index: 0,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'text',
+        id: 106,
+        parent: 504,
+        content: 'walk the dog',
+        style: { color: 'warning', size: 'medium' },
+      },
+      index: 1,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'button',
+        id: 107,
+        parent: 504,
+        label: '✕',
+        style: { color: 'negative', size: 'medium' },
+      },
+      index: 2,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'text',
+        id: 7,
+        parent: 6,
+        content: '2 left',
+        style: { color: 'neutral', size: 'small' },
+      },
+      index: 0,
+    },
+    { kind: 'removed', id: 104 },
   ]);
 
   // view() is the full truth, and it is what the diff application yields:
@@ -394,25 +581,35 @@ function mutation(m) {
   // Delete: the count, then the row and its children. Five mutations.
   app.click(103);
   assert.deepEqual(app.changes().map(mutation), [
-    'changed text{id:7,parent:6,content:"1 left",style:neutral:small} index:0',
-    'removed{id:100}',
-    'removed{id:101}',
-    'removed{id:102}',
-    'removed{id:103}',
+    {
+      kind: 'changed',
+      node: {
+        kind: 'text',
+        id: 7,
+        parent: 6,
+        content: '1 left',
+        style: { color: 'neutral', size: 'small' },
+      },
+      index: 0,
+    },
+    { kind: 'removed', id: 100 },
+    { kind: 'removed', id: 101 },
+    { kind: 'removed', id: 102 },
+    { kind: 'removed', id: 103 },
   ]);
 
   // Clear done: only the removed rows — the count (the active list) is
   // unchanged, so it is not reported.
   app.click(10);
   assert.deepEqual(app.changes().map(mutation), [
-    'removed{id:504}',
-    'removed{id:105}',
-    'removed{id:106}',
-    'removed{id:107}',
-    'removed{id:508}',
-    'removed{id:109}',
-    'removed{id:110}',
-    'removed{id:111}',
+    { kind: 'removed', id: 504 },
+    { kind: 'removed', id: 105 },
+    { kind: 'removed', id: 106 },
+    { kind: 'removed', id: 107 },
+    { kind: 'removed', id: 508 },
+    { kind: 'removed', id: 109 },
+    { kind: 'removed', id: 110 },
+    { kind: 'removed', id: 111 },
   ]);
 
   // Add with the input's enter (`on-input-submit`): the same add the button
@@ -424,16 +621,82 @@ function mutation(m) {
     app.text(13, buf);
   }
   assert.deepEqual(app.changes().map(mutation), [
-    'changed input{id:13,parent:6,content:"call mom",style:neutral:medium,width:12} index:1',
+    {
+      kind: 'changed',
+      node: {
+        kind: 'input',
+        id: 13,
+        parent: 6,
+        content: 'call mom',
+        style: { color: 'neutral', size: 'medium' },
+        width: 12,
+      },
+      index: 1,
+    },
   ]);
   app.inputSubmit(13);
   assert.deepEqual(app.changes().map(mutation), [
-    'changed container{id:116,parent:4,dir:row,align:center,gap:8} index:0',
-    'changed button{id:117,parent:116,label:"○",style:neutral:medium} index:0',
-    'changed text{id:118,parent:116,content:"call mom",style:neutral:medium} index:1',
-    'changed button{id:119,parent:116,label:"✕",style:negative:medium} index:2',
-    'changed text{id:7,parent:6,content:"2 left",style:neutral:small} index:0',
-    'changed input{id:13,parent:6,content:"",style:neutral:medium,width:12} index:1',
+    {
+      kind: 'changed',
+      node: { kind: 'container', id: 116, parent: 4, dir: 'row', align: 'center', gap: 8 },
+      index: 0,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'button',
+        id: 117,
+        parent: 116,
+        label: '○',
+        style: { color: 'neutral', size: 'medium' },
+      },
+      index: 0,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'text',
+        id: 118,
+        parent: 116,
+        content: 'call mom',
+        style: { color: 'neutral', size: 'medium' },
+      },
+      index: 1,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'button',
+        id: 119,
+        parent: 116,
+        label: '✕',
+        style: { color: 'negative', size: 'medium' },
+      },
+      index: 2,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'text',
+        id: 7,
+        parent: 6,
+        content: '2 left',
+        style: { color: 'neutral', size: 'small' },
+      },
+      index: 0,
+    },
+    {
+      kind: 'changed',
+      node: {
+        kind: 'input',
+        id: 13,
+        parent: 6,
+        content: '',
+        style: { color: 'neutral', size: 'medium' },
+        width: 12,
+      },
+      index: 1,
+    },
   ]);
 
   // No-op events: an unknown click, a tick.

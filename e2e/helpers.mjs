@@ -4,9 +4,9 @@
 // decodes (web/glue.js): the widget id in data-id, the kind and the style
 // tokens as waui-* classes, the content as text or value, the input's width
 // in data-width, the image's src and size, and the link's label and href.
-// The serializer below turns the rendered tree back into the selftest's node
-// strings, so the suite and the selftest assert on one shared set of
-// expectations (web/expect.mjs).
+// The serializer below turns the rendered tree back into node objects — the
+// selftest's JSON form (web/selftest.mjs's node()) — so the suite and the
+// selftest assert on one shared set of expectations (web/expect.mjs).
 
 import { expect } from '@playwright/test';
 
@@ -40,9 +40,9 @@ const RADII = ['none', 'small', 'large'];
 const SHADOWS = ['none', 'raised'];
 const CURSORS = ['default', 'pointer', 'grab', 'grabbing', 'resize'];
 
-// The rendered widget tree as the selftest's node strings (pre-order). The
-// serializer runs in the page — the token tables are passed in, because an
-// evaluate callback is serialized without its module scope.
+// The rendered widget tree as node objects (pre-order). The serializer runs
+// in the page — the token tables are passed in, because an evaluate callback
+// is serialized without its module scope.
 //
 // `panelHandles` names the content slots of open panels (the windowing host
 // seats a panel's tree in the slot whose id is the handle): such a slot
@@ -71,21 +71,26 @@ export async function domTree(page, { panelHandles = [] } = {}) {
         }
         return fallback;
       };
-      // One rendered widget element into the selftest's node string
-      // (web/selftest.mjs's node()), followed by its descendants in
-      // pre-order — the flat list the contract exports.
+      // One rendered widget element into a node object (web/selftest.mjs's
+      // node()), followed by its descendants in pre-order — the flat list
+      // the contract exports.
       const node = (el, parentId) => {
         const id = el.dataset.id !== undefined ? Number(el.dataset.id) : null;
         const c = el.classList;
-        let s;
+        let o;
         if (c.contains('waui-image')) {
           // An image has no style token: the raw `src` attribute (not the
           // resolved `el.src` URL) and the size, from the dataset app.js
           // writes.
           const src = el.getAttribute('src') ?? '';
-          const width = Number(el.dataset.width ?? 0);
-          const height = Number(el.dataset.height ?? 0);
-          s = `image{id:${id},parent:${parentId},src:"${src}",width:${width},height:${height}}`;
+          o = {
+            kind: 'image',
+            id,
+            parent: parentId,
+            src,
+            width: Number(el.dataset.width ?? 0),
+            height: Number(el.dataset.height ?? 0),
+          };
         } else if (
           c.contains('waui-button') ||
           c.contains('waui-input') ||
@@ -98,36 +103,62 @@ export async function domTree(page, { panelHandles = [] } = {}) {
               : 'text';
           const field = kind === 'button' ? 'label' : 'content';
           const value = kind === 'input' ? el.value : el.textContent;
-          const style = `style:${token(c, 'waui-', colors, 'neutral')}:${token(c, 'waui-', sizes, 'medium')}`;
+          o = {
+            kind,
+            id,
+            parent: parentId,
+            [field]: value,
+            style: {
+              color: token(c, 'waui-', colors, 'neutral'),
+              size: token(c, 'waui-', sizes, 'medium'),
+            },
+          };
           // A subtle button (the waui-subtle class web/app.js adds): the
-          // conditional token, as in the selftest's string.
-          const subtle = kind === 'button' && c.contains('waui-subtle') ? ',subtle:1' : '';
+          // conditional key, as in the selftest's object.
+          if (kind === 'button' && c.contains('waui-subtle')) o.subtle = true;
           // The input's width (data-width, set by web/app.js); the other
-          // leaves carry none in the selftest's string.
-          const width = kind === 'input' ? `,width:${Number(el.dataset.width ?? 0)}` : '';
-          s = `${kind}{id:${id},parent:${parentId},${field}:"${value}",${style}${subtle}${width}}`;
+          // leaves carry none.
+          if (kind === 'input') o.width = Number(el.dataset.width ?? 0);
         } else if (c.contains('waui-link')) {
           // A link: the label (its text) and the target (the raw `href`
           // attribute, as app.js sets it), plus the style tokens.
-          const style = `style:${token(c, 'waui-', colors, 'neutral')}:${token(c, 'waui-', sizes, 'medium')}`;
-          const href = el.getAttribute('href') ?? '';
-          s = `link{id:${id},parent:${parentId},label:"${el.textContent}",href:"${href}",${style}}`;
+          o = {
+            kind: 'link',
+            id,
+            parent: parentId,
+            label: el.textContent,
+            href: el.getAttribute('href') ?? '',
+            style: {
+              color: token(c, 'waui-', colors, 'neutral'),
+              size: token(c, 'waui-', sizes, 'medium'),
+            },
+          };
         } else if (c.contains('waui-picker')) {
           // A picker is a leaf (a native select): its options, read from the
           // `<option>` elements, its selected index, and its style tokens.
           // The options are not recursed into (they are not tree nodes).
-          const style = `style:${token(c, 'waui-', colors, 'neutral')}:${token(c, 'waui-', sizes, 'medium')}`;
-          const options = [...el.options].map((o) => o.textContent);
-          s = `picker{id:${id},parent:${parentId},options:[${options
-            .map((o) => `"${o}"`)
-            .join(',')}],selected:${el.selectedIndex},${style}}`;
+          o = {
+            kind: 'picker',
+            id,
+            parent: parentId,
+            options: [...el.options].map((opt) => opt.textContent),
+            selected: el.selectedIndex,
+            style: {
+              color: token(c, 'waui-', colors, 'neutral'),
+              size: token(c, 'waui-', sizes, 'medium'),
+            },
+          };
         } else if (c.contains('waui-dialog')) {
           // A dialog, like a container: its direction and align (it has no
           // other style fields). Its children are tree nodes and are
           // recursed into below.
-          const dir = c.contains('waui-column') ? 'column' : 'row';
-          const align = token(c, 'waui-align-', aligns, 'center');
-          s = `dialog{id:${id},parent:${parentId},dir:${dir},align:${align}}`;
+          o = {
+            kind: 'dialog',
+            id,
+            parent: parentId,
+            dir: c.contains('waui-column') ? 'column' : 'row',
+            align: token(c, 'waui-align-', aligns, 'center'),
+          };
         } else {
           // dir and align are always present; the other fields only when
           // non-default (web/selftest.mjs's node(), the same split).
@@ -136,32 +167,36 @@ export async function domTree(page, { panelHandles = [] } = {}) {
             : c.contains('waui-grid')
               ? 'grid'
               : 'row';
-          const align = token(c, 'waui-align-', aligns, 'center');
           const d = el.dataset;
-          const parts = [`id:${id}`, `parent:${parentId}`, `dir:${dir}`, `align:${align}`];
-          if (c.contains('waui-positioned')) parts.push('pos:1');
-          if (Number(d.x ?? 0) > 0) parts.push(`x:${d.x}`);
-          if (Number(d.y ?? 0) > 0) parts.push(`y:${d.y}`);
-          if (Number(d.w ?? 0) > 0) parts.push(`w:${d.w}`);
-          if (Number(d.h ?? 0) > 0) parts.push(`h:${d.h}`);
-          if (Number(d.z ?? 0) > 0) parts.push(`z:${d.z}`);
-          if (Number(d.gap ?? 0) > 0) parts.push(`gap:${d.gap}`);
-          if (Number(d.padding ?? 0) > 0) parts.push(`pad:${d.padding}`);
+          o = {
+            kind: 'container',
+            id,
+            parent: parentId,
+            dir,
+            align: token(c, 'waui-align-', aligns, 'center'),
+          };
+          if (c.contains('waui-positioned')) o.pos = true;
+          if (Number(d.x ?? 0) > 0) o.x = Number(d.x);
+          if (Number(d.y ?? 0) > 0) o.y = Number(d.y);
+          if (Number(d.w ?? 0) > 0) o.w = Number(d.w);
+          if (Number(d.h ?? 0) > 0) o.h = Number(d.h);
+          if (Number(d.z ?? 0) > 0) o.z = Number(d.z);
+          if (Number(d.gap ?? 0) > 0) o.gap = Number(d.gap);
+          if (Number(d.padding ?? 0) > 0) o.pad = Number(d.padding);
           const stretch = token(c, 'waui-stretch-', stretches, 'none');
-          if (stretch !== 'none') parts.push(`stretch:${stretch}`);
+          if (stretch !== 'none') o.stretch = stretch;
           const overflow = token(c, 'waui-overflow-', overflows, 'clip');
-          if (overflow !== 'clip') parts.push(`overflow:${overflow}`);
+          if (overflow !== 'clip') o.overflow = overflow;
           const bg = token(c, 'waui-bg-', backgrounds, 'none');
-          if (bg !== 'none') parts.push(`bg:${bg}`);
+          if (bg !== 'none') o.bg = bg;
           const border = token(c, 'waui-border-', borders, 'none');
-          if (border !== 'none') parts.push(`border:${border}`);
+          if (border !== 'none') o.border = border;
           const radius = token(c, 'waui-radius-', radii, 'none');
-          if (radius !== 'none') parts.push(`radius:${radius}`);
+          if (radius !== 'none') o.radius = radius;
           const shadow = token(c, 'waui-shadow-', shadows, 'none');
-          if (shadow !== 'none') parts.push(`shadow:${shadow}`);
+          if (shadow !== 'none') o.shadow = shadow;
           const cursor = token(c, 'waui-cursor-', cursors, 'default');
-          if (cursor !== 'default') parts.push(`cursor:${cursor}`);
-          s = `container{${parts.join(',')}}`;
+          if (cursor !== 'default') o.cursor = cursor;
         }
         // A picker serializes childless (its `<option>` elements are not
         // tree nodes), and a content slot with a seated panel does too (the
@@ -172,7 +207,7 @@ export async function domTree(page, { panelHandles = [] } = {}) {
         const kids = childless
           ? []
           : [...el.children].filter((ch) => !ch.classList.contains('waui-dialog-close'));
-        return [s, ...kids.flatMap((child) => node(child, id))];
+        return [o, ...kids.flatMap((child) => node(child, id))];
       };
       const out = [];
       for (const root of document.getElementById('app').children) {
@@ -196,7 +231,7 @@ export async function domTree(page, { panelHandles = [] } = {}) {
   );
 }
 
-// Assert the rendered tree equals the expected node strings
+// Assert the rendered tree equals the expected node objects
 // (web/expect.mjs).
 export async function expectView(page, expected, message) {
   const actual = await domTree(page);

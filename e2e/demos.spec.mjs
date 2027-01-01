@@ -1,6 +1,6 @@
 // The nine demo pages (three demos, three producers) in a real browser.
 //
-// The rendered DOM is asserted against the same node strings the Node
+// The rendered DOM is asserted against the same node objects the Node
 // selftest uses (web/expect.mjs) — the byte-parity gate, extended from the
 // ABI to the DOM. The computed styles assert the page's palette mapping
 // (web/index.html). The element-identity checks assert app.js's

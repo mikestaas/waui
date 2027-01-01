@@ -402,7 +402,7 @@ the site chrome, the demos, and the contract gaps.
 - [x] demo switcher isn't actionable on single-page tui demos
 - [x] demo switcher and help "buttons" on tui should probably have link appearance - making them actionable based on cursor style is a smell perhaps button could have a subtle / link appearance - or link could have onclick as well as (optional) href?
 - [x] the makefile is getting unweildy - perhaps a local crate / cargo binary could do the grunt-work. also some kind of interactive menu would be nice - it's hard to remember all the targets
-- [ ] test expectations should probably be JSON rather than "node strings"
+- [x] test expectations should probably be JSON rather than "node strings"
 - [ ] **Sibling size ratios.** `align` places children on both axes, and a
   child's `stretch` fills the space the container gives it (filling siblings
   share it equally), but the contract has no per-child weight; a host that
